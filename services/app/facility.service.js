@@ -83,7 +83,7 @@ async function loadHome({ sport = "all", q = "" } = {}) {
       location: locationOf(v),
       rating: agg.avg,
       reviews: agg.count,
-      badge: v.is_featured ? "Nổi bật" : null,
+      badge: v.is_featured ? "featured" : null,
       sports,
       sportIds,
       image: v.image_url || "",
@@ -122,7 +122,7 @@ async function loadDetail(id) {
     phone: v.phone || "",
     rating: agg.avg,
     reviews: agg.count,
-    badge: v.is_featured ? "Nổi bật" : null,
+    badge: v.is_featured ? "featured" : null,
     description: v.description || "",
     sports,
     sportIds,
@@ -185,7 +185,7 @@ async function listCheckoutOptions(facilityId) {
     end_date: { $gte: now },
   })
     .select(
-      "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count",
+      "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids",
     )
     .lean();
 
@@ -224,6 +224,7 @@ async function listCheckoutOptions(facilityId) {
         dayType: v.day_type || "all",
         timeStart: v.time_start || "",
         timeEnd: v.time_end || "",
+        productIds: (v.product_ids || []).map(String),
         valueText,
         remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
       };

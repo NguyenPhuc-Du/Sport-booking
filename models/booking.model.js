@@ -36,6 +36,11 @@ const bookingSchema = new mongoose.Schema(
     },
     drinkTotal: { type: Number, default: 0, min: 0 },
     stockReleased: { type: Boolean, default: false },
+    voucherReserved: { type: Boolean, default: false },
+    voucherReleased: { type: Boolean, default: false },
+    idempotencyKey: { type: String, default: null },
+    paymentAttempts: { type: Number, default: 0 },
+    latestTxnRef: { type: String, default: null },
     amount: { type: Number, required: true },
     voucherCode: { type: String, default: null },
     paymentMethod: { 
@@ -44,11 +49,35 @@ const bookingSchema = new mongoose.Schema(
       default: "vnpay" 
     },
     vnpTransactionNo: { type: String, default: null },
+    vnpPayDate: { type: String, default: null },
     paidAt: { type: Date, default: null },
     expiresAt: { type: Date, default: null }, 
     bookedAt: { type: String, default: "" },
+    refundAmount: { type: Number, default: 0, min: 0 },
+    refundPercent: { type: Number, default: 0, min: 0, max: 100 },
+    refundStatus: {
+      type: String,
+      enum: ["none", "pending", "completed", "not_applicable"],
+      default: "none",
+    },
+    cancelledAt: { type: Date, default: null },
+    cancelledBy: {
+      type: String,
+      enum: ["user", "owner", "system", null],
+      default: null,
+    },
+    cancelReason: { type: String, default: "" },
   },
   { timestamps: true }
+);
+
+bookingSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: "string" } },
+    name: "uniq_user_idempotency",
+  },
 );
 
 bookingSchema.index(

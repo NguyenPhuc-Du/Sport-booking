@@ -1,18 +1,96 @@
 const Booking = require("../../models/booking.model");
 const User = require("../../models/user.model");
+const Venue = require("../../models/facilities.model");
 const Voucher = require("../../models/finance.model");
+const PaymentTransaction = require("../../models/payment-transaction.model");
 const mailService = require("./mail.service");
 const drinkService = require("./drink.service");
+const voucherStock = require("./voucher-stock.service");
+const refundPolicy = require("./refund-policy.service");
+const vnpay = require("./vnpay.service");
 const ledger = require("../admin/ledger.service");
 
-async function markPaidAndMail(txnRef, transactionNo) {
-  const booking = await Booking.findOneAndUpdate(
-    { code: txnRef, status: "pending_payment" },
+async function ownerIdOfFacility(facilityId) {
+  if (!facilityId) return null;
+  const venue = await Venue.findById(facilityId).select("owner_id").lean();
+  return venue ? venue.owner_id : null;
+}
+
+async function createAttempt({ booking, ipAddr }) {
+  const attempt = (Number(booking.paymentAttempts) || 0) + 1;
+  const txnRef = attempt === 1 ? booking.code : `${booking.code}_R${attempt}`;
+  const ownerId = await ownerIdOfFacility(booking.facilityId);
+
+  const { url, createDate } = vnpay.createPaymentUrl({
+    amount: booking.amount,
+    orderId: txnRef,
+    orderInfo: `Thanh toan dat san ${booking.code}`,
+    ipAddr: ipAddr || "127.0.0.1",
+    expireAt: booking.expiresAt,
+  });
+
+  // Mark any older pending attempts for this booking as expired
+  await PaymentTransaction.updateMany(
+    { bookingId: booking._id, status: "pending" },
+    { $set: { status: "expired" } },
+  );
+
+  const tx = await PaymentTransaction.create({
+    txnRef,
+    bookingId: booking._id,
+    bookingCode: booking.code,
+    userId: booking.userId || null,
+    ownerId,
+    provider: "vnpay",
+    amount: booking.amount,
+    attempt,
+    status: "pending",
+    vnpPayDate: createDate,
+  });
+
+  await Booking.updateOne(
+    { _id: booking._id },
+    {
+      $set: {
+        paymentAttempts: attempt,
+        latestTxnRef: txnRef,
+        vnpPayDate: createDate,
+      },
+    },
+  );
+
+  return { txnRef, paymentUrl: url, transaction: tx };
+}
+
+async function findBookingByTxnRef(txnRef) {
+  if (!txnRef) return { booking: null, tx: null };
+  const tx = await PaymentTransaction.findOne({ txnRef });
+  if (tx) {
+    const booking = await Booking.findById(tx.bookingId);
+    return { booking, tx };
+  }
+  const booking = await Booking.findOne({ code: txnRef });
+  return { booking, tx: null };
+}
+
+async function finalizePaidBooking({
+  booking,
+  tx,
+  txnRef,
+  transactionNo,
+  payDate,
+  bankCode,
+  raw,
+  source,
+}) {
+  const updated = await Booking.findOneAndUpdate(
+    { _id: booking._id, status: "pending_payment" },
     {
       $set: {
         status: "upcoming",
         statusLabel: "SẮP DIỄN RA",
         vnpTransactionNo: transactionNo || null,
+        vnpPayDate: payDate || booking.vnpPayDate || null,
         paidAt: new Date(),
         expiresAt: null,
       },
@@ -20,13 +98,36 @@ async function markPaidAndMail(txnRef, transactionNo) {
     { returnDocument: "after" },
   );
 
-  if (!booking) return { ok: (await Booking.exists({ code: txnRef })) != null };
+  if (tx) {
+    const updateTx = {
+      status: "succeeded",
+      vnpResponseCode: "00",
+      vnpTransactionNo: transactionNo || tx.vnpTransactionNo,
+      vnpPayDate: payDate || tx.vnpPayDate,
+      vnpBankCode: bankCode || tx.vnpBankCode,
+      paidAt: new Date(),
+    };
+    if (source === "ipn") {
+      updateTx.ipnReceivedAt = new Date();
+      updateTx.rawIpn = raw || null;
+    } else {
+      updateTx.rawCallback = raw || null;
+    }
+    await PaymentTransaction.updateOne({ _id: tx._id }, { $set: updateTx });
+    await PaymentTransaction.updateMany(
+      { bookingId: booking._id, _id: { $ne: tx._id }, status: "pending" },
+      { $set: { status: "expired" } },
+    );
+  }
 
-  if (booking.voucherCode) {
-    const codes = String(booking.voucherCode)
-      .split(",")
-      .map((c) => c.trim().toUpperCase())
-      .filter(Boolean);
+  if (!updated) {
+    // Already transitioned earlier (idempotent)
+    return { alreadyPaid: true, booking };
+  }
+
+  // Backward compat: only increment voucher used_count if not atomically reserved on create
+  if (updated.voucherCode && !updated.voucherReserved) {
+    const codes = voucherStock.parseCodes(updated.voucherCode);
     if (codes.length) {
       await Voucher.updateMany(
         { code: { $in: codes } },
@@ -34,75 +135,378 @@ async function markPaidAndMail(txnRef, transactionNo) {
       );
     }
   }
+
   try {
-    await ledger.recordPaidBooking(booking);
+    await ledger.recordPaidBooking(updated);
   } catch (error) {
-    console.error(error);
+    console.error("ledger.recordPaidBooking error:", error);
   }
 
-  const user = await User.findById(booking.userId);
+  const user = updated.userId ? await User.findById(updated.userId) : null;
   if (user?.email) {
     try {
       await mailService.sendBookingMail(user.email, {
-        code: booking.code,
-        vnpTransactionNo: booking.vnpTransactionNo,
-        facilityName: booking.facilityName,
-        courtName: booking.courtName,
-        date: booking.date,
-        time: booking.time,
-        courtPrice: booking.courtPrice,
-        discount: booking.discount,
-        drinks: booking.drinks,
-        drinkTotal: booking.drinkTotal,
-        amount: booking.amount,
+        code: updated.code,
+        vnpTransactionNo: updated.vnpTransactionNo,
+        facilityName: updated.facilityName,
+        courtName: updated.courtName,
+        date: updated.date,
+        time: updated.time,
+        courtPrice: updated.courtPrice,
+        discount: updated.discount,
+        drinks: updated.drinks,
+        drinkTotal: updated.drinkTotal,
+        amount: updated.amount,
       });
     } catch (error) {
-      console.error(error);
+      console.error("sendBookingMail error:", error);
     }
   }
+
   try {
     const dash = require("../owner/dashboard.service");
-    await dash.invalidateByFacilityId(booking.facilityId);
+    await dash.invalidateByFacilityId(updated.facilityId);
   } catch (_) {}
-  return { ok: true };
+
+  return { alreadyPaid: false, booking: updated };
 }
 
-async function markFailed(txnRef) {
-  const booking = await Booking.findOneAndUpdate(
-    { code: txnRef, status: "pending_payment" },
-    { status: "cancelled", statusLabel: "THANH TOÁN THẤT BẠI" },
-    { returnDocument: "after" },
-  );
-  if (booking) {
-    await drinkService.releaseDrinks(booking._id);
-    try {
-      const dash = require("../owner/dashboard.service");
-      await dash.invalidateByFacilityId(booking.facilityId);
-    } catch (_) {}
+async function recordLatePayment({
+  booking,
+  tx,
+  txnRef,
+  amount,
+  transactionNo,
+  payDate,
+  bankCode,
+  raw,
+  source,
+}) {
+  const ownerId = await ownerIdOfFacility(booking.facilityId);
+  const patch = {
+    status: "late_paid",
+    vnpResponseCode: "00",
+    vnpTransactionNo: transactionNo || null,
+    vnpPayDate: payDate || null,
+    vnpBankCode: bankCode || null,
+    paidAt: new Date(),
+    refundAmount: amount,
+    refundStatus: "pending",
+    refundReason: "Thanh toán trễ sau khi đơn đã hết hạn giữ chỗ / bị hủy",
+  };
+  if (source === "ipn") {
+    patch.ipnReceivedAt = new Date();
+    patch.rawIpn = raw || null;
+  } else {
+    patch.rawCallback = raw || null;
+  }
+
+  if (tx) {
+    await PaymentTransaction.updateOne({ _id: tx._id }, { $set: patch });
+  } else {
+    await PaymentTransaction.create({
+      txnRef,
+      bookingId: booking._id,
+      bookingCode: booking.code,
+      userId: booking.userId || null,
+      ownerId,
+      provider: "vnpay",
+      amount,
+      attempt: (booking.paymentAttempts || 0) + 1,
+      ...patch,
+    });
   }
 }
 
-async function isPaid(txnRef) {
-  return (await Booking.exists({ code: txnRef, status: "upcoming" })) != null;
+async function markAttemptFailed({ booking, tx, responseCode, raw, source }) {
+  if (tx) {
+    const patch = {
+      status: "failed",
+      vnpResponseCode: responseCode || "99",
+    };
+    if (source === "ipn") {
+      patch.ipnReceivedAt = new Date();
+      patch.rawIpn = raw || null;
+    } else {
+      patch.rawCallback = raw || null;
+    }
+    await PaymentTransaction.updateOne(
+      { _id: tx._id, status: "pending" },
+      { $set: patch },
+    );
+  }
+
+  // Keep booking in pending_payment if the 15-min hold hasn't expired yet so user can retry!
+  const expired =
+    !booking.expiresAt || new Date(booking.expiresAt).getTime() <= Date.now();
+  if (expired && booking.status === "pending_payment") {
+    const cancelled = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "pending_payment" },
+      {
+        $set: {
+          status: "cancelled",
+          statusLabel: "THANH TOÁN THẤT BẠI",
+          cancelledAt: new Date(),
+          cancelledBy: "system",
+          cancelReason: `Thanh toán thất bại (mã ${responseCode || "99"})`,
+        },
+      },
+      { returnDocument: "after" },
+    );
+    if (cancelled) {
+      await drinkService.releaseDrinks(cancelled._id);
+      await voucherStock.releaseVouchers(cancelled._id);
+      try {
+        const dash = require("../owner/dashboard.service");
+        await dash.invalidateByFacilityId(cancelled.facilityId);
+      } catch (_) {}
+    }
+  }
 }
 
-async function handleIpn({ txnRef, amount, responseCode, transactionNo }) {
-  const booking = await Booking.findOne({ code: txnRef });
-  if (!booking) return { RspCode: "01", Message: "Order not found" };
+async function processGatewayResult({
+  source,
+  txnRef,
+  amount,
+  responseCode,
+  transactionNo,
+  payDate,
+  bankCode,
+  raw,
+}) {
+  const { booking, tx } = await findBookingByTxnRef(txnRef);
+  if (!booking) {
+    return {
+      ok: false,
+      bookingCode: txnRef || "",
+      ipn: { RspCode: "01", Message: "Order not found" },
+    };
+  }
   if (Number(booking.amount) !== Number(amount)) {
-    return { RspCode: "04", Message: "Invalid amount" };
-  }
-  if (booking.status !== "pending_payment") {
-    return { RspCode: "02", Message: "Order already confirmed" };
+    return {
+      ok: false,
+      bookingCode: booking.code,
+      ipn: { RspCode: "04", Message: "Invalid amount" },
+    };
   }
 
+  // Already paid previously (idempotent handling)
+  if (booking.status === "upcoming" || booking.status === "completed") {
+    if (tx && source === "ipn" && !tx.ipnReceivedAt) {
+      await PaymentTransaction.updateOne(
+        { _id: tx._id },
+        { $set: { ipnReceivedAt: new Date(), rawIpn: raw || null } },
+      );
+    }
+    return {
+      ok: true,
+      bookingCode: booking.code,
+      ipn: { RspCode: "02", Message: "Order already confirmed" },
+    };
+  }
+
+  // Booking already cancelled (e.g. 15-min hold expired before payment finished)
+  if (booking.status === "cancelled") {
+    if (responseCode === "00") {
+      await recordLatePayment({
+        booking,
+        tx,
+        txnRef,
+        amount,
+        transactionNo,
+        payDate,
+        bankCode,
+        raw,
+        source,
+      });
+    }
+    return {
+      ok: false,
+      bookingCode: booking.code,
+      ipn: { RspCode: "02", Message: "Order already cancelled" },
+    };
+  }
+
+  // Booking is pending_payment
   if (responseCode === "00") {
-    await markPaidAndMail(txnRef, transactionNo);
-    return { RspCode: "00", Message: "Success" };
+    await finalizePaidBooking({
+      booking,
+      tx,
+      txnRef,
+      transactionNo,
+      payDate,
+      bankCode,
+      raw,
+      source,
+    });
+    return {
+      ok: true,
+      bookingCode: booking.code,
+      ipn: { RspCode: "00", Message: "Success" },
+    };
   }
 
-  await markFailed(txnRef);
-  return { RspCode: "00", Message: "Confirmed" };
+  await markAttemptFailed({ booking, tx, responseCode, raw, source });
+  return {
+    ok: false,
+    bookingCode: booking.code,
+    ipn: { RspCode: "00", Message: "Confirmed" },
+  };
 }
 
-module.exports = { markPaidAndMail, markFailed, isPaid, handleIpn };
+async function handleReturn(verified) {
+  return processGatewayResult({
+    source: "return",
+    txnRef: verified.txnRef,
+    amount: verified.amount,
+    responseCode: verified.responseCode,
+    transactionNo: verified.transactionNo,
+    payDate: verified.payDate,
+    bankCode: verified.bankCode,
+    raw: verified.raw,
+  });
+}
+
+async function handleIpn(verified) {
+  const result = await processGatewayResult({
+    source: "ipn",
+    txnRef: verified.txnRef,
+    amount: verified.amount,
+    responseCode: verified.responseCode,
+    transactionNo: verified.transactionNo,
+    payDate: verified.payDate,
+    bankCode: verified.bankCode,
+    raw: verified.raw,
+  });
+  return result.ipn;
+}
+
+/**
+ * Reconciles a pending_payment booking against VNPay QueryDR before expiring it.
+ * Returns true if the booking was actually paid on VNPay and recovered.
+ */
+async function reconcileBeforeExpire(booking) {
+  if (!vnpay.hasGatewayApi() || !booking) return false;
+  const txnRef = booking.latestTxnRef || booking.code;
+  const tx = await PaymentTransaction.findOne({ txnRef });
+  const txDate = tx?.vnpPayDate || booking.vnpPayDate;
+  if (!txDate) return false;
+
+  const check = await vnpay.queryTransaction({
+    txnRef,
+    transactionDate: txDate,
+  });
+  if (!check.skipped && check.ok && Number(check.amount) === Number(booking.amount)) {
+    await finalizePaidBooking({
+      booking,
+      tx,
+      txnRef,
+      transactionNo: check.transactionNo,
+      payDate: txDate,
+      bankCode: null,
+      raw: check.raw,
+      source: "ipn",
+    });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Unified refund workflow for both user-initiated and owner-initiated cancellations.
+ */
+async function processRefund({ booking, cancelledBy = "user", reason = "", ipAddr = "127.0.0.1" }) {
+  const policy = refundPolicy.calculateRefund(booking, cancelledBy);
+  let refundStatus = policy.status;
+
+  if (policy.eligible && policy.amount > 0) {
+    const succeededTx = await PaymentTransaction.findOne({
+      bookingId: booking._id,
+      status: "succeeded",
+    }).sort({ createdAt: -1 });
+
+    // Try VNPay Refund API if configured
+    if (succeededTx && vnpay.hasGatewayApi()) {
+      const gw = await vnpay.requestRefund({
+        txnRef: succeededTx.txnRef,
+        amount: policy.amount,
+        transactionNo: succeededTx.vnpTransactionNo || booking.vnpTransactionNo,
+        transactionDate: succeededTx.vnpPayDate || booking.vnpPayDate,
+        isFull: policy.percent === 100,
+        createBy: cancelledBy,
+        ipAddr,
+      });
+      if (!gw.skipped && gw.ok) {
+        refundStatus = "completed";
+      }
+    }
+
+    if (succeededTx) {
+      await PaymentTransaction.updateOne(
+        { _id: succeededTx._id },
+        {
+          $set: {
+            status: refundStatus === "completed" ? "refunded" : "refund_pending",
+            refundAmount: policy.amount,
+            refundStatus: refundStatus === "completed" ? "succeeded" : "pending",
+            refundReason: reason || policy.reason,
+            refundedAt: refundStatus === "completed" ? new Date() : null,
+          },
+        },
+      );
+    }
+
+    try {
+      await ledger.recordRefund(booking, {
+        refundAmount: policy.amount,
+        reason: reason || policy.reason,
+      });
+    } catch (error) {
+      console.error("ledger.recordRefund error:", error);
+    }
+  }
+
+  await Booking.updateOne(
+    { _id: booking._id },
+    {
+      $set: {
+        refundAmount: policy.amount,
+        refundPercent: policy.percent,
+        refundStatus,
+        cancelledAt: new Date(),
+        cancelledBy,
+        cancelReason: reason || policy.reason,
+      },
+    },
+  );
+
+  // Release voucher if booking was unpaid or refunded 100%
+  if (booking.status === "pending_payment" || policy.percent === 100) {
+    await voucherStock.releaseVouchers(booking._id);
+  }
+
+  return {
+    amount: policy.amount,
+    percent: policy.percent,
+    status: refundStatus,
+    reason: reason || policy.reason,
+  };
+}
+
+async function isPaid(code) {
+  return (
+    (await Booking.exists({
+      code,
+      status: { $in: ["upcoming", "completed"] },
+    })) != null
+  );
+}
+
+module.exports = {
+  createAttempt,
+  handleReturn,
+  handleIpn,
+  reconcileBeforeExpire,
+  processRefund,
+  isPaid,
+};

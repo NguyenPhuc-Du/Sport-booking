@@ -35,6 +35,23 @@ block main
             .col-md-6
               label.sz-label Email
               input.sz-input(type="email" name="email" value=owner.email required)
+            - const bank = owner.bankAccount || {}
+            .col-12
+              .sz-section-divider
+                h2.sz-panel-title Tài khoản ngân hàng nhận giải ngân
+                p.sz-panel-sub Dùng để sàn đối soát và chuyển khoản tiền đặt sân online (95% sau hoa hồng).
+            .col-md-6
+              label.sz-label Ngân hàng
+              input.sz-input(type="text" name="bankName" placeholder="VD: Vietcombank, MB Bank, ACB..." value=bank.bankName || "")
+            .col-md-6
+              label.sz-label Số tài khoản
+              input.sz-input(type="text" name="accountNumber" placeholder="Nhập số tài khoản nhận tiền" value=bank.accountNumber || "")
+            .col-md-6
+              label.sz-label Tên chủ tài khoản
+              input.sz-input(type="text" name="accountName" placeholder="VD: NGUYEN VAN A" value=bank.accountName || "")
+            .col-md-6
+              label.sz-label Chi nhánh (tuỳ chọn)
+              input.sz-input(type="text" name="branch" placeholder="VD: Chi nhánh TP.HCM" value=bank.branch || "")
             .col-12
               label.sz-label Cơ sở đang quản lý
               - const venueList = (typeof venues !== "undefined" ? venues : []).filter((v) => !v.deleted)

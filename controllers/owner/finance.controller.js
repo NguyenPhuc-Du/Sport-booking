@@ -1,9 +1,28 @@
 const finance = require("../../services/owner/finance.service");
 const facilities = require("../../services/owner/facility.service");
+const ownerProfile = require("../../services/owner/owner-profile.service");
+const ledger = require("../../services/admin/ledger.service");
+const commission = require("../../services/admin/commission.service");
 const paginationHelper = require("../../helpers/pagination");
 const systemConfig = require("../../config/system");
 
 const PREFIX = systemConfig.prefixOwner;
+
+module.exports.payouts = async (req, res) => {
+  const userId = res.locals.user.id;
+  const [owner, position, payouts] = await Promise.all([
+    ownerProfile.getOwnerById(userId),
+    ledger.ownerPosition(userId),
+    commission.listPayouts({ ownerId: userId }),
+  ]);
+  res.render("owner/pages/finance/payouts", {
+    pageTitle: "Ví & Đối soát giải ngân",
+    activeMenu: "payouts",
+    owner,
+    position,
+    payouts,
+  });
+};
 
 module.exports.index = async (req, res) => {
   const userId = res.locals.user.id;

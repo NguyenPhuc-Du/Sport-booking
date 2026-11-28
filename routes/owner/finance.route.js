@@ -5,6 +5,7 @@ const voucherValidate = require("../../validates/admin/voucher.validates");
 const campaignValidate = require("../../validates/owner/campaign.validate");
 
 router.get("/", controller.index);
+router.get("/payouts", controller.payouts);
 
 router.get("/campaigns/create", controller.createCampaign);
 router.post(

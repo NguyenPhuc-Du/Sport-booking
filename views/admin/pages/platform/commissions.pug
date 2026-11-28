@@ -9,9 +9,61 @@ block main
     div
       p.pf-kicker Quản trị hệ thống / Hoa hồng
       h1.pf-title Hoa hồng và đối soát
-      p.pf-sub Tỷ lệ mặc định #{rateLabel}. Mỗi dòng dùng tỷ lệ đã khóa lúc thanh toán. Bấm Chốt giá để khóa kỳ.
+      p.pf-sub Tỷ lệ mặc định #{rateLabel}. Tiền đơn chưa đá được tạm giữ (Escrow); chỉ đơn hoàn thành mới tính vào Khả dụng để cấn trừ công nợ và tạo phiếu giải ngân.
 
-  form.pf-filters(method="get" action="/admin/commissions")
+  .pf-stats
+    .pf-stat
+      span.pf-stat-label Doanh thu ròng
+      strong.pf-stat-value= summary.revenueLabel
+    .pf-stat
+      span.pf-stat-label Hoa hồng sàn
+      strong.pf-stat-value= summary.feeLabel
+    .pf-stat
+      span.pf-stat-label Đang tạm giữ
+      strong.pf-stat-value= summary.pendingLabel
+    .pf-stat
+      span.pf-stat-label Thực chuyển (Net)
+      strong.pf-stat-value= summary.netPayoutLabel
+
+  if alerts && alerts.length
+    section.sz-card.sz-panel.pf-panel-gap
+      .pf-split-head
+        div
+          h2.sz-panel-title Giao dịch cần hoàn tiền / Thanh toán trễ
+          p.sz-panel-sub Xác nhận sau khi đã hoàn tiền qua VNPay hoặc chuyển khoản cho khách hàng.
+        span.pf-pill.is-danger #{alerts.length} cần xử lý
+      .table-responsive
+        table.sz-table.pf-table
+          thead
+            tr
+              th Thời gian
+              th Mã đơn
+              th Khách hàng
+              th Trạng thái
+              th.pf-num Số tiền hoàn
+              th Lý do
+              th.pf-num Xử lý
+          tbody
+            each tx in alerts
+              tr
+                td= tx.when
+                td
+                  strong= tx.bookingCode
+                  span.pf-cell-sub #{tx.txnRef} · VNP #{tx.vnpTransactionNo}
+                td
+                  strong= tx.userName
+                  if tx.userPhone
+                    span.pf-cell-sub= tx.userPhone
+                td
+                  span.pf-pill.is-danger= tx.statusLabel
+                td.pf-num.pf-num-danger= tx.amountLabel
+                td= tx.reason
+                td
+                  form.pf-inline-form(method="post" action=`/admin/commissions/transactions/${tx.id}/refund-done`)
+                    input.sz-input.pf-inline-input(type="text" name="note" placeholder="Mã UNC hoàn...")
+                    button.sz-btn.sz-btn-green.sz-btn-sm(type="submit") Đã hoàn
+
+  form.pf-filters.pf-panel-gap(method="get" action="/admin/commissions")
     select.sz-select(name="cycle")
       each item in cycles
         option(value=item.code selected=period.cycle === item.code)= item.label
@@ -19,9 +71,13 @@ block main
     input.sz-input(type="date" name="to" value=period.toInput)
     button.sz-btn.sz-btn-dark(type="submit") Xem kỳ
 
-  section.sz-card.sz-panel
+  section.sz-card.sz-panel.pf-panel-gap
+    .pf-split-head
+      div
+        h2.sz-panel-title Đối soát theo chủ sân
+        p.sz-panel-sub #{rows.length} chủ sân có phát sinh từ #{period.fromInput} đến #{period.toInput}.
+      span.pf-pill.is-off #{rows.length} chủ sân
     if rows.length
-      p.sz-panel-sub #{rows.length} chủ sân có phát sinh từ #{period.fromInput} đến #{period.toInput}.
       .table-responsive
         table.sz-table.pf-table
           thead
@@ -30,29 +86,100 @@ block main
               th.pf-num Doanh thu
               th Tỷ lệ
               th.pf-num Hoa hồng
-              th.pf-num Đã thu
-              th.pf-num Chưa thu
-              th
+              th.pf-num Tạm giữ
+              th.pf-num Khả dụng
+              th.pf-num Nợ TM
+              th.pf-num Thực chuyển
+              th.pf-num Đối soát
           tbody
             each row in rows
               tr
-                td= row.ownerName
+                td
+                  strong= row.ownerName
+                  span.pf-cell-sub= row.bankLabel
                 td.pf-num= row.revenueLabel
                 td= row.rateLabel
                 td.pf-num= row.feeLabel
-                td.pf-num= row.collectedLabel
-                td.pf-num= row.openLabel
+                td.pf-num= row.pendingLabel
+                td.pf-num= row.availableLabel
+                td.pf-num= row.debtLabel
+                if row.netPayout > 0
+                  td.pf-num.pf-num-positive= row.netPayoutLabel
+                else if row.ownerOwes > 0
+                  td.pf-num.pf-num-danger Thu #{row.ownerOwesLabel}
+                else
+                  td.pf-num= row.netPayoutLabel
                 td
-                  if row.closed
-                    button.sz-btn.sz-btn-sm(type="button" disabled) Đã chốt
-                  else
-                    form(method="post" action="/admin/commissions/close" data-confirm=`Chốt giá kỳ này của ${row.ownerName}?`)
-                      input(type="hidden" name="ownerId" value=row.ownerId)
-                      input(type="hidden" name="from" value=period.fromInput)
-                      input(type="hidden" name="to" value=period.toInput)
-                      input(type="hidden" name="cycle" value=period.cycle)
-                      button.sz-btn.sz-btn-green.sz-btn-sm(type="submit") Chốt giá
+                  .pf-actions.justify-content-end
+                    if row.closed
+                      button.sz-btn.sz-btn-sm(type="button" disabled) Đã chốt
+                    else if !row.canSettle
+                      button.sz-btn.sz-btn-sm(type="button" disabled title="Đơn chưa hoàn thành nên đang tạm giữ") Chờ hoàn thành
+                    else
+                      form(method="post" action="/admin/commissions/close" data-confirm=`Tạo phiếu đối soát kỳ này cho ${row.ownerName}?`)
+                        input(type="hidden" name="ownerId" value=row.ownerId)
+                        input(type="hidden" name="from" value=period.fromInput)
+                        input(type="hidden" name="to" value=period.toInput)
+                        input(type="hidden" name="cycle" value=period.cycle)
+                        button.sz-btn.sz-btn-green.sz-btn-sm(type="submit") Chốt kỳ
     else
       .pf-empty
         strong Chưa có hoa hồng trong kỳ
         p Khi có đơn đã thanh toán, chọn lại kỳ rồi tải lại trang.
+
+  section.sz-card.sz-panel.pf-panel-gap
+    .pf-split-head
+      div
+        h2.sz-panel-title Phiếu giải ngân (Payouts)
+        p.sz-panel-sub Lịch sử các đợt đối soát và xác nhận chuyển khoản cho chủ sân.
+      span.pf-pill.is-off #{payouts ? payouts.length : 0} phiếu
+    if payouts && payouts.length
+      .table-responsive
+        table.sz-table.pf-table
+          thead
+            tr
+              th Mã phiếu
+              th Chủ sân &amp; STK nhận
+              th Kỳ đối soát
+              th.pf-num Online
+              th.pf-num Phí sàn
+              th.pf-num Cấn trừ TM
+              th.pf-num Thực chuyển
+              th Trạng thái
+              th.pf-num Chuyển khoản
+          tbody
+            each p in payouts
+              - const pillTone = p.status === "paid" ? "is-done" : (p.status === "failed" ? "is-danger" : (p.status === "processing" ? "is-soon" : "is-wait"))
+              tr
+                td
+                  strong= p.code
+                  span.pf-cell-sub #{p.bookingCount} đơn · #{p.createdAtLabel}
+                td
+                  strong= p.ownerName
+                  span.pf-cell-sub= p.bankText
+                td= p.periodLabel
+                td.pf-num= p.grossOnlineLabel
+                td.pf-num -#{p.onlineFeeLabel}
+                td.pf-num -#{p.cashDebtLabel}
+                if p.netPayout > 0
+                  td.pf-num.pf-num-positive= p.netPayoutLabel
+                else if p.ownerOwes > 0
+                  td.pf-num.pf-num-danger Thu #{p.ownerOwesLabel}
+                else
+                  td.pf-num= p.netPayoutLabel
+                td
+                  span.pf-pill(class=pillTone)= p.statusLabel
+                  if p.transferRef
+                    span.pf-cell-sub UNC: #{p.transferRef}
+                td
+                  if p.status !== "paid"
+                    form.pf-inline-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
+                      input(type="hidden" name="status" value="paid")
+                      input.sz-input.pf-inline-input(type="text" name="transferRef" placeholder="Mã UNC ngân hàng" value=p.transferRef required)
+                      button.sz-btn.sz-btn-green.sz-btn-sm(type="submit") Đã chuyển
+                  else
+                    span.pf-cell-sub.text-end= p.paidAtLabel
+    else
+      .pf-empty
+        strong Chưa có phiếu giải ngân nào
+        p Bấm Chốt kỳ ở bảng trên để tạo phiếu giải ngân cho chủ sân.

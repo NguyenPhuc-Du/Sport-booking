@@ -15,7 +15,10 @@ import com.sportbooking.domain.usecase.GetCheckoutOptionsUseCase
 import com.sportbooking.domain.usecase.QuoteBookingUseCase
 import com.sportbooking.user.session.GuestSessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -25,6 +28,8 @@ import kotlinx.coroutines.launch
 
 data class CheckoutUiState(
     val loading: Boolean = true,
+    val bookingDate: String = "",
+    val bookingTime: String = "",
     val quote: BookingQuote? = null,
     val payments: List<PaymentMethod> = emptyList(),
     val vouchers: List<Voucher> = emptyList(),
@@ -34,6 +39,8 @@ data class CheckoutUiState(
     /** applyScope -> voucher code (max 1 per scope) */
     val selectedByScope: Map<String, String> = emptyMap(),
     val voucherSheetOpen: Boolean = false,
+    /** When set, sheet only lists vouchers for this applyScope */
+    val voucherSheetScope: String? = null,
     /** draft selection while sheet is open */
     val sheetSelection: Map<String, String> = emptyMap(),
     val voucherInput: String = "",
@@ -42,7 +49,31 @@ data class CheckoutUiState(
 ) {
     val selectedCodes: List<String>
         get() = selectedByScope.values.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+
+    val usableVouchers: List<Voucher>
+        get() = usableVouchers(scope = null)
+
+    fun usableVouchers(scope: String? = null): List<Voucher> {
+        val effectiveDate = bookingDate.ifBlank { quote?.date.orEmpty() }
+        val effectiveTime = bookingTime.ifBlank { quote?.time.orEmpty() }
+        if (effectiveDate.isBlank() && effectiveTime.isBlank()) return emptyList()
+        val courtPrice = quote?.courtPrice ?: 0L
+        val drinkTotal = drinks.sumOf { drink -> drink.price * (drinkQty[drink.id] ?: 0) }
+        return vouchers.usableNow(
+            date = effectiveDate,
+            time = effectiveTime,
+            courtPrice = courtPrice,
+            drinkTotal = drinkTotal,
+            drinks = drinks,
+            drinkQty = drinkQty,
+            scope = scope,
+        )
+    }
 }
+
+private const val WRONG_SCOPE_MESSAGE = "WRONG_VOUCHER_SCOPE"
+private const val BACKGROUND_QUOTE_DEBOUNCE_MS = 250L
+internal const val MAX_DRINK_QTY = 20
 
 @HiltViewModel
 class CheckoutViewModel @Inject constructor(
@@ -58,10 +89,15 @@ class CheckoutViewModel @Inject constructor(
     private val time: String = checkNotNull(savedStateHandle["time"])
     private val hours: Int = savedStateHandle.get<Int>("hours")?.coerceIn(1, 3) ?: 1
 
-    private val _state = MutableStateFlow(CheckoutUiState())
+    private val _state = MutableStateFlow(
+        CheckoutUiState(bookingDate = date, bookingTime = time),
+    )
     val state = _state.asStateFlow()
     private val _paymentUrl = MutableSharedFlow<String>()
     val paymentUrl = _paymentUrl.asSharedFlow()
+    private var quoteJob: Job? = null
+    private var quoteSeq: Long = 0L
+    private var idempotencyKey: String = UUID.randomUUID().toString()
 
     init {
         viewModelScope.launch {
@@ -119,19 +155,74 @@ class CheckoutViewModel @Inject constructor(
 
     fun onDrinkQty(id: String, qty: Int) {
         val drink = _state.value.drinks.find { it.id == id } ?: return
-        val next = qty.coerceIn(0, drink.stock.coerceAtMost(20))
+        val next = qty.coerceIn(0, drink.stock.coerceAtMost(MAX_DRINK_QTY))
+        idempotencyKey = UUID.randomUUID().toString()
         _state.update { current ->
             val map = current.drinkQty.toMutableMap()
             if (next == 0) map.remove(id) else map[id] = next
-            current.copy(drinkQty = map, error = null)
+            val newDrinkTotal = current.drinks.sumOf { item -> item.price * (map[item.id] ?: 0) }
+            val pruned = pruneIneligibleSelections(
+                selected = current.selectedByScope,
+                vouchers = current.vouchers,
+                courtPrice = current.quote?.courtPrice ?: 0L,
+                drinkTotal = newDrinkTotal,
+                drinks = current.drinks,
+                drinkQty = map,
+            )
+            val optimistic = current.quote?.let {
+                computeOptimisticQuote(
+                    quote = it,
+                    drinkQty = map,
+                    drinks = current.drinks,
+                    vouchers = current.vouchers,
+                    selectedByScope = pruned,
+                )
+            }
+            current.copy(
+                drinkQty = map,
+                quote = optimistic,
+                selectedByScope = pruned,
+                error = null,
+            )
         }
-        refreshQuote()
+        refreshQuote(background = true)
     }
 
-    fun openVoucherSheet() {
+    fun toggleVoucherInline(voucher: Voucher) {
+        val scope = normalizeVoucherScope(voucher.applyScope)
+        idempotencyKey = UUID.randomUUID().toString()
+        _state.update { current ->
+            val selected = current.selectedByScope[scope] == voucher.code
+            val nextSelection = if (selected) {
+                current.selectedByScope - scope
+            } else {
+                applyExclusiveSelection(current.selectedByScope, scope, voucher.code)
+            }
+            val optimistic = current.quote?.let {
+                computeOptimisticQuote(
+                    quote = it,
+                    drinkQty = current.drinkQty,
+                    drinks = current.drinks,
+                    vouchers = current.vouchers,
+                    selectedByScope = nextSelection,
+                )
+            }
+            current.copy(
+                selectedByScope = nextSelection,
+                sheetSelection = nextSelection,
+                quote = optimistic,
+                error = null,
+            )
+        }
+        refreshQuote(background = true)
+    }
+
+    fun openVoucherSheet(scope: String) {
+        val normalized = normalizeVoucherScope(scope)
         _state.update {
             it.copy(
                 voucherSheetOpen = true,
+                voucherSheetScope = normalized,
                 sheetSelection = it.selectedByScope,
                 voucherInput = "",
                 error = null,
@@ -140,7 +231,7 @@ class CheckoutViewModel @Inject constructor(
     }
 
     fun dismissVoucherSheet() = _state.update {
-        it.copy(voucherSheetOpen = false, voucherInput = "")
+        it.copy(voucherSheetOpen = false, voucherSheetScope = null, voucherInput = "", error = null)
     }
 
     fun onVoucherInputChange(value: String) = _state.update {
@@ -148,13 +239,15 @@ class CheckoutViewModel @Inject constructor(
     }
 
     fun toggleSheetVoucher(voucher: Voucher) {
-        val scope = voucher.applyScope.ifBlank { "court" }
+        val scope = normalizeVoucherScope(voucher.applyScope)
+        val sheetScope = _state.value.voucherSheetScope
+        if (sheetScope != null && scope != sheetScope) return
         _state.update { current ->
-            val next = current.sheetSelection.toMutableMap()
-            if (next[scope] == voucher.code) {
-                next.remove(scope)
+            val selected = current.sheetSelection[scope] == voucher.code
+            val next = if (selected) {
+                current.sheetSelection - scope
             } else {
-                next[scope] = voucher.code
+                applyExclusiveSelection(current.sheetSelection, scope, voucher.code)
             }
             current.copy(sheetSelection = next, error = null)
         }
@@ -163,27 +256,38 @@ class CheckoutViewModel @Inject constructor(
     fun applyTypedVoucherToSheet() {
         val code = _state.value.voucherInput.trim().uppercase()
         if (code.isBlank()) return
-        val matched = _state.value.vouchers.find { it.code.equals(code, ignoreCase = true) }
+        val current = _state.value
+        val sheetScope = current.voucherSheetScope
+        val matched = current.vouchers.find { it.code.equals(code, ignoreCase = true) }
         if (matched != null) {
-            val scope = matched.applyScope.ifBlank { "court" }
-            _state.update { current ->
-                current.copy(
-                    sheetSelection = current.sheetSelection + (scope to matched.code),
-                    voucherInput = "",
-                    error = null,
-                )
+            val scope = normalizeVoucherScope(matched.applyScope)
+            if (sheetScope != null && scope != sheetScope) {
+                _state.update { it.copy(error = WRONG_SCOPE_MESSAGE) }
+                return
             }
-            return
+            val courtPrice = current.quote?.courtPrice ?: 0L
+            val drinkTotal = current.drinks.sumOf { drink -> drink.price * (current.drinkQty[drink.id] ?: 0) }
+            if (matched.isUsableNow(date, time, courtPrice, drinkTotal, current.drinks, current.drinkQty)) {
+                _state.update { st ->
+                    st.copy(
+                        sheetSelection = applyExclusiveSelection(st.sheetSelection, scope, matched.code),
+                        voucherInput = "",
+                        error = null,
+                    )
+                }
+                return
+            }
         }
-        // Validate unknown code against quote API, then place into returned scope
         viewModelScope.launch {
-            val trial = (_state.value.sheetSelection.values + code)
+            val base = _state.value.sheetSelection.toMutableMap()
+            if (sheetScope != null) base.remove(sheetScope)
+            val trial = (base.values + code)
                 .map { it.trim().uppercase() }
                 .filter { it.isNotEmpty() }
                 .distinct()
             when (val result = quoteBooking(draft(null, trial))) {
                 is DomainResult.Success -> {
-                    val byScope = resolveScopes(
+                    var byScope = resolveScopes(
                         result.data.voucherCodes.ifEmpty {
                             result.data.voucherCode
                                 ?.split(",")
@@ -193,6 +297,20 @@ class CheckoutViewModel @Inject constructor(
                         },
                         result.data.voucherDiscounts.map { it.applyScope to it.code },
                     )
+                    if (sheetScope != null) {
+                        val appliedScope = byScope.entries.find {
+                            it.value.equals(code, ignoreCase = true)
+                        }?.key
+                        if (appliedScope != null && appliedScope != sheetScope) {
+                            _state.update { it.copy(error = WRONG_SCOPE_MESSAGE) }
+                            return@launch
+                        }
+                        byScope = applyExclusiveSelection(
+                            _state.value.sheetSelection.filterKeys { it != sheetScope },
+                            sheetScope,
+                            code,
+                        )
+                    }
                     _state.update {
                         it.copy(
                             sheetSelection = byScope,
@@ -208,15 +326,66 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
+    /** Order voucher is exclusive; court+drink may stack. */
+    private fun applyExclusiveSelection(
+        current: Map<String, String>,
+        scope: String,
+        code: String,
+    ): Map<String, String> {
+        val next = current.toMutableMap()
+        if (scope == "order") {
+            next.remove("court")
+            next.remove("drink")
+            next["order"] = code
+        } else {
+            next.remove("order")
+            next[scope] = code
+        }
+        return next
+    }
+
     fun confirmVoucherSheet() {
-        val codes = _state.value.sheetSelection.values
+        idempotencyKey = UUID.randomUUID().toString()
+        val snapshot = _state.value
+        val nextSelection = snapshot.sheetSelection
+        val usableCodes = snapshot.usableVouchers.map { it.code.uppercase() }.toSet()
+        val allLocallyUsable = nextSelection.values.all { it.trim().uppercase() in usableCodes }
+
+        if (allLocallyUsable && snapshot.quote != null) {
+            _state.update { current ->
+                val optimistic = current.quote?.let {
+                    computeOptimisticQuote(
+                        quote = it,
+                        drinkQty = current.drinkQty,
+                        drinks = current.drinks,
+                        vouchers = current.vouchers,
+                        selectedByScope = nextSelection,
+                    )
+                }
+                current.copy(
+                    quote = optimistic,
+                    selectedByScope = nextSelection,
+                    voucherSheetOpen = false,
+                    voucherSheetScope = null,
+                    voucherInput = "",
+                    error = null,
+                )
+            }
+            refreshQuote(background = true)
+            return
+        }
+
+        val codes = nextSelection.values
             .map { it.trim().uppercase() }
             .filter { it.isNotEmpty() }
             .distinct()
-        viewModelScope.launch {
+        val seq = ++quoteSeq
+        quoteJob?.cancel()
+        quoteJob = viewModelScope.launch {
             _state.update { it.copy(error = null) }
             when (val result = quoteBooking(draft(null, codes))) {
                 is DomainResult.Success -> {
+                    if (seq != quoteSeq) return@launch
                     val applied = result.data.voucherCodes.ifEmpty {
                         result.data.voucherCode
                             ?.split(",")
@@ -232,24 +401,48 @@ class CheckoutViewModel @Inject constructor(
                             selectedByScope = byScope,
                             sheetSelection = byScope,
                             voucherSheetOpen = false,
+                            voucherSheetScope = null,
                             voucherInput = "",
                         )
                     }
                 }
-                is DomainResult.Failure -> _state.update {
-                    it.copy(loading = false, error = result.message)
+                is DomainResult.Failure -> {
+                    if (seq != quoteSeq) return@launch
+                    _state.update {
+                        it.copy(loading = false, error = result.message)
+                    }
                 }
             }
         }
     }
 
     fun clearAllVouchers() {
-        viewModelScope.launch {
-            _state.update {
-                it.copy(selectedByScope = emptyMap(), sheetSelection = emptyMap(), error = null)
+        idempotencyKey = UUID.randomUUID().toString()
+        val scope = _state.value.voucherSheetScope
+        if (scope != null && _state.value.voucherSheetOpen) {
+            _state.update { current ->
+                current.copy(sheetSelection = current.sheetSelection - scope, error = null)
             }
-            refreshQuote()
+            return
         }
+        _state.update { current ->
+            val optimistic = current.quote?.let {
+                computeOptimisticQuote(
+                    quote = it,
+                    drinkQty = current.drinkQty,
+                    drinks = current.drinks,
+                    vouchers = current.vouchers,
+                    selectedByScope = emptyMap(),
+                )
+            }
+            current.copy(
+                quote = optimistic,
+                selectedByScope = emptyMap(),
+                sheetSelection = emptyMap(),
+                error = null,
+            )
+        }
+        refreshQuote(background = true)
     }
 
     fun confirm() {
@@ -257,7 +450,7 @@ class CheckoutViewModel @Inject constructor(
         if (current.submitting || current.quote == null) return
         _state.update { it.copy(submitting = true, error = null) }
         viewModelScope.launch {
-            when (val result = createBooking(draft(current.paymentMethod, current.selectedCodes))) {
+            when (val result = createBooking(draft(current.paymentMethod, current.selectedCodes, idempotencyKey))) {
                 is DomainResult.Success -> {
                     val url = result.data.paymentUrl
                     if (url.isNullOrBlank()) {
@@ -272,12 +465,20 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    private fun refreshQuote() {
-        val codes = _state.value.selectedCodes
-        viewModelScope.launch {
-            _state.update { it.copy(loading = it.quote == null, error = null) }
+    private fun refreshQuote(background: Boolean = false) {
+        val seq = ++quoteSeq
+        quoteJob?.cancel()
+        quoteJob = viewModelScope.launch {
+            if (background) {
+                delay(BACKGROUND_QUOTE_DEBOUNCE_MS)
+                if (seq != quoteSeq) return@launch
+            } else {
+                _state.update { it.copy(loading = it.quote == null, error = null) }
+            }
+            val codes = _state.value.selectedCodes
             when (val result = quoteBooking(draft(null, codes))) {
                 is DomainResult.Success -> {
+                    if (seq != quoteSeq) return@launch
                     val applied = result.data.voucherCodes.ifEmpty {
                         result.data.voucherCode
                             ?.split(",")
@@ -294,11 +495,42 @@ class CheckoutViewModel @Inject constructor(
                             loading = false,
                             quote = result.data,
                             selectedByScope = if (codes.isEmpty()) emptyMap() else byScope.ifEmpty { it.selectedByScope },
+                            error = if (background) null else it.error,
                         )
                     }
                 }
-                is DomainResult.Failure -> _state.update { it.copy(loading = false, error = result.message) }
+                is DomainResult.Failure -> {
+                    if (seq != quoteSeq) return@launch
+                    if (!background && _state.value.quote == null && codes.isNotEmpty()) {
+                        // A restored snapshot voucher became invalid; retry cleanly without vouchers.
+                        _state.update { it.copy(selectedByScope = emptyMap(), sheetSelection = emptyMap()) }
+                        refreshQuote(background = false)
+                    } else if (background && _state.value.quote != null) {
+                        // Keep optimistic UI; only surface hard failures on initial load / confirm.
+                        _state.update { it.copy(loading = false) }
+                    } else {
+                        _state.update { it.copy(loading = false, error = result.message) }
+                    }
+                }
             }
+        }
+    }
+
+    private fun pruneIneligibleSelections(
+        selected: Map<String, String>,
+        vouchers: List<Voucher>,
+        courtPrice: Long,
+        drinkTotal: Long,
+        drinks: List<Drink>,
+        drinkQty: Map<String, Int>,
+    ): Map<String, String> {
+        if (selected.isEmpty()) return selected
+        val catalog = vouchers.associateBy { it.code.uppercase() }
+        return selected.filter { (scope, code) ->
+            val voucher = catalog[code.uppercase()] ?: return@filter false
+            val voucherScope = normalizeVoucherScope(voucher.applyScope)
+            if (voucherScope != scope) return@filter false
+            voucher.isUsableNow(date, time, courtPrice, drinkTotal, drinks, drinkQty)
         }
     }
 
@@ -307,17 +539,21 @@ class CheckoutViewModel @Inject constructor(
         fromDiscounts: List<Pair<String, String>>,
     ): Map<String, String> {
         if (fromDiscounts.isNotEmpty()) {
-            return fromDiscounts.associate { it.first to it.second }
+            return fromDiscounts.associate { normalizeVoucherScope(it.first) to it.second }
         }
         val catalog = _state.value.vouchers.associateBy { it.code.uppercase() }
         return codes.mapNotNull { code ->
             val voucher = catalog[code.uppercase()]
-            val scope = voucher?.applyScope?.ifBlank { null } ?: return@mapNotNull null
+            val scope = voucher?.applyScope?.let(::normalizeVoucherScope) ?: return@mapNotNull null
             scope to code
         }.toMap()
     }
 
-    private fun draft(paymentMethod: String?, codes: List<String>) = BookingDraft(
+    private fun draft(
+        paymentMethod: String?,
+        codes: List<String>,
+        submitKey: String? = null,
+    ) = BookingDraft(
         facilityId = facilityId,
         courtId = courtId,
         date = date,
@@ -329,5 +565,6 @@ class CheckoutViewModel @Inject constructor(
         drinks = _state.value.drinkQty
             .filter { it.value > 0 }
             .map { DrinkSelection(drinkId = it.key, qty = it.value) },
+        idempotencyKey = submitKey,
     )
 }

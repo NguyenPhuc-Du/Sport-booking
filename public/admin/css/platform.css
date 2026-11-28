@@ -74,6 +74,7 @@
   letter-spacing: -0.6px;
   color: #0f172a;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 .pf-stat-note {
   color: var(--green-dark);
@@ -436,6 +437,39 @@
 .pf-pill.is-off {
   background: #f1f5f9;
   color: #64748b;
+}
+.pf-pill.is-danger {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.pf-panel-gap {
+  margin-top: 16px;
+}
+.pf-cell-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.pf-num-positive {
+  color: var(--green-dark);
+}
+.pf-num-danger {
+  color: #b91c1c;
+}
+.pf-inline-form {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+}
+.pf-inline-input {
+  width: 152px;
+  padding: 7px 10px;
+  font-size: 12px;
+  border-radius: 10px;
 }
 .pf-empty {
   padding: 28px 8px;

@@ -488,7 +488,7 @@ async function createWalkIn(ownerId, body) {
     }
     try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-    } catch (_) {}
+    } catch (_) { }
   } catch (error) {
     if (error.code === 11000) throw fail("Khung giờ vừa được đặt");
     throw error;
@@ -508,34 +508,44 @@ async function checkIn(ownerId, code) {
   if (result.modifiedCount > 0) {
     try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-    } catch (_) {}
+    } catch (_) { }
   }
   return result;
 }
 
 async function cancel(ownerId, code) {
   const venueIds = (await ownerVenues(ownerId)).map((venue) => venue._id);
-  const booking = await Booking.findOne({
-    code,
-    facilityId: { $in: venueIds },
-    status: { $in: ["pending_payment", "upcoming", "completed"] },
-  });
-  if (!booking) return { matchedCount: 0 };
-  const result = await Booking.updateOne(
-    { _id: booking._id },
+  const booking = await Booking.findOneAndUpdate(
+    {
+      code,
+      facilityId: { $in: venueIds },
+      status: { $in: ["pending_payment", "upcoming", "completed"] },
+    },
     { $set: { status: "cancelled", statusLabel: "ĐÃ HỦY" } },
+    { returnDocument: "before" },
   );
+  if (!booking) return { matchedCount: 0 };
+
   try {
-    await ledger.recordRefund(booking);
+    const drinkService = require("../app/drink.service");
+    await drinkService.releaseDrinks(booking._id);
   } catch (error) {
     console.error(error);
   }
-  if (result.modifiedCount > 0 || result.matchedCount > 0) {
-    try {
-      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-    } catch (_) {}
+  try {
+    const paymentService = require("../app/payment.service");
+    await paymentService.processRefund({
+      booking,
+      cancelledBy: "owner",
+      reason: "Hoàn 100% — cơ sở hủy đơn",
+    });
+  } catch (error) {
+    console.error(error);
   }
-  return result;
+  try {
+    require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+  } catch (_) { }
+  return { matchedCount: 1, modifiedCount: 1 };
 }
 
 module.exports = {

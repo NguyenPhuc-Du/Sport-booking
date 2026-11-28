@@ -33,6 +33,12 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    bankAccount: {
+      bankName: { type: String, default: "" },
+      accountNumber: { type: String, default: "" },
+      accountName: { type: String, default: "" },
+      branch: { type: String, default: "" },
+    },
   },
   {
     timestamps: true,

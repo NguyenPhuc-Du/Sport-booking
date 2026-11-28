@@ -20,13 +20,8 @@ module.exports.vnpayReturn = async (req, res) => {
   const result = vnpay.verifyCallback(req.query);
   if (!result.valid) return backToApp(res, false, result.txnRef);
 
-  if (result.responseCode === "00") {
-    await paymentService.markPaidAndMail(result.txnRef, result.transactionNo);
-    return backToApp(res, await paymentService.isPaid(result.txnRef), result.txnRef);
-  }
-
-  await paymentService.markFailed(result.txnRef);
-  return backToApp(res, false, result.txnRef);
+  const outcome = await paymentService.handleReturn(result);
+  return backToApp(res, outcome.ok, outcome.bookingCode);
 };
 
 module.exports.vnpayIpn = async (req, res) => {
@@ -35,11 +30,6 @@ module.exports.vnpayIpn = async (req, res) => {
     return res.status(200).json({ RspCode: "97", Message: "Invalid signature" });
   }
 
-  const response = await paymentService.handleIpn({
-    txnRef: result.txnRef,
-    amount: result.amount,
-    responseCode: result.responseCode,
-    transactionNo: result.transactionNo,
-  });
+  const response = await paymentService.handleIpn(result);
   return res.status(200).json(response);
 };

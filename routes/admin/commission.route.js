@@ -12,5 +12,15 @@ router.post(
   validate.close,
   controller.close,
 );
+router.post(
+  "/payouts/:id/status",
+  authorize("commission:update"),
+  controller.updatePayout,
+);
+router.post(
+  "/transactions/:id/refund-done",
+  authorize("commission:update"),
+  controller.completeRefund,
+);
 
 module.exports = router;

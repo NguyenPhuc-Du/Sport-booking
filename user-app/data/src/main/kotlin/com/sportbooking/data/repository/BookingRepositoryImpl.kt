@@ -41,6 +41,13 @@ class BookingRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun retryPayment(code: String): DomainResult<BookingReceipt> {
+        return when (val result = caller.call { api.retryPayment(code) }) {
+            is DomainResult.Success -> DomainResult.Success(result.data.toDomain())
+            is DomainResult.Failure -> result
+        }
+    }
+
     override suspend fun list(filter: String): DomainResult<BookingPage> {
         return when (val result = caller.call { api.bookings(filter) }) {
             is DomainResult.Success -> DomainResult.Success(result.data.toDomain())
@@ -72,6 +79,7 @@ class BookingRepositoryImpl @Inject constructor(
             voucherCodes = codes,
             paymentMethod = paymentMethod,
             drinks = drinks.map { DrinkOrderDto(it.drinkId, it.qty) },
+            idempotencyKey = idempotencyKey,
         )
     }
 }
