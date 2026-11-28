@@ -410,8 +410,14 @@ async function createWalkIn(ownerId, body) {
       paidAt: new Date(),
       bookedAt: new Intl.DateTimeFormat("vi-VN").format(new Date()),
     });
-    try { await ledger.recordPaidBooking(booking); } catch (error) { console.error(error); }
-    return booking;
+    try {
+      await ledger.recordPaidBooking(booking);
+    } catch (error) {
+      console.error(error);
+    }
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
   } catch (error) {
     await releaseVoucherUses(consumed);
     if (error.code === 11000) throw fail("Khung giờ này đã có người đặt");
@@ -428,16 +434,21 @@ async function ownedBooking(ownerId, code, statuses) {
 }
 
 async function checkIn(ownerId, code) {
-  const booking = await ownedBooking(ownerId, code, ["pending_payment", "upcoming"]);
-  if (!booking) return { matchedCount: 0 };
-  const now = nowInVietnam();
-  if (booking.date > now.date || (booking.date === now.date && booking.timeStart > now.time)) {
-    throw fail(`Chưa tới giờ check-in. Chỉ check-in từ ${booking.timeStart} ngày ${labelDate(booking.date)}`);
-  }
-  return Booking.updateOne(
-    { _id: booking._id, status: { $in: ["pending_payment", "upcoming"] } },
+  const venueIds = (await ownerVenues(ownerId)).map((venue) => venue._id);
+  const result = await Booking.updateOne(
+    {
+      code,
+      facilityId: { $in: venueIds },
+      status: { $in: ["pending_payment", "upcoming"] },
+    },
     { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } },
   );
+  if (result.modifiedCount > 0) {
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
+  }
+  return result;
 }
 
 async function cancel(ownerId, code) {
@@ -447,7 +458,16 @@ async function cancel(ownerId, code) {
     { _id: booking._id },
     { $set: { status: "cancelled", statusLabel: "ĐÃ HỦY" } },
   );
-  try { await ledger.recordRefund(booking); } catch (error) { console.error(error); }
+  try {
+    await ledger.recordRefund(booking);
+  } catch (error) {
+    console.error(error);
+  }
+  if (result.modifiedCount > 0 || result.matchedCount > 0) {
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
+  }
   return result;
 }
 

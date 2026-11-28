@@ -29,33 +29,24 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       decremented.push(item);
     }
 
-    const voucherCodes = String(body.voucherCode || "")
-      .split(",")
-      .map((code) => code.trim().toUpperCase())
-      .filter(Boolean);
-    const consumed = await consumeVoucherUses(voucherCodes);
+    const sale = await Sale.create({
+      code: `SLZ${Date.now()}`,
+      venueId: body.venueId,
+      venueName: body.venueName,
+      guestName: body.guestName,
+      guestPhone: body.guestPhone,
+      items: body.items,
+      amount: body.amount,
+      paymentMethod: body.paymentMethod,
+      status: "paid",
+      paidAt: new Date(),
+      createdBy: ownerId,
+      note: body.note || "",
+    });
     try {
-      return await Sale.create({
-        code: `SLZ${Date.now()}`,
-        venueId: body.venueId,
-        venueName: body.venueName,
-        guestName: body.guestName,
-        guestPhone: body.guestPhone,
-        items: body.items,
-        subtotal: Number(body.subtotal) || Number(body.amount) || 0,
-        discount: Number(body.discount) || 0,
-        voucherCode: body.voucherCode || "",
-        amount: body.amount,
-        paymentMethod: body.paymentMethod,
-        status: "paid",
-        paidAt: new Date(),
-        createdBy: ownerId,
-        note: body.note || "",
-      });
-    } catch (error) {
-      await releaseVoucherUses(consumed);
-      throw error;
-    }
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
+    return sale;
   } catch (error) {
     for (const item of decremented) {
       await Drink.updateOne({ _id: item.drinkId }, { $inc: { stock: item.qty } });

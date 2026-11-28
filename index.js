@@ -1,6 +1,7 @@
 const express = require("express");
 const compression = require("compression");
 require("dotenv").config();
+const compression = require("compression");
 const bodyParser = require("body-parser");
 const methodOverride = require("method-override");
 const cookieParser = require("cookie-parser");
@@ -17,6 +18,7 @@ const app = express();
 app.use(compression());
 const port = process.env.PORT;
 
+app.use(compression());
 app.use(methodOverride("_method"));
 
 app.use(bodyParser.urlencoded({ extended: false }));
@@ -40,11 +42,10 @@ app.use(flash());
 
 app.use(
   express.static(`${__dirname}/public`, {
-    maxAge: process.env.NODE_ENV === "production" ? "7d" : 0,
+    maxAge: "7d",
     etag: true,
   }),
 );
-if (process.env.NODE_ENV === "production") app.set("view cache", true);
 
 app.get("/", (req, res) => {
   res.json({

@@ -30,22 +30,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import com.sportbooking.user.R
 import com.sportbooking.user.ui.theme.SportBookingTheme
 
 data class BottomNavTab(
     val route: String,
-    val label: String,
+    val labelRes: Int,
     val icon: ImageVector,
 )
 
 val defaultBottomNavTabs = listOf(
-    BottomNavTab("home", "Sân", Icons.Rounded.Home),
-    BottomNavTab("bookings", "Lịch", Icons.Rounded.CalendarMonth),
-    BottomNavTab("account", "Tôi", Icons.Rounded.Person),
+    BottomNavTab("home", R.string.tab_home, Icons.Rounded.Home),
+    BottomNavTab("bookings", R.string.tab_bookings, Icons.Rounded.CalendarMonth),
+    BottomNavTab("account", R.string.tab_profile, Icons.Rounded.Person),
 )
 
 @Composable
@@ -70,6 +72,7 @@ fun AppBottomNavBar(
             ) {
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
+                    val label = stringResource(tab.labelRes)
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -94,7 +97,7 @@ fun AppBottomNavBar(
                         ) {
                             Icon(
                                 imageVector = tab.icon,
-                                contentDescription = tab.label,
+                                contentDescription = label,
                                 modifier = Modifier.size(22.dp),
                                 tint = if (selected) {
                                     MaterialTheme.colorScheme.onPrimaryContainer
@@ -104,7 +107,7 @@ fun AppBottomNavBar(
                             )
                         }
                         Text(
-                            text = tab.label,
+                            text = label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (selected) {

@@ -36,6 +36,7 @@ import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.PreviewData
+import com.sportbooking.user.ui.util.localizedSportLabel
 
 @Composable
 fun SportCategoryChip(
@@ -168,8 +169,9 @@ fun FilterChipRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
         items(sports, key = { it.id }) { sport ->
+            val label = localizedSportLabel(sport.id, sport.label)
             SportCategoryChip(
-                sport = sport,
+                sport = sport.copy(label = label),
                 selected = sport.id == selectedSportId,
                 onClick = { onSportSelected(sport.id) },
             )
