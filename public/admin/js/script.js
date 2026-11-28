@@ -67,28 +67,83 @@
 
   const renderCourtChart = (chart) => {
     const rows = readJson(chart, "courts");
-    const max = Math.max(1, ...rows.map((row) => Number(row.value) || 0));
+    const colors = ["#059669", "#0ea5e9", "#f59e0b", "#8b5cf6"];
     const esc = (value) =>
       String(value ?? "").replace(/[&<>"']/g, (char) =>
         ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char],
       );
-    chart.innerHTML = rows.length
-      ? rows
-          .map((row) => {
-            const width = Math.max(4, Math.round(((Number(row.value) || 0) / max) * 100));
-            return `
-              <div class="sz-court-bar">
-                <div class="sz-court-bar-top">
-                  <span class="sz-court-bar-name">${esc(row.name)}</span>
-                  <strong>${esc(row.label)}</strong>
-                </div>
-                <div class="sz-court-bar-track">
-                  <div class="sz-court-bar-fill" style="width:${width}%"></div>
-                </div>
-              </div>`;
-          })
-          .join("")
-      : `<p class="sz-panel-sub mb-0">Chưa có doanh thu trong kỳ này.</p>`;
+    const bars = rows.map((row, index) => ({
+      name: String(row.name || "Sân"),
+      color: colors[index % colors.length],
+      value: Number((Number(row.value || 0) / 1_000_000).toFixed(2)),
+    }));
+    if (!bars.length) {
+      chart.innerHTML = `<p class="sz-panel-sub mb-0">Chưa có doanh thu trong kỳ này.</p>`;
+      return;
+    }
+
+    const width = 640;
+    const height = 280;
+    const pad = { l: 36, r: 16, t: 26, b: 40 };
+    const innerW = width - pad.l - pad.r;
+    const innerH = height - pad.t - pad.b;
+    const ticks = 4;
+    const peak = Math.max(0, ...bars.map((bar) => bar.value));
+    const padded = peak <= 0 ? 1 : peak * 1.08;
+    const raw = padded / ticks;
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 3, 4, 5, 10].map((n) => n * pow).find((n) => n * ticks >= padded);
+    const max = (step || pow * 10) * ticks;
+    const slot = innerW / bars.length;
+    const barW = Math.max(22, Math.min(72, slot * 0.42));
+    const xAt = (index) => pad.l + slot * index + slot / 2;
+    const yAt = (value) => pad.t + innerH - (Number(value) || 0) / max * innerH;
+    const tickLabel = (value) => {
+      if (!value) return "0";
+      const rounded = Math.round(Number(value) * 10) / 10;
+      return String(rounded);
+    };
+    const maxChars = Math.max(8, Math.floor(slot / 7.4));
+    const fit = (name) => (name.length <= maxChars ? name : `${name.slice(0, maxChars - 1)}…`);
+    const columnPath = (x, y, w, h) => {
+      if (h < 8) return `M${x},${y} h${w} v${h} h${-w} Z`;
+      const r = Math.min(8, w / 2, h / 2);
+      return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+    };
+
+    const grid = Array.from({ length: ticks + 1 }, (_, index) => {
+      const value = (max / ticks) * (ticks - index);
+      const y = yAt(value);
+      return `
+        <line x1="${pad.l}" y1="${y}" x2="${width - pad.r}" y2="${y}" class="sz-line-grid"></line>
+        <text x="${pad.l - 8}" y="${y + 4}" text-anchor="end" class="sz-line-axis">${tickLabel(value)}</text>`;
+    }).join("");
+    const columns = bars
+      .map((bar, index) => {
+        const h = bar.value > 0 ? Math.max(4, (bar.value / max) * innerH) : 0;
+        const y = yAt(0) - h;
+        const x = xAt(index) - barW / 2;
+        const barPath = h
+          ? `<path d="${columnPath(x, y, barW, h)}" fill="${esc(bar.color)}"><title>${esc(bar.name)}: ${bar.value} triệu</title></path>`
+          : "";
+        const valueY = Math.max(12, y - 8);
+        return `
+          ${barPath}
+          <text x="${xAt(index)}" y="${valueY}" text-anchor="middle" class="sz-line-value">${tickLabel(bar.value)}</text>
+          <text x="${xAt(index)}" y="${height - 14}" text-anchor="middle" class="sz-line-axis">
+            <title>${esc(bar.name)}</title>${esc(fit(bar.name))}
+          </text>`;
+      })
+      .join("");
+
+    chart.innerHTML = `
+      <div class="sz-line-plot">
+        <svg class="sz-line-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img">
+          ${grid}
+          ${columns}
+        </svg>
+      </div>
+      <p class="sz-line-unit">Đơn vị: triệu đồng</p>`;
   };
 
   document.querySelectorAll(".sz-court-chart[data-courts]").forEach(renderCourtChart);

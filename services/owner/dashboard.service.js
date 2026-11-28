@@ -370,6 +370,7 @@ function buildStats({ bookings, previous, todayBookings, fillPct, goldenPct, new
       .slice(0, 4)
       .map((row, index) => ({
         rank: index + 1,
+        id: row.id,
         name: row.name,
         sport: row.sport,
         bookings: row.bookings,
@@ -514,6 +515,7 @@ function peakFill(bookings, peak, activeCourts, dayCount) {
     );
     const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
     const todayBookings = bookings.filter((booking) => booking.date === today).length;
+    const topCourts = buildTopCourts(courts, bookings, dayCount);
     return {
       range,
       rangeLabel: label,
@@ -529,7 +531,7 @@ function peakFill(bookings, peak, activeCourts, dayCount) {
         returnRate,
         statLabel,
       }),
-      topCourts: buildTopCourts(courts, bookings, dayCount),
+      topCourts,
       latestBookings: buildLatestBookings(bookings),
       chartData: buildChartData(bookings, from, to, range),
       drinkChart: buildDrinkChart(drinkSales, from, to, range),
