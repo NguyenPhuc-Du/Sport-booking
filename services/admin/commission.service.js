@@ -1,11 +1,11 @@
 const User = require("../../models/user.model");
 const Ledger = require("../../models/ledger-entry.model");
 const { ServiceError } = require("./auth.service");
-const audit = require("./audit.service");
 const ledger = require("./ledger.service");
 const rate = require("./rate.service");
 const { formatVnd, percentLabel } = require("./present");
 const { CYCLES, byCode, isoDate } = require("./catalog");
+const { nho, huyCache, PHIEN_MS } = require("./bo-nho");
 
 function endOfDay(date) {
   const copy = new Date(date);
@@ -95,6 +95,18 @@ function openParts(lines, marks) {
   };
 }
 
+/**
+ * Nhãn trạng thái một dòng đối soát. Chỉ nhìn số đã tính, không tính lại tiền.
+ * @param {{open: number, closed: boolean, collected: number}} row
+ * @returns {{ten: string, lop: string}}
+ */
+function nhanTrangThaiKy(row) {
+  if (row.open > 0) return { ten: "Còn nợ", lop: "is-no" };
+  if (!row.closed) return { ten: "Chưa chốt", lop: "is-cho" };
+  if (row.collected > 0) return { ten: "Đã thu đủ", lop: "is-du" };
+  return { ten: "Đã chốt", lop: "is-chot" };
+}
+
 function reportRow(owner, lines, marks) {
   const payments = lines.filter(
     (row) => row.type === "payment" && !ledger.isVoid(row, marks),
@@ -114,24 +126,29 @@ function reportRow(owner, lines, marks) {
   const parts = openParts(lines, marks);
   const revenue = sumBy(payments, (row) => row.amount);
   const fee = sumBy(alive, (row) => row.amount);
-  return {
+  const dong = {
     ownerId: owner._id,
     ownerName: owner.fullName,
+    ownerEmail: owner.email || "",
     revenue,
     revenueLabel: formatVnd(revenue),
     rateLabel: rateLabelOf(alive),
     fee,
     feeLabel: formatVnd(fee),
+    collected: sumBy(collected, (row) => row.amount),
     collectedLabel: formatVnd(sumBy(collected, (row) => row.amount)),
+    open: sumBy(open, (row) => row.amount),
     openLabel: formatVnd(sumBy(open, (row) => row.amount)),
     closed: parts.debt <= 0 && parts.payout <= 0,
   };
+  dong.thai = nhanTrangThaiKy(dong);
+  return dong;
 }
 
 async function report(period) {
   const [owners, lines] = await Promise.all([
     User.find({ role: "OWNER" })
-      .select("fullName")
+      .select("fullName email")
       .sort({ fullName: 1 })
       .lean(),
     Ledger.find({
@@ -173,11 +190,13 @@ async function report(period) {
 
 async function page(query) {
   const period = periodOf(query, "weekly");
+  const key = `hh:${period.fromInput}:${period.toInput}:${period.cycle}`;
+  const rows = await nho(key, PHIEN_MS, () => report(period));
   return {
     period,
     cycles: CYCLES,
     rateLabel: percentLabel(rate.resolveRate()),
-    rows: await report(period),
+    rows,
   };
 }
 
@@ -215,13 +234,28 @@ async function closePeriod(actorId, body) {
       note: `Trả chủ sân phần đã thu qua sàn ${period.fromInput} → ${period.toInput}`,
     });
   }
-
-  await audit.write(
-    actorId,
-    "commission.close",
-    owner._id,
-    `${owner.fullName} · nộp ${parts.debt} · trả ${parts.payout} · ${period.fromInput} → ${period.toInput}`,
-  );
+  huyCache();
 }
 
-module.exports = { page, closePeriod };
+/**
+ * Đánh dấu các dòng hoa hồng trong kỳ là đã thu.
+ * @param {string} ownerId Id chủ sân.
+ * @param {object} query from, to, cycle.
+ * @returns {Promise<number>} Số dòng vừa cập nhật.
+ */
+async function danhDauDaThu(ownerId, query) {
+  const period = periodOf(query, "weekly");
+  const result = await Ledger.updateMany(
+    {
+      owner_id: ownerId,
+      type: "commission",
+      collected: { $ne: true },
+      created_at: { $gte: period.from, $lte: period.to },
+    },
+    { $set: { collected: true } },
+  );
+  huyCache();
+  return result.modifiedCount || 0;
+}
+
+module.exports = { page, closePeriod, danhDauDaThu, nhanTrangThaiKy };

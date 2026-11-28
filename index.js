@@ -1,4 +1,5 @@
 const express = require("express");
+const compression = require("compression");
 require("dotenv").config();
 const compression = require("compression");
 const bodyParser = require("body-parser");
@@ -14,6 +15,7 @@ const database = require("./config/database");
 database.connect();
 
 const app = express();
+app.use(compression());
 const port = process.env.PORT;
 
 app.use(compression());

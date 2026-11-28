@@ -63,6 +63,12 @@
     <string name="booking_no_slots_title">Chưa có khung giờ khả dụng</string>
     <string name="booking_no_slots_desc">Không có khung giờ nào cho ngày này hoặc sân chưa thiết lập bảng giá. Vui lòng chọn ngày khác.</string>
     <string name="booking_continue_cta">Tiếp tục thanh toán</string>
+    <string name="booking_pick_slot_first">Vui lòng chọn khung giờ</string>
+    <string name="booking_court_locked_title">Sân đã chọn</string>
+    <string name="booking_multi_slot_hint">Chạm các khung giờ liền nhau — chọn bao nhiêu cũng được</string>
+    <string name="booking_slots_load_error">Không thể tải khung giờ</string>
+    <string name="booking_selection_booked_gap">Không thể chọn khoảng giờ có khung đã đặt</string>
+    <string name="booking_selection_trimmed">Đã bỏ khung giữa — giữ lại các giờ liền nhau</string>
 
     <!-- Checkout Screen -->
     <string name="checkout_title">Xác nhận đặt sân</string>
@@ -79,7 +85,7 @@
     <string name="checkout_voucher_scope_court">Voucher sân</string>
     <string name="checkout_voucher_scope_drink">Voucher đồ uống</string>
     <string name="checkout_voucher_scope_order">Voucher hoá đơn</string>
-    <string name="checkout_voucher_scope_hint">Mỗi loại chỉ chọn 1 mã, có thể cộng dồn</string>
+    <string name="checkout_voucher_scope_hint">Sân + đồ uống có thể dùng chung. Voucher hoá đơn dùng riêng, không ghép với mã khác</string>
     <string name="checkout_voucher_min_order">Đơn tối thiểu %1$s</string>
     <string name="checkout_voucher_remaining">Còn %1$d lượt</string>
     <string name="checkout_voucher_empty_section">Chưa có voucher loại này</string>
@@ -90,6 +96,10 @@
     <string name="checkout_drinks_section">Đặt thêm đồ uống</string>
     <string name="checkout_drinks_hint">Tiền nước được cộng vào cùng đơn thanh toán.</string>
     <string name="checkout_drink_stock">Còn %1$d</string>
+    <string name="checkout_summary_voucher_code">Mã %1$s</string>
+    <string name="checkout_summary_promo">Mã ưu đãi</string>
+    <string name="checkout_summary_promo_codes">Mã ưu đãi (%1$s)</string>
+    <string name="checkout_payment_failed_link">Không tạo được link thanh toán</string>
 
     <!-- Bookings Screen -->
     <string name="bookings_title">Lịch đặt</string>
@@ -104,9 +114,12 @@
     <string name="bookings_cancelling_btn">Đang hủy…</string>
     <string name="bookings_cancel_dialog_title">Xác nhận hủy đơn đặt?</string>
     <string name="bookings_cancel_dialog_desc">Số tiền hoàn (nếu có) sẽ được hoàn trả theo chính sách của cơ sở.</string>
+    <string name="bookings_code_label">Mã: %1$s</string>
+    <string name="bookings_total_label">Tổng thanh toán</string>
 
     <!-- Profile Screen -->
     <string name="profile_title">Tài khoản</string>
+    <string name="profile_personal_info">Thông tin cá nhân</string>
     <string name="profile_full_name">Họ và tên</string>
     <string name="profile_phone">Số điện thoại</string>
     <string name="profile_email">Email</string>
@@ -138,6 +151,21 @@
     <string name="otp_resend_success">Đã gửi lại mã OTP mới!</string>
 
     <!-- Forgot Password Screen -->
+    <string name="login_title">SportZone</string>
+    <string name="login_subtitle">Đăng nhập để đặt sân thể thao nhanh chóng</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Mật khẩu</string>
+    <string name="login_password_toggle">Ẩn/Hiện mật khẩu</string>
+    <string name="login_no_account">Chưa có tài khoản? Đăng ký ngay</string>
+    <string name="login_submit">Đăng nhập</string>
+    <string name="login_submitting">Đang đăng nhập…</string>
+    <string name="register_title">Tạo tài khoản</string>
+    <string name="register_subtitle">Trở thành thành viên SportZone để bắt đầu đặt sân</string>
+    <string name="register_full_name">Họ tên</string>
+    <string name="register_phone">Số điện thoại</string>
+    <string name="register_submit">Đăng ký thành viên</string>
+    <string name="register_submitting">Đang tạo tài khoản…</string>
+    <string name="register_have_account">Đã có tài khoản? Đăng nhập</string>
     <string name="login_forgot_password">Quên mật khẩu?</string>
     <string name="login_continue_as_guest">Tiếp tục với tư cách khách</string>
     <string name="guest_login_required_title">Cần đăng nhập</string>

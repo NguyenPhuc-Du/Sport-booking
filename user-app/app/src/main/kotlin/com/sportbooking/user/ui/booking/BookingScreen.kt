@@ -247,7 +247,7 @@ fun BookingContent(
                     ),
                     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.normal),
                 ) {
-                    // Step 1: Court Selection
+                    // Step 1: Court Selection (locked = chỉ 1 sân đã chọn từ chi tiết cơ sở)
                     item(key = "booking_step_court") {
                         Column(
                             modifier = Modifier
@@ -256,7 +256,11 @@ fun BookingContent(
                             verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
                         ) {
                             Text(
-                                text = stringResource(R.string.booking_select_court),
+                                text = if (state.courtLocked) {
+                                    stringResource(R.string.booking_court_locked_title)
+                                } else {
+                                    stringResource(R.string.booking_select_court)
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -264,7 +268,11 @@ fun BookingContent(
                                 CourtCard(
                                     court = court,
                                     selected = court.id == state.courtId,
-                                    onClick = { onEvent(BookingUiEvent.SelectCourt(court.id)) },
+                                    onClick = {
+                                        if (!state.courtLocked) {
+                                            onEvent(BookingUiEvent.SelectCourt(court.id))
+                                        }
+                                    },
                                     modifier = Modifier.padding(vertical = 4.dp),
                                 )
                             }
@@ -342,6 +350,19 @@ fun BookingContent(
                             // Chú thích màu chỉ hiện khi đã có khung giờ khả dụng
                             if (state.slots.isNotEmpty()) {
                                 SlotLegend()
+                                Text(
+                                    text = stringResource(R.string.booking_multi_slot_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!state.selectionHint.isNullOrBlank()) {
+                                Text(
+                                    text = state.selectionHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
                             }
                         }
                     }
@@ -363,7 +384,7 @@ fun BookingContent(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Không thể tải khung giờ",
+                                            text = stringResource(R.string.booking_slots_load_error),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.error,

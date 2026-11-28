@@ -216,10 +216,10 @@ async function main() {
       : JSON.stringify(q1.data),
   );
 
-  // 4) stack court + drink + order
+  // 4) stack court + drink (allowed); order must stay exclusive
   const stackCodes = drinkPayload.length
-    ? ["SMOKECOURT", "SMOKEDRINK", "SMOKEORDER"]
-    : ["SMOKECOURT", "SMOKEORDER"];
+    ? ["SMOKECOURT", "SMOKEDRINK"]
+    : ["SMOKECOURT"];
   const q2 = await api("POST", "/bookings/quote", {
     token,
     body: { ...baseBody, voucherCodes: stackCodes },
@@ -228,13 +228,37 @@ async function main() {
     q2.status === 200 &&
     Array.isArray(q2.data.voucherCodes) &&
     q2.data.voucherCodes.length === stackCodes.length &&
-    q2.data.discount > (q1.data.discount || 0);
+    q2.data.discount >= (q1.data.discount || 0);
   log(
-    "quote stack multi-scope",
+    "quote stack court+drink",
     stackedOk,
     q2.status === 200
       ? `discount=${q2.data.discount} codes=${JSON.stringify(q2.data.voucherCodes)} breakdown=${JSON.stringify(q2.data.voucherDiscounts)} amount=${q2.data.amount}`
       : JSON.stringify(q2.data),
+  );
+
+  const qOrderAlone = await api("POST", "/bookings/quote", {
+    token,
+    body: { ...baseBody, voucherCodes: ["SMOKEORDER"] },
+  });
+  log(
+    "quote order voucher alone",
+    qOrderAlone.status === 200 &&
+      (qOrderAlone.data.voucherCodes || []).includes("SMOKEORDER") &&
+      qOrderAlone.data.discount > 0,
+    qOrderAlone.status === 200
+      ? `discount=${qOrderAlone.data.discount} codes=${JSON.stringify(qOrderAlone.data.voucherCodes)}`
+      : JSON.stringify(qOrderAlone.data),
+  );
+
+  const qOrderMixed = await api("POST", "/bookings/quote", {
+    token,
+    body: { ...baseBody, voucherCodes: ["SMOKECOURT", "SMOKEORDER"] },
+  });
+  log(
+    "reject order + court together",
+    qOrderMixed.status === 400,
+    `${qOrderMixed.status}: ${qOrderMixed.data?.message || JSON.stringify(qOrderMixed.data)}`,
   );
 
   // 5) reject two same-scope

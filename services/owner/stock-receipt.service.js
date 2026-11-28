@@ -1,31 +1,18 @@
 const StockReceipt = require("../../models/stock-receipt.model");
-const Supplier = require("../../models/supplier.model");
 const Drink = require("../../models/drink.model");
 const facilityService = require("./facility.service");
+const drinkService = require("./drink.service");
+const supplierService = require("./supplier.service");
 const searchHelper = require("../../helpers/search");
+const { applyDateAndAmount, applyVenue, listDocs, sumAmount, findByVenue } = require("../../helpers/loc-phieu");
 
 module.exports.getReceiptForm = async (ownerId) => {
-  const venues = await facilityService.getAllVenueByOwnerId(ownerId);
-  const venueIds = venues.map((item) => item._id);
-  const drinks = await Drink.find({ venueId: { $in: venueIds } })
-    .select("name price costPrice stock image venueId status")
-    .lean();
-  const suppliers = await Supplier.find({ ownerId, status: "active" })
-    .sort({ name: 1 })
-    .lean();
+  const { venues, drinks } = await drinkService.listCachedDrinks(ownerId);
+  const suppliers = (await supplierService.danhSachDaNho(ownerId))
+    .filter((item) => item.status === "active")
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), "vi"));
 
-  const catalog = drinks.map((item) => {
-    return {
-      id: String(item._id),
-      name: item.name,
-      price: Number(item.price) || 0,
-      costPrice: Number(item.costPrice) || 0,
-      stock: Number(item.stock) || 0,
-      image: item.image || "",
-      venueId: String(item.venueId),
-      status: item.status,
-    };
-  });
+  const catalog = drinkService.toCatalog(drinks, true);
 
   return { venues, catalog, suppliers };
 };
@@ -75,13 +62,14 @@ module.exports.createReceipt = async (ownerId, body) => {
       );
     }
     throw error;
+  } finally {
+    drinkService.clearDrinkCache(ownerId);
   }
 };
 
 module.exports.buildReceiptFilter = (query, venueIds) => {
   const find = {};
 
-  // Xử lý tìm kiếm theo mã phiếu, nhà cung cấp
   const objectSearch = searchHelper(query);
   if (objectSearch.regex) {
     find.$or = [
@@ -90,36 +78,31 @@ module.exports.buildReceiptFilter = (query, venueIds) => {
     ];
   }
 
-  // Xử lý trạng thái
   const status = query.status;
   if (status === "received" || status === "cancelled") {
     find.status = status;
   }
 
-  // Xử lý lọc theo venueId
-  const venueIdQuery = query.venueId;
-  if (
-    venueIdQuery &&
-    venueIds.some((id) => String(id) === String(venueIdQuery))
-  ) {
-    find.venueId = venueIdQuery;
-  } else {
-    find.venueId = { $in: venueIds };
-  }
-
-  return find;
+  const venueId = applyVenue(find, "venueId", venueIds, query.venueId);
+  const range = applyDateAndAmount(find, query, "receivedAt");
+  return {
+    find,
+    filter: {
+      keyword: objectSearch.keyword,
+      status: find.status || "",
+      venueId,
+      ...range,
+    },
+  };
 };
 
-module.exports.listReceipts = async (find, pagination) => {
-  return await StockReceipt.find(find)
-    .sort({ createdAt: -1 })
-    .skip(pagination.skipPage)
-    .limit(pagination.limitPage)
-    .lean();
-};
+module.exports.listReceipts = (find, pagination) => listDocs(StockReceipt, find, pagination);
+module.exports.listAllReceipts = (find) => listDocs(StockReceipt, find);
+module.exports.totalsForFilter = (find) => sumAmount(StockReceipt, find, "soPhieu");
 
-module.exports.countReceipts = async (find) => {
-  return await StockReceipt.countDocuments(find);
+module.exports.findOwnedReceipt = async (ownerId, receiptId) => {
+  const venues = await facilityService.getAllVenueByOwnerId(ownerId);
+  return findByVenue(StockReceipt, receiptId, venues.map((item) => item._id));
 };
 
 module.exports.cancelReceipt = async (ownerId, receiptId) => {
@@ -162,5 +145,7 @@ module.exports.cancelReceipt = async (ownerId, receiptId) => {
       await Drink.updateOne({ _id: item.drinkId }, { $inc: { stock: item.qty } });
     }
     throw error;
+  } finally {
+    drinkService.clearDrinkCache(ownerId);
   }
 };
