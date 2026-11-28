@@ -104,14 +104,14 @@ fun LoginContent(
     var passwordVisible by remember { mutableStateOf(false) }
 
     AuthScaffold(
-        title = "SportZone",
-        subtitle = "Đăng nhập để đặt sân thể thao nhanh chóng",
+        title = stringResource(R.string.login_title),
+        subtitle = stringResource(R.string.login_subtitle),
         modifier = modifier,
     ) {
         OutlinedTextField(
             value = state.email,
             onValueChange = onEmailChange,
-            label = { Text("Email") },
+            label = { Text(stringResource(R.string.login_email)) },
             leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -128,13 +128,13 @@ fun LoginContent(
         OutlinedTextField(
             value = state.password,
             onValueChange = onPasswordChange,
-            label = { Text("Mật khẩu") },
+            label = { Text(stringResource(R.string.login_password)) },
             leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                     Icon(
                         imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = "Ẩn/Hiện mật khẩu",
+                        contentDescription = stringResource(R.string.login_password_toggle),
                     )
                 }
             },
@@ -157,7 +157,7 @@ fun LoginContent(
                 onClick = onForgotPassword,
             ) {
                 Text(
-                    text = "Quên mật khẩu?",
+                    text = stringResource(R.string.login_forgot_password),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
@@ -170,7 +170,11 @@ fun LoginContent(
         Spacer(Modifier.height(MaterialTheme.spacing.large))
 
         PrimaryButton(
-            text = if (state.submitting) "Đang đăng nhập..." else "Đăng nhập",
+            text = if (state.submitting) {
+                stringResource(R.string.login_submitting)
+            } else {
+                stringResource(R.string.login_submit)
+            },
             loading = state.submitting,
             onClick = onSubmit,
         )
@@ -194,7 +198,7 @@ fun LoginContent(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "Chưa có tài khoản? Đăng ký ngay",
+                text = stringResource(R.string.login_no_account),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -241,14 +245,14 @@ fun RegisterContent(
     var passwordVisible by remember { mutableStateOf(false) }
 
     AuthScaffold(
-        title = "Tạo tài khoản",
-        subtitle = "Trở thành thành viên SportZone để bắt đầu đặt sân",
+        title = stringResource(R.string.register_title),
+        subtitle = stringResource(R.string.register_subtitle),
         modifier = modifier,
     ) {
         OutlinedTextField(
             value = state.fullName,
             onValueChange = onFullNameChange,
-            label = { Text("Họ tên") },
+            label = { Text(stringResource(R.string.register_full_name)) },
             leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
@@ -260,7 +264,7 @@ fun RegisterContent(
         OutlinedTextField(
             value = state.phone,
             onValueChange = onPhoneChange,
-            label = { Text("Số điện thoại") },
+            label = { Text(stringResource(R.string.register_phone)) },
             leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -273,7 +277,7 @@ fun RegisterContent(
         OutlinedTextField(
             value = state.email,
             onValueChange = onEmailChange,
-            label = { Text("Email") },
+            label = { Text(stringResource(R.string.login_email)) },
             leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -286,13 +290,13 @@ fun RegisterContent(
         OutlinedTextField(
             value = state.password,
             onValueChange = onPasswordChange,
-            label = { Text("Mật khẩu") },
+            label = { Text(stringResource(R.string.login_password)) },
             leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                     Icon(
                         imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = "Ẩn/Hiện mật khẩu",
+                        contentDescription = stringResource(R.string.login_password_toggle),
                     )
                 }
             },
@@ -308,7 +312,11 @@ fun RegisterContent(
         Spacer(Modifier.height(MaterialTheme.spacing.large))
 
         PrimaryButton(
-            text = if (state.submitting) "Đang tạo tài khoản..." else "Đăng ký thành viên",
+            text = if (state.submitting) {
+                stringResource(R.string.register_submitting)
+            } else {
+                stringResource(R.string.register_submit)
+            },
             loading = state.submitting,
             onClick = onSubmit,
         )
@@ -320,7 +328,7 @@ fun RegisterContent(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "Đã có tài khoản? Đăng nhập",
+                text = stringResource(R.string.register_have_account),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )

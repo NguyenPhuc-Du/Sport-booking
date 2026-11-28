@@ -133,6 +133,19 @@ function amountClause(filter) {
   return { amount: range };
 }
 
+/** Lọc lại theo tổng tiền sau khi load (tránh lệch kiểu dữ liệu Mongo). */
+function applyAmountFilter(rows, filter) {
+  const hasMin = Number.isFinite(filter.amountMin);
+  const hasMax = Number.isFinite(filter.amountMax);
+  if (!hasMin && !hasMax) return rows;
+  return (rows || []).filter((row) => {
+    const n = Number(row.amount || 0);
+    if (hasMin && n < filter.amountMin) return false;
+    if (hasMax && n > filter.amountMax) return false;
+    return true;
+  });
+}
+
 async function loadInvoices(venueIds, filter) {
   if (!venueIds.length) return [];
 
@@ -340,7 +353,40 @@ function buildQuarterMatrix(year, invoices, expensesByQuarter) {
     q4: thu.q4 - chi.q4,
     total: thu.total - chi.total,
   };
-  return { thu, chi, profit, year };
+  return { mode: "year", thu, chi, profit, year: Number(year), focusQuarter: null };
+}
+
+/** Ma trận chỉ 1 quý (hoặc 1 kỳ ngày) — không đổ cả năm. */
+function buildFocusedMatrix(filter, invoices, expenseTotal) {
+  const revenue = invoices.reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
+  const expense = Number(expenseTotal || 0);
+  const profit = revenue - expense;
+  if (filter.periodType === "quarter") {
+    const q = Number(filter.quarter) || 1;
+    const thu = { label: "Tổng thu (hóa đơn)", q1: 0, q2: 0, q3: 0, q4: 0, total: revenue };
+    const chi = { label: "Tổng chi (nhập hàng)", q1: 0, q2: 0, q3: 0, q4: 0, total: expense };
+    const ln = { label: "Lợi nhuận", q1: 0, q2: 0, q3: 0, q4: 0, total: profit };
+    thu[`q${q}`] = revenue;
+    chi[`q${q}`] = expense;
+    ln[`q${q}`] = profit;
+    return {
+      mode: "quarter",
+      year: Number(filter.year),
+      focusQuarter: q,
+      thu,
+      chi,
+      profit: ln,
+    };
+  }
+  return {
+    mode: "period",
+    year: Number(filter.year),
+    focusQuarter: null,
+    periodLabel: `${filter.dateFrom} → ${filter.dateTo}`,
+    thu: { label: "Tổng thu (hóa đơn)", total: revenue },
+    chi: { label: "Tổng chi (nhập hàng)", total: expense },
+    profit: { label: "Lợi nhuận", total: profit },
+  };
 }
 
 async function expensesByQuarter(venueIds, year) {
@@ -550,34 +596,55 @@ async function buildReport(ownerId, query) {
       profitText: formatMoney(0),
     },
     quarterMatrix: {
+      mode: "year",
       year: Number(filter.year),
+      focusQuarter: null,
       thu: { label: "Tổng thu (hóa đơn)", q1: 0, q2: 0, q3: 0, q4: 0, total: 0 },
       chi: { label: "Tổng chi (nhập hàng)", q1: 0, q2: 0, q3: 0, q4: 0, total: 0 },
       profit: { label: "Lợi nhuận", q1: 0, q2: 0, q3: 0, q4: 0, total: 0 },
     },
     customerStats: { rows: [], all: { name: "TẤT CẢ", phone: "", total: 0 }, totalCount: 0 },
-    productStats: { rows: [], all: { name: "Tất cả", total: 0 }, totalCount: 0 },
+    productStats: { rows: [], all: { name: "Tất cả", total: 0 }, totalCount: 0, showQuarters: false },
     periodLabel: `${filter.dateFrom} → ${filter.dateTo}`,
   };
 
   if (!filter.run) return base;
 
-  const cacheKey = `owner:report:v2:${ownerId}:${JSON.stringify(filter)}`;
+  const cacheKey = `owner:report:v3:${ownerId}:${JSON.stringify(filter)}`;
   return cache.remember(cacheKey, CACHE_TTL, async () => {
     const yearNum = Number(filter.year);
-    const yearFilter = {
-      ...filter,
-      dateFrom: `${yearNum}-01-01`,
-      dateTo: `${yearNum}-12-31`,
-    };
-    const [invoices, rangeExpense, quarterExpense, yearInvoices] = await Promise.all([
+    const [rawInvoices, rangeExpense, quarterExpense] = await Promise.all([
       loadInvoices(venueIds, filter),
       loadExpense(venueIds, filter),
-      expensesByQuarter(venueIds, yearNum),
-      loadInvoices(venueIds, yearFilter),
+      filter.periodType === "year"
+        ? expensesByQuarter(venueIds, yearNum)
+        : Promise.resolve({ 1: 0, 2: 0, 3: 0, 4: 0 }),
     ]);
 
+    const invoices = applyAmountFilter(rawInvoices, filter);
     const rangeRevenue = invoices.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+
+    let quarterMatrix;
+    if (filter.periodType === "year") {
+      quarterMatrix = buildQuarterMatrix(yearNum, invoices, quarterExpense);
+    } else {
+      quarterMatrix = buildFocusedMatrix(filter, invoices, rangeExpense);
+    }
+
+    const productStats =
+      filter.periodType === "year"
+        ? (() => {
+            const byQuarter = groupByProduct(invoices, yearNum);
+            return {
+              rows: byQuarter.rows,
+              all: byQuarter.all,
+              totalCount: byQuarter.rows.length,
+              showQuarters: true,
+              year: yearNum,
+            };
+          })()
+        : { ...groupProductsPeriod(invoices), showQuarters: false };
+
     return {
       ...base,
       hasResults: true,
@@ -590,21 +657,9 @@ async function buildReport(ownerId, query) {
         profit: rangeRevenue - rangeExpense,
         profitText: formatMoney(rangeRevenue - rangeExpense),
       },
-      quarterMatrix: buildQuarterMatrix(yearNum, yearInvoices, quarterExpense),
+      quarterMatrix,
       customerStats: groupCustomersPeriod(invoices),
-      productStats:
-        filter.periodType === "date"
-          ? { ...groupProductsPeriod(invoices), showQuarters: false }
-          : (() => {
-              const byQuarter = groupByProduct(yearInvoices, yearNum);
-              return {
-                rows: byQuarter.rows,
-                all: byQuarter.all,
-                totalCount: byQuarter.rows.length,
-                showQuarters: true,
-                year: yearNum,
-              };
-            })(),
+      productStats,
       periodLabel:
         filter.periodType === "year"
           ? `Năm ${filter.year}`
@@ -760,34 +815,77 @@ async function exportExcel(ownerId, query) {
   };
 
   rowIdx += 2;
+  const qm = data.quarterMatrix || {};
+  const matrixTitle =
+    qm.mode === "quarter"
+      ? `Tổng hợp · quý ${qm.focusQuarter}/${qm.year}`
+      : qm.mode === "period"
+        ? `Tổng hợp · ${qm.periodLabel || data.periodLabel}`
+        : `Tổng hợp thu / chi / lợi nhuận · năm ${qm.year}`;
   overview.mergeCells(rowIdx, 1, rowIdx, 6);
-  overview.getCell(rowIdx, 1).value = `Tổng hợp thu / chi / lợi nhuận · năm ${data.quarterMatrix.year}`;
+  overview.getCell(rowIdx, 1).value = matrixTitle;
   overview.getCell(rowIdx, 1).font = { bold: true, size: 12, color: { argb: `FF${THEME.teal}` } };
 
-  rowIdx += 1;
-  const qHeader = overview.getRow(rowIdx);
-  [`Năm ${data.quarterMatrix.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"].forEach((label, i) => {
-    qHeader.getCell(i + 1).value = label;
-  });
-  paintExcelHeader(qHeader, 6);
-
-  [data.quarterMatrix.thu, data.quarterMatrix.chi, data.quarterMatrix.profit].forEach((item, index) => {
+  if (qm.mode === "period") {
     rowIdx += 1;
-    const row = overview.getRow(rowIdx);
-    row.getCell(1).value = item.label;
-    row.getCell(1).font = {
-      bold: item === data.quarterMatrix.profit,
-      color: { argb: `FF${item === data.quarterMatrix.profit ? THEME.profit : THEME.ink}` },
-    };
-    [item.q1, item.q2, item.q3, item.q4, item.total].forEach((val, i) => {
-      paintExcelMoney(row.getCell(i + 2), val, {
-        bold: i === 4 || item === data.quarterMatrix.profit,
-        profit: item === data.quarterMatrix.profit,
-      });
+    const pHeader = overview.getRow(rowIdx);
+    ["Khoản mục", "Số tiền"].forEach((label, i) => {
+      pHeader.getCell(i + 1).value = label;
     });
-    paintExcelStripe(row, 6, index);
-    if (item === data.quarterMatrix.profit) paintExcelTotal(row, 6);
-  });
+    paintExcelHeader(pHeader, 2);
+    [qm.thu, qm.chi, qm.profit].forEach((item, index) => {
+      rowIdx += 1;
+      const row = overview.getRow(rowIdx);
+      row.getCell(1).value = item.label;
+      paintExcelMoney(row.getCell(2), item.total, {
+        bold: item === qm.profit,
+        profit: item === qm.profit,
+      });
+      paintExcelStripe(row, 2, index);
+      if (item === qm.profit) paintExcelTotal(row, 2);
+    });
+  } else if (qm.mode === "quarter") {
+    const qKey = `q${qm.focusQuarter || 1}`;
+    rowIdx += 1;
+    const qHeader = overview.getRow(rowIdx);
+    [`Năm ${qm.year}`, `Quý ${qm.focusQuarter}`, "Tổng"].forEach((label, i) => {
+      qHeader.getCell(i + 1).value = label;
+    });
+    paintExcelHeader(qHeader, 3);
+    [qm.thu, qm.chi, qm.profit].forEach((item, index) => {
+      rowIdx += 1;
+      const row = overview.getRow(rowIdx);
+      row.getCell(1).value = item.label;
+      paintExcelMoney(row.getCell(2), item[qKey] || 0, { bold: item === qm.profit, profit: item === qm.profit });
+      paintExcelMoney(row.getCell(3), item.total, { bold: true, profit: item === qm.profit });
+      paintExcelStripe(row, 3, index);
+      if (item === qm.profit) paintExcelTotal(row, 3);
+    });
+  } else {
+    rowIdx += 1;
+    const qHeader = overview.getRow(rowIdx);
+    [`Năm ${qm.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"].forEach((label, i) => {
+      qHeader.getCell(i + 1).value = label;
+    });
+    paintExcelHeader(qHeader, 6);
+    [qm.thu, qm.chi, qm.profit].forEach((item, index) => {
+      rowIdx += 1;
+      const row = overview.getRow(rowIdx);
+      row.getCell(1).value = item.label;
+      row.getCell(1).font = {
+        bold: item === qm.profit,
+        color: { argb: `FF${item === qm.profit ? THEME.profit : THEME.ink}` },
+      };
+      [item.q1, item.q2, item.q3, item.q4, item.total].forEach((val, i) => {
+        paintExcelMoney(row.getCell(i + 2), val, {
+          bold: i === 4 || item === qm.profit,
+          profit: item === qm.profit,
+        });
+      });
+      paintExcelStripe(row, 6, index);
+      if (item === qm.profit) paintExcelTotal(row, 6);
+    });
+  }
 
   // --- Sheet khách hàng ---
   const custSheet = wb.addWorksheet("Theo khách hàng", {
@@ -1044,32 +1142,51 @@ async function exportPdf(ownerId, query) {
   });
   doc.y = cardY + 68;
 
-  // Quarter matrix
-  pdfSectionTitle(
-    doc,
-    left,
-    width,
-    `Tổng hợp thu / chi / lợi nhuận · năm ${data.quarterMatrix.year}`,
-  );
-  pdfTable(
-    doc,
-    left,
-    width,
-    [`${data.quarterMatrix.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"],
-    [
-      data.quarterMatrix.thu,
-      data.quarterMatrix.chi,
-      data.quarterMatrix.profit,
-    ].map((row) => [
-      row.label,
-      formatMoney(row.q1),
-      formatMoney(row.q2),
-      formatMoney(row.q3),
-      formatMoney(row.q4),
-      formatMoney(row.total),
-    ]),
-    ["left", "right", "right", "right", "right", "right"],
-  );
+  // Overview matrix theo kỳ đã lọc
+  const qm = data.quarterMatrix || {};
+  if (qm.mode === "period") {
+    pdfSectionTitle(doc, left, width, `Tổng hợp · ${qm.periodLabel || data.periodLabel}`);
+    pdfTable(
+      doc,
+      left,
+      width,
+      ["Khoản mục", "Số tiền"],
+      [qm.thu, qm.chi, qm.profit].map((row) => [row.label, formatMoney(row.total)]),
+      ["left", "right"],
+    );
+  } else if (qm.mode === "quarter") {
+    const qKey = `q${qm.focusQuarter || 1}`;
+    pdfSectionTitle(doc, left, width, `Tổng hợp · quý ${qm.focusQuarter}/${qm.year}`);
+    pdfTable(
+      doc,
+      left,
+      width,
+      [`${qm.year}`, `Quý ${qm.focusQuarter}`, "Tổng"],
+      [qm.thu, qm.chi, qm.profit].map((row) => [
+        row.label,
+        formatMoney(row[qKey] || 0),
+        formatMoney(row.total),
+      ]),
+      ["left", "right", "right"],
+    );
+  } else {
+    pdfSectionTitle(doc, left, width, `Tổng hợp thu / chi / lợi nhuận · năm ${qm.year}`);
+    pdfTable(
+      doc,
+      left,
+      width,
+      [`${qm.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"],
+      [qm.thu, qm.chi, qm.profit].map((row) => [
+        row.label,
+        formatMoney(row.q1),
+        formatMoney(row.q2),
+        formatMoney(row.q3),
+        formatMoney(row.q4),
+        formatMoney(row.total),
+      ]),
+      ["left", "right", "right", "right", "right", "right"],
+    );
+  }
 
   // Customers
   pdfSectionTitle(
