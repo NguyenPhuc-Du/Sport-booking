@@ -1,144 +1,393 @@
 extends ../../layouts/admin.pug
 include ../../../mixins/alert.pug
+include ../../../mixins/phan-trang.pug
 
 block main
+  -
+    function tien(n) {
+      return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(Number(n) || 0)
+    }
+    function ngayVN(iso) {
+      const [nam, thang, ngay] = String(iso || "").split("-")
+      return ngay && thang && nam ? `${ngay}/${thang}/${nam}` : ""
+    }
+    function chuCai(ten) {
+      const word = String(ten || "?").trim()
+      return word ? word.charAt(0).toUpperCase() : "?"
+    }
   +alert-success(3000)
   +alert-error(5000)
 
-  header.pf-head
+  header.pf-head.hh-head
     div
       p.pf-kicker Quản trị hệ thống / Hoa hồng
       h1.pf-title Hoa hồng và đối soát
       p.pf-sub Tỷ lệ mặc định #{rateLabel}. Mỗi dòng dùng tỷ lệ đã khóa lúc thanh toán.
 
-  nav.ad-tabs
+  nav.ad-tabs.hh-tabs(aria-label="Hoa hồng")
     a(href="/admin/commissions" class=tab !== "cau-hinh" ? "is-on" : "") Đối soát
     a(href="/admin/commissions?tab=cau-hinh" class=tab === "cau-hinh" ? "is-on" : "") Cấu hình hoa hồng
 
   if tab === "cau-hinh" && cauHinh
-    section.sz-card.sz-panel
-      h2 Mức toàn sàn #{cauHinh.mac}
-      p Tỷ lệ mới chỉ áp dụng cho giao dịch phát sinh sau ngày hiệu lực. Giao dịch đã chốt giữ nguyên tỷ lệ lúc thanh toán.
-      form(method="post" action="/admin/commissions/cau-hinh" data-confirm="Lưu tỷ lệ mặc định toàn sàn?")
-        input(type="hidden" name="scope" value="mac-dinh")
-        label Tỷ lệ %
-          input(type="number" name="rate" min="0" max="100" step="0.1" value=cauHinh.macSo required)
-        label Hiệu lực từ
-          input(type="date" name="effectiveFrom" required)
-        label Lý do
-          input(type="text" name="note" maxlength="300")
-        button.sz-btn.sz-btn-green(type="submit") Lưu mức sàn
-      .table-responsive
-        table.sz-table
-          thead
-            tr
-              th Chủ sân
-              th Tỷ lệ
-              th Loại
-              th Hiệu lực
-              th Người sửa
-              th
-          tbody
-            each row in cauHinh.dong
-              tr
-                td
-                  strong= row.ten
-                  br
-                  small= row.email
-                td= row.tyLe
-                td= row.loai
-                td= row.tu
-                td= row.nguoi
-                td
-                  details
-                    summary Sửa
-                    form(method="post" action="/admin/commissions/cau-hinh" data-confirm="Lưu tỷ lệ riêng cho chủ sân này?")
-                      input(type="hidden" name="scope" value="chu")
-                      input(type="hidden" name="ownerId" value=row.id)
-                      label Tỷ lệ %
-                        input(type="number" name="rate" min="0" max="100" step="0.1" required)
-                      label Hiệu lực từ
-                        input(type="date" name="effectiveFrom" required)
-                      label Lý do
-                        input(type="text" name="note")
-                      button.sz-btn(type="submit") Lưu riêng
-                    form(method="get" action="/admin/commissions")
-                      input(type="hidden" name="tab" value="cau-hinh")
-                      input(type="hidden" name="sua" value=row.id)
-                      label Tỷ lệ muốn xem trước
-                        input(type="number" name="tyLe" min="0" max="100" step="0.1" required)
-                      button.sz-btn(type="submit") Xem trước 30 ngày
-                    form(method="post" action="/admin/commissions/cau-hinh" data-confirm="Đưa chủ sân này về tỷ lệ mặc định?")
-                      input(type="hidden" name="scope" value="chu")
-                      input(type="hidden" name="ownerId" value=row.id)
-                      input(type="hidden" name="keThua" value="1")
-                      input(type="hidden" name="effectiveFrom" value=new Date().toISOString().slice(0, 10))
-                      button.sz-btn(type="submit") Về mặc định
-                    if row.san.length
-                      each san in row.san
-                        form(method="post" action="/admin/commissions/cau-hinh" data-confirm="Ghi đè tỷ lệ cho sân này?")
-                          input(type="hidden" name="scope" value="san")
-                          input(type="hidden" name="ownerId" value=row.id)
-                          input(type="hidden" name="facilityId" value=san.id)
-                          p #{san.ten} — đang #{san.tyLe}
-                          input(type="number" name="rate" min="0" max="100" step="0.1" aria-label="Tỷ lệ sân" required)
-                          input(type="date" name="effectiveFrom" required)
-                          button.sz-btn(type="submit") Lưu sân
-      if cauHinh.xem
-        p Với doanh thu 30 ngày gần nhất #{cauHinh.xem.doanhThu}, hoa hồng sẽ thay đổi từ #{cauHinh.xem.cu} thành #{cauHinh.xem.moi}.
-      h3 Nhật ký thay đổi
-      ul
-        each dong in cauHinh.logs
-          li #{new Date(dong.created_at).toLocaleString("vi-VN")} — #{dong.scope}: #{dong.rate_cu == null ? "—" : Math.round(dong.rate_cu * 1000) / 10 + "%"} → #{dong.rate_moi == null ? "mặc định" : Math.round(dong.rate_moi * 1000) / 10 + "%"}. #{dong.note}
-  else
-    form.pf-filters(method="get" action="/admin/commissions")
-      select.sz-select(name="cycle")
-        each item in cycles
-          option(value=item.code selected=period.cycle === item.code)= item.label
-      input.sz-input(type="date" name="from" value=period.fromInput)
-      input.sz-input(type="date" name="to" value=period.toInput)
-      button.sz-btn.sz-btn-dark(type="submit") Xem kỳ
-
-    section.sz-card.sz-panel
-      if rows.length
-        p.sz-panel-sub #{rows.length} chủ sân có phát sinh từ #{period.fromInput} đến #{period.toInput}.
-        .table-responsive
-          table.sz-table.pf-table
+    -
+      const mai = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(Date.now() + 86400000))
+    .hh-alert(role="status") Tỷ lệ mới chỉ áp dụng cho giao dịch phát sinh sau ngày hiệu lực. Giao dịch đã chốt giữ nguyên tỷ lệ lúc thanh toán.
+    section.hh-card.is-floor
+      div
+        p.hh-kicker Mức hoa hồng toàn sàn
+        p.hh-rate(aria-label="Tỷ lệ toàn sàn")= cauHinh.mac
+        if cauHinh.macLuc || cauHinh.macNguoi
+          p.hh-meta
+            if cauHinh.macLuc
+              span Hiệu lực từ #{cauHinh.macLuc}
+            if cauHinh.macNguoi
+              span Cập nhật bởi #{cauHinh.macNguoi}
+        else
+          p.hh-meta Đang dùng mức gốc. Chưa có lần sửa được ghi lại.
+      button.hh-btn.is-primary(type="button" data-open-floor) Thay đổi mức sàn
+    .hh-switch(role="tablist" aria-label="Nội dung cấu hình")
+      button.is-on(type="button" data-hh-tab="bang" role="tab" aria-selected="true") Tỷ lệ theo chủ sân
+      button(type="button" data-hh-tab="log" role="tab" aria-selected="false") Lịch sử thay đổi
+    section.hh-card.is-block(data-hh-panel="bang")
+      form.hh-tools(method="get" action="/admin/commissions")
+        input(type="hidden" name="tab" value="cau-hinh")
+        input(type="hidden" name="logQ" value=logQ || "")
+        input(type="hidden" name="logTu" value=logTu || "")
+        input(type="hidden" name="logDen" value=logDen || "")
+        input(type="hidden" name="pageSize" value=pageSize || "")
+        label.hh-search
+          span.ad-sr Tìm chủ sân
+          input(type="search" name="q" value=q || "" placeholder="Tìm tên hoặc email" autocomplete="off")
+        select(name="loai" aria-label="Lọc loại tỷ lệ" onchange="this.form.requestSubmit()")
+          option(value="" selected=!loai) Tất cả
+          option(value="Mặc định" selected=loai === "Mặc định") Mặc định
+          option(value="Riêng" selected=loai === "Riêng") Tùy chỉnh
+        button.hh-btn.is-primary(type="submit") Lọc
+      if phanChu && phanChu.total
+        .ad-table-wrap.hh-scroll
+          table.ad-table.hh-table
             thead
               tr
                 th Chủ sân
-                th.pf-num Doanh thu
                 th Tỷ lệ
-                th.pf-num Hoa hồng
-                th.pf-num Đã thu
-                th.pf-num Chưa thu
-                th
+                th Loại
+                th Hiệu lực từ
+                th Cập nhật bởi
+                th Thao tác
+            tbody
+              each row in phanChu.items
+                tr.hh-row(data-id=row.id data-ten=row.ten data-email=row.email data-loai=row.loai class=row.loai === "Riêng" ? "is-custom" : "")
+                  td(data-nhan="Chủ sân")
+                    .hh-person
+                      span.hh-avatar(aria-hidden="true")= chuCai(row.ten)
+                      span
+                        strong= row.ten
+                        small= row.email
+                  td(data-nhan="Tỷ lệ")
+                    span.hh-badge.is-rate= row.tyLe
+                  td(data-nhan="Loại")
+                    span.hh-badge(class=row.loai === "Riêng" ? "is-custom" : "")= row.loai === "Riêng" ? "Tùy chỉnh" : "Mặc định"
+                  td(data-nhan="Hiệu lực từ")
+                    if row.tu
+                      span= row.tu
+                    else
+                      span.hh-quiet Theo mức sàn
+                  td(data-nhan="Cập nhật bởi")
+                    if row.nguoi
+                      span= row.nguoi
+                    else
+                      span.hh-quiet Chưa sửa riêng
+                  td.hh-act(data-nhan="Thao tác")
+                    button.hh-btn.is-ghost(type="button" data-edit) Chỉnh sửa
+                    .hh-sans(hidden)
+                      if row.san.length
+                        h3 Tỷ lệ theo từng sân
+                        p.hh-quiet Sân được ưu tiên hơn tỷ lệ của chủ sân.
+                      each san in row.san
+                        form.hh-san(method="post" action="/admin/commissions/cau-hinh")
+                          input(type="hidden" name="scope" value="san")
+                          input(type="hidden" name="ownerId" value=row.id)
+                          input(type="hidden" name="facilityId" value=san.id)
+                          p
+                            strong= san.ten
+                            span.hh-quiet  đang #{san.tyLe}
+                          .hh-field
+                            label(for=`san-${san.id}`) Tỷ lệ sân
+                            .hh-suffix
+                              input(id=`san-${san.id}` type="number" name="rate" min="0" max="100" step="0.1" required aria-describedby=`san-loi-${san.id}`)
+                              span %
+                            small.hh-error(id=`san-loi-${san.id}`)
+                          .hh-field
+                            label(for=`san-ngay-${san.id}`) Hiệu lực từ
+                            input(id=`san-ngay-${san.id}` type="date" name="effectiveFrom" required value=mai)
+                          button.hh-btn.is-secondary(type="submit") Lưu tỷ lệ sân
+        .ad-pager-row
+          +phanTrang(phanChu)
+          label.ad-size Số dòng
+            select(aria-label="Số dòng mỗi trang" data-page-size)
+              option(value="10" selected=String(pageSize) === "10") 10
+              option(value="20" selected=String(pageSize) === "20") 20
+              option(value="50" selected=String(pageSize) === "50") 50
+      else if coLocChu
+        .hh-empty
+          strong Không có chủ sân khớp bộ lọc
+          p Đổi từ khóa hoặc chọn lại Tất cả.
+      else
+        .hh-empty
+          strong Chưa có chủ sân
+          p Khi có tài khoản chủ sân, tỷ lệ sẽ hiện ở bảng này.
+    section.hh-card.is-block(data-hh-panel="log" hidden)
+      form.hh-tools(method="get" action="/admin/commissions")
+        input(type="hidden" name="tab" value="cau-hinh")
+        input(type="hidden" name="mo" value="log")
+        input(type="hidden" name="q" value=q || "")
+        input(type="hidden" name="loai" value=loai || "")
+        input(type="hidden" name="page" value=phanChu && phanChu.page)
+        input(type="hidden" name="pageSize" value=pageSize || "")
+        label.hh-search
+          span.ad-sr Lọc lịch sử
+          input(type="search" name="logQ" value=logQ || "" placeholder="Tìm chủ sân, sân hoặc toàn sàn" autocomplete="off")
+        label.hh-date
+          span Từ
+          input(type="text" name="logTu" value=logTu || "" placeholder="dd/mm/yyyy" maxlength="10" inputmode="numeric" aria-label="Lịch sử từ ngày")
+        label.hh-date
+          span Đến
+          input(type="text" name="logDen" value=logDen || "" placeholder="dd/mm/yyyy" maxlength="10" inputmode="numeric" aria-label="Lịch sử đến ngày")
+        button.hh-btn.is-primary(type="submit") Lọc
+      if loiLog
+        p.hh-ky-loi= loiLog
+      if phanLog && phanLog.total
+        .ad-table-wrap.hh-scroll
+          table.ad-table.hh-table
+            thead
+              tr
+                th Thời điểm
+                th Đối tượng
+                th Thay đổi
+                th Hiệu lực
+                th Lý do
+                th Người thực hiện
+            tbody
+              each dong in phanLog.items
+                tr.hh-log-row(data-doi=dong.doiTuong data-ngay=dong.ngayIso)
+                  td(data-nhan="Thời điểm")= dong.luc
+                  td(data-nhan="Đối tượng")
+                    strong= dong.doiTuong
+                    small.hh-quiet= dong.phamVi
+                  td(data-nhan="Thay đổi")
+                    span.hh-doi
+                      span.hh-badge= dong.cu
+                      span →
+                      span.hh-badge.is-custom= dong.moi
+                  td(data-nhan="Hiệu lực")= dong.hieuLuc
+                  td(data-nhan="Lý do")= dong.lyDo || "—"
+                  td(data-nhan="Người thực hiện")= dong.nguoi || "—"
+        .ad-pager-row
+          +phanTrang(phanLog)
+          label.ad-size Số dòng
+            select(aria-label="Số dòng mỗi trang" data-page-size)
+              option(value="10" selected=String(pageSize) === "10") 10
+              option(value="20" selected=String(pageSize) === "20") 20
+              option(value="50" selected=String(pageSize) === "50") 50
+      else if coLocLog
+        .hh-empty
+          strong Không có lần đổi khớp bộ lọc
+          p Xóa từ khóa hoặc nới khoảng ngày.
+      else
+        .hh-empty
+          strong Chưa có lần đổi tỷ lệ
+          p Mỗi lần lưu mức sàn, tỷ lệ chủ sân hoặc tỷ lệ sân sẽ hiện ở đây.
+    dialog.hh-dialog#hh-floor(aria-labelledby="hh-floor-title")
+      form(method="post" action="/admin/commissions/cau-hinh" data-floor-form)
+        input(type="hidden" name="scope" value="mac-dinh")
+        header
+          h2#hh-floor-title Thay đổi mức sàn
+          p Áp dụng cho mọi chủ sân đang dùng mức mặc định.
+        .hh-field
+          label(for="floor-rate") Tỷ lệ mới
+          .hh-suffix
+            input#floor-rate(type="number" name="rate" min="0" max="100" step="0.1" value=cauHinh.macSo required)
+            span %
+          small.hh-hint Từ 0 đến 100, bước 0,1
+          small.hh-error(data-err="rate")
+        .hh-field
+          label(for="floor-date") Hiệu lực từ
+          input#floor-date(type="date" name="effectiveFrom" required value=mai)
+          small.hh-error(data-err="date")
+        .hh-field
+          label(for="floor-note") Lý do
+          textarea#floor-note(name="note" maxlength="300" required rows="3" placeholder="Vì sao đổi mức toàn sàn")
+          small.hh-error(data-err="note")
+        footer
+          button.hh-btn.is-ghost(type="button" data-close) Hủy
+          button.hh-btn.is-primary(type="submit") Lưu mức sàn
+    dialog.hh-drawer#hh-drawer(aria-labelledby="hh-drawer-title")
+      form(method="post" action="/admin/commissions/cau-hinh" data-owner-form)
+        input(type="hidden" name="scope" value="chu")
+        input(type="hidden" name="ownerId" data-owner-id value="")
+        header
+          p.hh-kicker Chủ sân
+          h2#hh-drawer-title(data-owner-name)
+          p
+            span(data-owner-email)
+            span.hh-quiet(data-owner-now)
+        .hh-field
+          label(for="owner-rate") Tỷ lệ mới
+          .hh-suffix
+            input#owner-rate(type="number" name="rate" min="0" max="100" step="0.1" required)
+            span %
+          small.hh-hint Từ 0 đến 100, bước 0,1
+          small.hh-error(data-err="rate")
+        .hh-field
+          label(for="owner-date") Hiệu lực từ
+          input#owner-date(type="date" name="effectiveFrom" required value=mai)
+          small.hh-error(data-err="date")
+        .hh-field
+          label(for="owner-note") Lý do
+          textarea#owner-note(name="note" maxlength="300" required rows="3" placeholder="Ghi rõ lý do để lưu nhật ký")
+          small.hh-error(data-err="note")
+        section.hh-preview(aria-live="polite")
+          h3 Xem trước 30 ngày
+          p.hh-quiet Doanh thu thanh toán gần nhất, chưa ghi vào sổ.
+          .hh-preview-body(data-preview)
+            p Nhập tỷ lệ để xem hoa hồng trước và sau.
+        footer
+          button.hh-btn.is-danger(type="button" data-reset) Đưa về mặc định
+          span.hh-footer-gap
+          button.hh-btn.is-ghost(type="button" data-close) Hủy
+          button.hh-btn.is-primary(type="submit" data-save) Lưu thay đổi
+      div(data-san-slot)
+      form(method="post" action="/admin/commissions/cau-hinh" data-reset-form hidden)
+        input(type="hidden" name="scope" value="chu")
+        input(type="hidden" name="ownerId" data-reset-id value="")
+        input(type="hidden" name="keThua" value="1")
+        input(type="hidden" name="effectiveFrom" value=mai)
+    dialog.hh-confirm#hh-confirm(aria-labelledby="hh-confirm-title")
+      h2#hh-confirm-title Xác nhận đổi tỷ lệ
+      p(data-confirm-text)
+      footer
+        button.hh-btn.is-ghost(type="button" data-close) Hủy
+        button.hh-btn.is-primary(type="button" data-confirm-ok) Xác nhận
+  else
+    form.hh-ky(method="get" action="/admin/commissions" data-keep-label data-ky)
+      .hh-seg(role="group" aria-label="Loại kỳ")
+        each item in cycles
+          button(type="button" data-cycle=item.code data-days=item.days class=period.cycle === item.code ? "is-on" : "")= item.label
+        button(type="button" data-cycle="custom" class=period.cycle === "custom" ? "is-on" : "") Tùy chọn
+      .hh-dates
+        label
+          span Từ ngày
+          input(type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" data-hien="from" value=ngayVN(period.fromInput) aria-label="Từ ngày")
+        label
+          span Đến ngày
+          input(type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" data-hien="to" value=ngayVN(period.toInput) aria-label="Đến ngày")
+      input(type="hidden" name="from" value=period.fromInput)
+      input(type="hidden" name="to" value=period.toInput)
+      input(type="hidden" name="cycle" value=period.cycle)
+      input(type="hidden" name="pageSize" value=pageSize || "")
+      .hh-ky-nav
+        button.hh-btn.is-ghost(type="button" data-shift="-1") Kỳ trước
+        button.hh-btn.is-ghost(type="button" data-shift="1") Kỳ sau
+        button.hh-btn.is-primary(type="submit") Xem kỳ
+      p.hh-ky-loi(data-ky-loi role="alert")
+    p.hh-tom-tat #{pagination.total} chủ sân có phát sinh từ #{ngayVN(period.fromInput)} đến #{ngayVN(period.toInput)}.
+    .hh-kpi
+      article
+        p Tổng doanh thu kỳ
+        strong= tien(tong.revenue)
+      article
+        p Tổng hoa hồng
+        strong= tien(tong.fee)
+      article
+        p Đã thu
+        strong= tien(tong.collected)
+      article(class=tong.open > 0 ? "is-canh" : "")
+        p Chưa thu
+        strong= tien(tong.open)
+    section.hh-card.is-block
+      if rows.length
+        .ad-table-wrap.hh-scroll
+          table.ad-table.hh-table.ds-table
+            thead
+              tr
+                th Chủ sân
+                th.ad-num Doanh thu
+                th Tỷ lệ
+                th.ad-num Hoa hồng
+                th.ad-num Đã thu
+                th.ad-num Chưa thu
+                th Trạng thái
+                th Thao tác
             tbody
               each row in rows
                 tr(data-href=`/admin/payments?owner=${row.ownerId}&from=${period.fromInput}&to=${period.toInput}`)
-                  td= row.ownerName
-                  td.pf-num= row.revenueLabel
-                  td= row.rateLabel
-                  td.pf-num= row.feeLabel
-                  td.pf-num= row.collectedLabel
-                  td.pf-num= row.openLabel
-                  td
+                  td(data-nhan="Chủ sân")
+                    .hh-person
+                      span.hh-avatar(aria-hidden="true")= chuCai(row.ownerName)
+                      span
+                        strong= row.ownerName
+                        if row.ownerEmail
+                          small= row.ownerEmail
+                  td.ad-num(data-nhan="Doanh thu")= row.revenueLabel
+                  td(data-nhan="Tỷ lệ")
+                    span.hh-badge.is-rate= row.rateLabel
+                  td.ad-num(data-nhan="Hoa hồng")= row.feeLabel
+                  td.ad-num(data-nhan="Đã thu")= row.collectedLabel
+                  td.ad-num(data-nhan="Chưa thu")= row.openLabel
+                  td(data-nhan="Trạng thái")
+                    span.hh-badge(class=row.thai.lop)= row.thai.ten
+                  td.hh-act(data-nhan="Thao tác")
                     if row.closed
-                      button.sz-btn.sz-btn-sm(type="button" disabled) Đã chốt
+                      button.hh-btn.is-ghost(type="button" disabled title="Kỳ này đã chốt") Đã chốt
                     else
-                      form(method="post" action="/admin/commissions/collect")
-                        input(type="hidden" name="ownerId" value=row.ownerId)
-                        input(type="hidden" name="from" value=period.fromInput)
-                        input(type="hidden" name="to" value=period.toInput)
-                        input(type="hidden" name="cycle" value=period.cycle)
-                        button.sz-btn.sz-btn-sm(type="submit") Đánh dấu đã thu
-                      form(method="post" action="/admin/commissions/close" data-confirm=`Chốt kỳ của ${row.ownerName}?`)
-                        input(type="hidden" name="ownerId" value=row.ownerId)
-                        input(type="hidden" name="from" value=period.fromInput)
-                        input(type="hidden" name="to" value=period.toInput)
-                        input(type="hidden" name="cycle" value=period.cycle)
-                        button.sz-btn.sz-btn-green.sz-btn-sm(type="submit") Chốt kỳ
+                      .ds-acts
+                        form(method="post" action="/admin/commissions/close" data-dong)
+                          input(type="hidden" name="ownerId" value=row.ownerId)
+                          input(type="hidden" name="from" value=period.fromInput)
+                          input(type="hidden" name="to" value=period.toInput)
+                          input(type="hidden" name="cycle" value=period.cycle)
+                          button.hh-btn.is-primary(type="submit" data-ten=row.ownerName data-doanh=row.revenueLabel data-phi=row.feeLabel data-tyle=row.rateLabel data-tu=ngayVN(period.fromInput) data-den=ngayVN(period.toInput)) Chốt kỳ
+                        if row.open > 0
+                          form(method="post" action="/admin/commissions/collect" data-thu)
+                            input(type="hidden" name="ownerId" value=row.ownerId)
+                            input(type="hidden" name="from" value=period.fromInput)
+                            input(type="hidden" name="to" value=period.toInput)
+                            input(type="hidden" name="cycle" value=period.cycle)
+                            button.hh-btn.is-secondary(type="submit" data-ten=row.ownerName data-thu-so=row.openLabel data-tu=ngayVN(period.fromInput) data-den=ngayVN(period.toInput)) Đánh dấu đã thu
+                        else
+                          button.hh-btn.is-secondary(type="button" disabled title="Không còn dòng hoa hồng chưa thu") Đánh dấu đã thu
+            tfoot
+              tr
+                td(data-nhan="") Tổng cộng kỳ
+                td.ad-num(data-nhan="Doanh thu")= tien(tong.revenue)
+                td(data-nhan="Tỷ lệ")
+                td.ad-num(data-nhan="Hoa hồng")= tien(tong.fee)
+                td.ad-num(data-nhan="Đã thu")= tien(tong.collected)
+                td.ad-num(data-nhan="Chưa thu")= tien(tong.open)
+                td(data-nhan="" colspan="2")
+        .ad-pager-row
+          +phanTrang(pagination)
+          label.ad-size Số dòng
+            select(aria-label="Số dòng mỗi trang" data-page-size)
+              option(value="10" selected=String(pageSize) === "10") 10
+              option(value="20" selected=String(pageSize) === "20") 20
+              option(value="50" selected=String(pageSize) === "50") 50
       else
-        .pf-empty
-          strong Chưa có hoa hồng trong kỳ
-          p Khi có đơn đã thanh toán, chọn lại kỳ rồi tải lại trang.
+        .hh-empty
+          i.bi.bi-calendar-x(aria-hidden="true")
+          strong Không có chủ sân phát sinh trong kỳ này
+          p Chọn kỳ trước hoặc đổi khoảng ngày, rồi bấm Xem kỳ.
+    dialog.hh-confirm#ds-confirm(aria-labelledby="ds-confirm-title")
+      h2#ds-confirm-title(data-ds-title) Xác nhận
+      dl.ds-tom(data-ds-body)
+      p.ds-canh(data-ds-canh)
+      footer
+        button.hh-btn.is-ghost(type="button" data-ds-huy) Hủy
+        button.hh-btn.is-primary(type="button" data-ds-ok) Xác nhận
+
+block script
+  script(src="/admin/js/danh-sach.js" defer)
+  if tab === "cau-hinh"
+    script(src="/admin/js/cau-hinh.js" defer)
+  else
+    script(src="/admin/js/doi-soat.js" defer)

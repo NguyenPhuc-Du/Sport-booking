@@ -1,6 +1,7 @@
 const asyncHandler = require("../../middlewares/admin/async-handler");
 const commission = require("../../services/admin/commission.service");
 const rate = require("../../services/admin/rate.service");
+const { catMang, ganLink } = require("../../helpers/phanTrang");
 const { ServiceError } = require("../../services/admin/auth.service");
 
 function fail(req, res, error) {
@@ -10,16 +11,49 @@ function fail(req, res, error) {
   return res.redirect("/admin/commissions");
 }
 
+function tongKy(rows) {
+  return rows.reduce((sum, row) => {
+    sum.revenue += row.revenue;
+    sum.fee += row.fee;
+    sum.collected += row.collected;
+    sum.open += row.open;
+    return sum;
+  }, { revenue: 0, fee: 0, collected: 0, open: 0 });
+}
+
 const index = asyncHandler(async (req, res) => {
   const data = await commission.page(req.query);
   const tab = req.query.tab === "cau-hinh" ? "cau-hinh" : "doi-soat";
   const cauHinh = tab === "cau-hinh" ? await rate.bangCauHinh(req.query) : null;
+  if (req.query.xemJson === "1") return res.json({ xem: cauHinh ? cauHinh.xem : null });
+  const tong = tongKy(data.rows);
+  const pagination = ganLink(catMang(data.rows, req.query.page, req.query.pageSize), "/admin/commissions", {
+    from: data.period.fromInput,
+    to: data.period.toInput,
+    cycle: data.period.cycle,
+    pageSize: req.query.pageSize || "",
+  });
+  const loc = cauHinh ? rate.locBang(cauHinh, req.query) : null;
   res.render("admin/pages/platform/commissions", {
     pageTitle: "Hoa hồng và đối soát",
     activeMenu: "commissions",
     tab,
     cauHinh,
     ...data,
+    tong,
+    rows: pagination.items,
+    pagination,
+    phanChu: loc ? loc.phanChu : null,
+    phanLog: loc ? loc.phanLog : null,
+    coLocChu: loc ? loc.coLocChu : false,
+    coLocLog: loc ? loc.coLocLog : false,
+    loiLog: loc ? loc.loiLog : "",
+    pageSize: pagination.pageSize,
+    q: req.query.q || "",
+    loai: req.query.loai || "",
+    logQ: req.query.logQ || "",
+    logTu: req.query.logTu || "",
+    logDen: req.query.logDen || "",
   });
 });
 
@@ -55,7 +89,12 @@ const collect = asyncHandler(async (req, res) => {
   } catch (error) {
     return fail(req, res, error);
   }
-  return res.redirect("/admin/commissions");
+  const query = new URLSearchParams({
+    from: req.body.from || "",
+    to: req.body.to || "",
+    cycle: req.body.cycle || "",
+  });
+  return res.redirect(`/admin/commissions?${query.toString()}`);
 });
 
 module.exports = { index, close, collect, luuCauHinh };

@@ -95,6 +95,18 @@ function openParts(lines, marks) {
   };
 }
 
+/**
+ * Nhãn trạng thái một dòng đối soát. Chỉ nhìn số đã tính, không tính lại tiền.
+ * @param {{open: number, closed: boolean, collected: number}} row
+ * @returns {{ten: string, lop: string}}
+ */
+function nhanTrangThaiKy(row) {
+  if (row.open > 0) return { ten: "Còn nợ", lop: "is-no" };
+  if (!row.closed) return { ten: "Chưa chốt", lop: "is-cho" };
+  if (row.collected > 0) return { ten: "Đã thu đủ", lop: "is-du" };
+  return { ten: "Đã chốt", lop: "is-chot" };
+}
+
 function reportRow(owner, lines, marks) {
   const payments = lines.filter(
     (row) => row.type === "payment" && !ledger.isVoid(row, marks),
@@ -114,9 +126,10 @@ function reportRow(owner, lines, marks) {
   const parts = openParts(lines, marks);
   const revenue = sumBy(payments, (row) => row.amount);
   const fee = sumBy(alive, (row) => row.amount);
-  return {
+  const dong = {
     ownerId: owner._id,
     ownerName: owner.fullName,
+    ownerEmail: owner.email || "",
     revenue,
     revenueLabel: formatVnd(revenue),
     rateLabel: rateLabelOf(alive),
@@ -128,12 +141,14 @@ function reportRow(owner, lines, marks) {
     openLabel: formatVnd(sumBy(open, (row) => row.amount)),
     closed: parts.debt <= 0 && parts.payout <= 0,
   };
+  dong.thai = nhanTrangThaiKy(dong);
+  return dong;
 }
 
 async function report(period) {
   const [owners, lines] = await Promise.all([
     User.find({ role: "OWNER" })
-      .select("fullName")
+      .select("fullName email")
       .sort({ fullName: 1 })
       .lean(),
     Ledger.find({
@@ -243,4 +258,4 @@ async function danhDauDaThu(ownerId, query) {
   return result.modifiedCount || 0;
 }
 
-module.exports = { page, closePeriod, danhDauDaThu };
+module.exports = { page, closePeriod, danhDauDaThu, nhanTrangThaiKy };
