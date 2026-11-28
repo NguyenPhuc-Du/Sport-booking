@@ -1,0 +1,241 @@
+<resources>
+    <string name="app_name">SportZone</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_bookings">Bookings</string>
+    <string name="tab_profile">Profile</string>
+
+    <!-- Common / Actions -->
+    <string name="btn_retry">Retry</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_confirm">Confirm</string>
+    <string name="btn_back">Back</string>
+    <string name="btn_apply">Apply</string>
+    <string name="label_loading">Loading…</string>
+    <string name="label_today">Today</string>
+    <string name="label_tomorrow">Tomorrow</string>
+    <string name="label_rating_format">%1$.1f (%2$d reviews)</string>
+    <string name="label_no_reviews">No reviews yet</string>
+
+    <!-- Home Screen -->
+    <string name="home_greeting">Hello athlete</string>
+    <string name="home_title">Find &amp; Book Courts</string>
+    <string name="home_search_hint">Search venue, sport, location…</string>
+    <string name="home_categories_title">Categories</string>
+    <string name="home_facilities_title">Available Venues</string>
+    <string name="home_empty_title">No venues found</string>
+    <string name="home_empty_desc">Try searching with a different keyword or selecting another sport.</string>
+
+    <!-- Facility Detail Screen -->
+    <string name="facility_detail_title">Venue Detail</string>
+    <string name="facility_about">About Venue</string>
+    <string name="facility_courts">Available Courts</string>
+    <string name="facility_operating_hours">Hours</string>
+    <string name="facility_phone">Hotline</string>
+    <string name="facility_share">Share</string>
+    <string name="facility_share_chooser">Share venue</string>
+    <string name="facility_open_maps_subtitle">Tap to open directions</string>
+    <string name="facility_call_subtitle">Call the venue</string>
+    <string name="facility_book_cta">Select Court &amp; Slot</string>
+    <string name="facility_no_courts_cta">No courts available</string>
+    <string name="facility_no_courts_desc">This venue currently has no courts configured for booking.</string>
+    <string name="facility_reviews_title">Player Reviews</string>
+    <string name="review_only_after_payment">Only guests who have paid and checked in can review, once per booking.</string>
+    <string name="review_sheet_title">Rate this venue</string>
+    <string name="review_comment_hint">Share your thoughts on court surface, lighting, service…</string>
+    <string name="review_submit_btn">Submit Review</string>
+    <string name="review_owner_reply_label">Owner Reply</string>
+    <string name="bookings_review_btn">Rate venue</string>
+    <string name="bookings_reviewed_label">Reviewed</string>
+    <string name="bookings_edit_review_btn">Edit review (%1$d/5)</string>
+    <string name="my_reviews_edit_btn">Edit</string>
+
+    <!-- Booking Screen -->
+    <string name="booking_title">Select Court &amp; Time</string>
+    <string name="booking_select_court">1. Select Court</string>
+    <string name="booking_select_date">2. Select Date</string>
+    <string name="booking_select_time">3. Select Time Slot</string>
+    <string name="booking_slot_loading">Checking slot availability…</string>
+    <string name="booking_slot_legend_available">Available</string>
+    <string name="booking_slot_legend_selected">Selected</string>
+    <string name="booking_slot_legend_booked">Booked</string>
+    <string name="booking_no_courts_title">No Courts Available</string>
+    <string name="booking_no_courts_desc">This venue currently has no courts open for booking. Please check back later.</string>
+    <string name="booking_no_slots_title">No Available Time Slots</string>
+    <string name="booking_no_slots_desc">No time slots are available for this date or pricing rules are not set. Please select another date.</string>
+    <string name="booking_continue_cta">Continue to Checkout</string>
+    <string name="booking_pick_slot_first">Please select a time slot</string>
+    <string name="booking_court_locked_title">Selected court</string>
+    <string name="booking_multi_slot_hint">Tap consecutive slots — select as many as you need</string>
+    <string name="booking_slots_load_error">Could not load time slots</string>
+    <string name="booking_selection_booked_gap">Cannot select a range that includes a booked slot</string>
+    <string name="booking_selection_trimmed">Middle slot removed — kept consecutive hours only</string>
+
+    <!-- Checkout Screen -->
+    <string name="checkout_title">Confirm Booking</string>
+    <string name="checkout_court_price">Court Fee</string>
+    <string name="checkout_discount">Discount</string>
+    <string name="checkout_total">Total Amount</string>
+    <string name="checkout_voucher_section">Promotion / Voucher</string>
+    <string name="checkout_voucher_hint">Enter voucher code</string>
+    <string name="checkout_voucher_select">Select or enter a code</string>
+    <string name="checkout_voucher_selected_count">%1$d selected</string>
+    <string name="checkout_voucher_sheet_title">Choose vouchers</string>
+    <string name="checkout_voucher_confirm">Confirm</string>
+    <string name="checkout_voucher_clear">Clear</string>
+    <string name="checkout_voucher_scope_court">Court vouchers</string>
+    <string name="checkout_voucher_scope_drink">Drink vouchers</string>
+    <string name="checkout_voucher_scope_order">Order vouchers</string>
+    <string name="checkout_voucher_scope_hint">Court + drink can stack. Order voucher must be used alone</string>
+    <string name="checkout_voucher_min_order">Min order %1$s</string>
+    <string name="checkout_voucher_remaining">%1$d left</string>
+    <string name="checkout_voucher_empty_section">No vouchers in this category</string>
+    <string name="checkout_payment_section">Payment Method</string>
+    <string name="checkout_btn_pay">Pay %1$s</string>
+    <string name="checkout_btn_paying">Processing payment…</string>
+    <string name="checkout_success_message">Booking successful!</string>
+    <string name="checkout_drinks_section">Add drinks</string>
+    <string name="checkout_drinks_hint">Drink fees are added to the same payment.</string>
+    <string name="checkout_drink_stock">%1$d left</string>
+    <string name="checkout_summary_voucher_code">Code %1$s</string>
+    <string name="checkout_summary_promo">Promo code</string>
+    <string name="checkout_summary_promo_codes">Promo (%1$s)</string>
+    <string name="checkout_payment_failed_link">Could not create payment link</string>
+
+    <!-- Bookings Screen -->
+    <string name="bookings_title">My Bookings</string>
+    <string name="bookings_tab_all">All (%1$d)</string>
+    <string name="bookings_tab_pending_payment">Awaiting payment (%1$d)</string>
+    <string name="bookings_tab_upcoming">Upcoming (%1$d)</string>
+    <string name="bookings_tab_completed">Completed (%1$d)</string>
+    <string name="bookings_tab_cancelled">Cancelled (%1$d)</string>
+    <string name="bookings_empty_title">No bookings yet</string>
+    <string name="bookings_empty_desc">You do not have any bookings in this section.</string>
+    <string name="bookings_cancel_btn">Cancel Booking</string>
+    <string name="bookings_cancelling_btn">Cancelling…</string>
+    <string name="bookings_cancel_dialog_title">Cancel this booking?</string>
+    <string name="bookings_cancel_dialog_desc">Refund policies will be applied according to venue rules.</string>
+    <string name="bookings_code_label">Code: %1$s</string>
+    <string name="bookings_total_label">Total</string>
+
+    <!-- Profile Screen -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_personal_info">Personal information</string>
+    <string name="profile_full_name">Full Name</string>
+    <string name="profile_phone">Phone Number</string>
+    <string name="profile_email">Email</string>
+    <string name="profile_save_btn">Save Changes</string>
+    <string name="profile_saving_btn">Saving…</string>
+    <string name="profile_notifications">Notifications</string>
+    <string name="profile_reviews">My Reviews</string>
+    <string name="profile_reviews_entry_subtitle">View and filter your submitted reviews</string>
+    <string name="profile_reviews_count">%1$d reviews</string>
+    <string name="my_reviews_empty_desc">You have not submitted any reviews yet. After checking in and completing a booking, you can rate the venue.</string>
+    <string name="my_reviews_filter_all">All</string>
+    <string name="my_reviews_filter_stars">%1$d stars</string>
+    <string name="my_reviews_filter_empty_title">No reviews</string>
+    <string name="my_reviews_filter_empty_desc">No reviews match the selected star rating.</string>
+    <string name="profile_logout_btn">Log Out</string>
+    <string name="profile_avatar">Profile photo</string>
+    <string name="profile_change_avatar">Change profile photo</string>
+
+    <!-- OTP Verification Screen -->
+    <string name="otp_title">OTP Verification</string>
+    <string name="otp_subtitle">A 6-digit verification code has been sent to</string>
+    <string name="otp_resend_countdown">Resend code in %1$02ds</string>
+    <string name="otp_resend_action">Resend OTP</string>
+    <string name="otp_btn_confirm">Verify &amp; Continue</string>
+    <string name="otp_btn_verifying">Verifying…</string>
+    <string name="otp_change_info">Change registration info</string>
+    <string name="otp_demo_hint">Tip: Enter 6 digits or tap quick sample</string>
+    <string name="otp_quick_fill">Fill sample (123456)</string>
+    <string name="otp_resend_success">New OTP sent successfully!</string>
+
+    <!-- Forgot Password Screen -->
+    <string name="login_title">SportZone</string>
+    <string name="login_subtitle">Sign in to book sports courts quickly</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Password</string>
+    <string name="login_password_toggle">Show/Hide password</string>
+    <string name="login_no_account">No account yet? Sign up</string>
+    <string name="login_submit">Sign in</string>
+    <string name="login_submitting">Signing in…</string>
+    <string name="register_title">Create account</string>
+    <string name="register_subtitle">Join SportZone to start booking courts</string>
+    <string name="register_full_name">Full name</string>
+    <string name="register_phone">Phone number</string>
+    <string name="register_submit">Create account</string>
+    <string name="register_submitting">Creating account…</string>
+    <string name="register_have_account">Already have an account? Sign in</string>
+    <string name="login_forgot_password">Forgot password?</string>
+    <string name="login_continue_as_guest">Continue as guest</string>
+    <string name="guest_login_required_title">Sign in required</string>
+    <string name="guest_login_required_message">Please sign in to use this feature. You will return to the same screen after signing in.</string>
+    <string name="guest_login_required_confirm">Sign in</string>
+    <string name="guest_login_required_checkout">Please sign in to pay. Your booking selections will be kept.</string>
+    <string name="guest_login_required_profile">Please sign in to view your profile and account.</string>
+    <string name="guest_login_required_bookings">Please sign in to view your bookings.</string>
+    <string name="forgot_password_title">Forgot Password?</string>
+    <string name="forgot_password_subtitle">Enter the email or phone number associated with your SportZone account to receive a recovery code.</string>
+    <string name="forgot_password_input_label">Email or phone number</string>
+    <string name="forgot_password_input_hint">athlete@sportzone.vn or 0987654321</string>
+    <string name="forgot_password_btn_send">Send Verification Code</string>
+    <string name="forgot_password_sending">Sending code…</string>
+    <string name="forgot_password_back_login">Back to Sign In</string>
+    <string name="forgot_password_method_email">Via Email</string>
+    <string name="forgot_password_method_phone">Via Phone Number</string>
+    <string name="forgot_password_note">A 6-digit OTP code will be sent to your email or SMS within a few minutes.</string>
+
+    <!-- Payment result -->
+    <string name="payment_result_title">Payment result</string>
+    <string name="payment_result_home_cd">Go home</string>
+    <string name="payment_result_view_bookings">View my bookings</string>
+    <string name="payment_result_go_home">Go home</string>
+    <string name="payment_result_check_bookings">Check bookings</string>
+    <string name="payment_result_support">Need help with this payment? Call hotline 1900 xxxx</string>
+    <string name="payment_result_receipt">Payment receipt</string>
+    <string name="payment_result_total">Total</string>
+    <string name="payment_result_status">Order status</string>
+    <string name="payment_result_facility">Venue</string>
+    <string name="payment_result_court">Court</string>
+    <string name="payment_result_time">Time</string>
+    <string name="payment_result_gateway">Payment gateway</string>
+    <string name="payment_result_gateway_vnpay">VNPay</string>
+    <string name="payment_result_paid">Paid</string>
+    <string name="payment_result_failed">Failed</string>
+
+    <!-- Misc -->
+    <string name="slot_booked">Booked</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_clear_input">Clear</string>
+    <string name="reset_password_intro">Create a new password for your account to finish recovery.</string>
+    <string name="reset_password_new">New password</string>
+    <string name="reset_password_new_hint">At least 6 characters</string>
+    <string name="reset_password_confirm">Confirm new password</string>
+    <string name="reset_password_confirm_hint">Re-enter the new password</string>
+    <string name="reset_password_tip">Use at least 6 characters with letters and numbers for better security.</string>
+    <string name="review_comment_label">Comment</string>
+    <string name="payment_vnpay_title">VNPay</string>
+    <string name="payment_vnpay_desc">ATM / card / bank QR</string>
+    <string name="checkout_voucher_pick_court">Pick court voucher</string>
+    <string name="checkout_voucher_pick_drink">Pick drink voucher</string>
+    <string name="checkout_voucher_pick_order">Pick order voucher</string>
+    <string name="checkout_voucher_none">None selected</string>
+    <string name="checkout_voucher_wrong_scope">This code belongs to another voucher group</string>
+    <string name="checkout_voucher_usable_count">%1$d available right now</string>
+    <string name="checkout_voucher_applied_code">Applied %1$s</string>
+    <string name="checkout_voucher_view_more">View all (%1$d)</string>
+    <string name="checkout_voucher_enter_code">Enter code</string>
+    <string name="checkout_voucher_none_usable">No vouchers are available for this booking yet</string>
+    <string name="bookings_cancel_policy_desc" formatted="false">Refund policy: 100% if cancelled 24h+ before start, 50% for 6–24h, and no refund under 6h.</string>
+    <string name="bookings_cancel_unpaid_desc">This unpaid booking will be cancelled immediately, releasing the slot, drinks, and voucher.</string>
+    <string name="bookings_retry_pay_btn">Continue VNPay Payment</string>
+    <string name="bookings_retrying_pay_btn">Opening VNPay…</string>
+    <string name="bookings_refund_summary">Refund: %1$s (%2$d%%) · %3$s</string>
+    <string name="bookings_refund_pending">Refund processing</string>
+    <string name="bookings_refund_completed">Refunded</string>
+</resources>
+
+

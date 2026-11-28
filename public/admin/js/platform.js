@@ -40,10 +40,25 @@ document.addEventListener("submit", (event) => {
 document.addEventListener("submit", (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+  if (form.hasAttribute("data-keep-label")) return;
   const button = form.querySelector("button[type='submit']");
   if (!button) return;
   button.disabled = true;
   button.textContent = "Đang lưu...";
+});
+
+document.addEventListener("click", (event) => {
+  const help = event.target.closest(".pm-help");
+  if (!help) return;
+  const tip = document.getElementById(help.getAttribute("aria-controls"));
+  if (!tip) return;
+  const willOpen = tip.hidden;
+  document.querySelectorAll(".pm-tip").forEach((item) => {
+    item.hidden = true;
+  });
+  document.querySelectorAll(".pm-help").forEach((item) => item.setAttribute("aria-expanded", "false"));
+  tip.hidden = !willOpen;
+  help.setAttribute("aria-expanded", willOpen ? "true" : "false");
 });
 
 document.addEventListener("change", (event) => {

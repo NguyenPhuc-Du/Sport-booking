@@ -63,6 +63,12 @@
     <string name="booking_no_slots_title">Chưa có khung giờ khả dụng</string>
     <string name="booking_no_slots_desc">Không có khung giờ nào cho ngày này hoặc sân chưa thiết lập bảng giá. Vui lòng chọn ngày khác.</string>
     <string name="booking_continue_cta">Tiếp tục thanh toán</string>
+    <string name="booking_pick_slot_first">Vui lòng chọn khung giờ</string>
+    <string name="booking_court_locked_title">Sân đã chọn</string>
+    <string name="booking_multi_slot_hint">Chạm các khung giờ liền nhau — chọn bao nhiêu cũng được</string>
+    <string name="booking_slots_load_error">Không thể tải khung giờ</string>
+    <string name="booking_selection_booked_gap">Không thể chọn khoảng giờ có khung đã đặt</string>
+    <string name="booking_selection_trimmed">Đã bỏ khung giữa — giữ lại các giờ liền nhau</string>
 
     <!-- Checkout Screen -->
     <string name="checkout_title">Xác nhận đặt sân</string>
@@ -79,7 +85,7 @@
     <string name="checkout_voucher_scope_court">Voucher sân</string>
     <string name="checkout_voucher_scope_drink">Voucher đồ uống</string>
     <string name="checkout_voucher_scope_order">Voucher hoá đơn</string>
-    <string name="checkout_voucher_scope_hint">Sân + nước có thể cộng. Chọn voucher hoá đơn sẽ bỏ mã sân và nước.</string>
+    <string name="checkout_voucher_scope_hint">Sân + đồ uống có thể dùng chung. Voucher hoá đơn dùng riêng, không ghép với mã khác</string>
     <string name="checkout_voucher_pick_court">Chọn voucher sân</string>
     <string name="checkout_voucher_pick_drink">Chọn voucher đồ uống</string>
     <string name="checkout_voucher_pick_order">Chọn voucher hoá đơn</string>
@@ -100,6 +106,10 @@
     <string name="checkout_drinks_section">Đặt thêm đồ uống</string>
     <string name="checkout_drinks_hint">Tiền nước được cộng vào cùng đơn thanh toán.</string>
     <string name="checkout_drink_stock">Còn %1$d</string>
+    <string name="checkout_summary_voucher_code">Mã %1$s</string>
+    <string name="checkout_summary_promo">Mã ưu đãi</string>
+    <string name="checkout_summary_promo_codes">Mã ưu đãi (%1$s)</string>
+    <string name="checkout_payment_failed_link">Không tạo được link thanh toán</string>
 
     <!-- Bookings Screen -->
     <string name="bookings_title">Lịch đặt</string>
@@ -121,9 +131,12 @@
     <string name="bookings_refund_summary">Hoàn tiền: %1$s (%2$d%%) · %3$s</string>
     <string name="bookings_refund_pending">Đang xử lý hoàn</string>
     <string name="bookings_refund_completed">Đã hoàn tiền</string>
+    <string name="bookings_code_label">Mã: %1$s</string>
+    <string name="bookings_total_label">Tổng thanh toán</string>
 
     <!-- Profile Screen -->
     <string name="profile_title">Tài khoản</string>
+    <string name="profile_personal_info">Thông tin cá nhân</string>
     <string name="profile_full_name">Họ và tên</string>
     <string name="profile_phone">Số điện thoại</string>
     <string name="profile_email">Email</string>
@@ -155,7 +168,9 @@
     <string name="otp_resend_success">Đã gửi lại mã OTP mới!</string>
 
     <!-- Login / Register -->
+    <string name="login_title">SportZone</string>
     <string name="login_subtitle">Đăng nhập để đặt sân thể thao nhanh chóng</string>
+    <string name="login_email">Email</string>
     <string name="login_password">Mật khẩu</string>
     <string name="login_password_toggle">Ẩn/Hiện mật khẩu</string>
     <string name="login_submit">Đăng nhập</string>
@@ -232,12 +247,27 @@
     <string name="status_completed">Hoàn thành</string>
     <string name="status_cancelled">Đã hủy</string>
     <string name="status_expired">Hết hạn thanh toán</string>
-    <string name="booking_pick_slot_first">Vui lòng chọn khung giờ</string>
-    <string name="booking_court_locked_title">Sân đã chọn</string>
-    <string name="booking_multi_slot_hint">Chạm các khung giờ liền nhau — chọn bao nhiêu cũng được</string>
-    <string name="booking_slots_load_error">Không thể tải khung giờ</string>
     <string name="payment_result_paid">Đã thanh toán</string>
     <string name="payment_result_failed">Thất bại</string>
+    <string name="facility_share">Chia sẻ</string>
+    <string name="facility_share_chooser">Chia sẻ cơ sở</string>
+    <string name="facility_open_maps_subtitle">Nhấn để mở chỉ đường</string>
+    <string name="facility_call_subtitle">Gọi trực tiếp cơ sở</string>
+    <string name="payment_result_home_cd">Về trang chủ</string>
+    <string name="payment_result_status">Trạng thái đơn</string>
+    <string name="slot_booked">Đã đặt</string>
+    <string name="cd_back">Quay lại</string>
+    <string name="cd_clear_search">Xóa tìm kiếm</string>
+    <string name="cd_clear_input">Xóa</string>
+    <string name="reset_password_intro">Tạo mật khẩu mới cho tài khoản của bạn để hoàn tất khôi phục.</string>
+    <string name="reset_password_new">Mật khẩu mới</string>
+    <string name="reset_password_new_hint">Tối thiểu 6 ký tự</string>
+    <string name="reset_password_confirm">Nhập lại mật khẩu mới</string>
+    <string name="reset_password_confirm_hint">Nhập lại đúng mật khẩu mới</string>
+    <string name="reset_password_tip">Nên dùng ít nhất 6 ký tự gồm cả chữ và số để bảo mật tốt hơn.</string>
+    <string name="review_comment_label">Nhận xét</string>
+    <string name="payment_vnpay_title">Cổng VNPay</string>
+    <string name="payment_vnpay_desc">Thẻ ATM / Quốc tế / QR Ngân hàng</string>
 </resources>
 
 

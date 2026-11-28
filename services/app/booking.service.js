@@ -67,8 +67,8 @@ function publicBooking(doc, review = null) {
 
 function hoursOf(body) {
   const hours = Number(body.hours || 1);
-  if (!Number.isInteger(hours) || hours < 1 || hours > 3) {
-    throw httpError(400, "Chỉ đặt được từ 1 đến 3 khung giờ liền nhau");
+  if (!Number.isInteger(hours) || hours < 1 || hours > 24) {
+    throw httpError(400, "Số khung giờ không hợp lệ");
   }
   return hours;
 }

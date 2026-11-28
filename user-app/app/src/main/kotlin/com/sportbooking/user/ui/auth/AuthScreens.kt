@@ -104,14 +104,14 @@ fun LoginContent(
     var passwordVisible by remember { mutableStateOf(false) }
 
     AuthScaffold(
-        title = "SportZone",
+        title = stringResource(R.string.login_title),
         subtitle = stringResource(R.string.login_subtitle),
         modifier = modifier,
     ) {
         OutlinedTextField(
             value = state.email,
             onValueChange = onEmailChange,
-            label = { Text("Email") },
+            label = { Text(stringResource(R.string.login_email)) },
             leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -183,7 +183,9 @@ fun LoginContent(
                 text = stringResource(R.string.login_continue_as_guest),
                 onClick = onContinueAsGuest,
                 enabled = !state.submitting,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
             )
         }
 
@@ -273,7 +275,7 @@ fun RegisterContent(
         OutlinedTextField(
             value = state.email,
             onValueChange = onEmailChange,
-            label = { Text("Email") },
+            label = { Text(stringResource(R.string.login_email)) },
             leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -402,6 +404,7 @@ private fun LoginContentPreview() {
                 onPasswordChange = {},
                 onSubmit = {},
                 onRegister = {},
+                onContinueAsGuest = {},
             )
         }
     }

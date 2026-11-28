@@ -303,7 +303,7 @@ fun BookingTicketCard(
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
                 ) {
                     Text(
-                        text = "Mã: ${booking.code}",
+                        text = stringResource(R.string.bookings_code_label, booking.code),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -366,7 +366,7 @@ fun BookingTicketCard(
             ) {
                 Column {
                     Text(
-                        text = stringResource(R.string.checkout_total),
+                        text = stringResource(R.string.bookings_total_label),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

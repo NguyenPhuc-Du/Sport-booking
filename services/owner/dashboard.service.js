@@ -369,6 +369,7 @@ function buildStats({ bookings, previous, todayBookings, fillPct, goldenPct, new
       .slice(0, 4)
       .map((row, index) => ({
         rank: index + 1,
+        id: row.id,
         name: row.name,
         sport: row.sport,
         bookings: row.bookings,
@@ -496,34 +497,28 @@ async function computeOverview(ownerId, rangeKey) {
   const goldenPct = peakFill(bookings, { start: 17, end: 22 }, activeCourts, dayCount);
   const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
   const todayBookings = bookings.filter((booking) => booking.date === today).length;
-  return {
-    range,
-    rangeLabel: label,
-    chartSub,
-    venueName: venueNameOf(venues),
-    stats: buildStats({
-      bookings,
-      previous,
-      todayBookings,
-      fillPct,
-      goldenPct,
-      newCustomers,
-      returnRate,
-      statLabel,
-    }),
-    topCourts: buildTopCourts(courts, bookings, dayCount),
-    latestBookings: buildLatestBookings(bookings),
-    chartData: buildChartData(bookings, from, to, range),
-    drinkChart: buildDrinkChart(drinkSales, from, to, range),
-  };
-}
-
-async function getOverview(ownerId, rangeKey) {
-  const range = ["7d", "month", "quarter"].includes(rangeKey) ? rangeKey : "7d";
-  return cache.remember(`owner:dash:${ownerId}:${range}`, DASH_TTL, () =>
-    computeOverview(ownerId, range),
-  );
-}
+  const topCourts = buildTopCourts(courts, bookings, dayCount);
+    return {
+      range,
+      rangeLabel: label,
+      chartSub,
+      venueName: venueNameOf(venues),
+      stats: buildStats({
+        bookings,
+        previous,
+        todayBookings,
+        fillPct,
+        goldenPct,
+        newCustomers,
+        returnRate,
+        statLabel,
+      }),
+      topCourts,
+      latestBookings: buildLatestBookings(bookings),
+      chartData: buildChartData(bookings, from, to, range),
+      drinkChart: buildDrinkChart(drinkSales, from, to, range),
+    };
+  }
 
 async function listAllBookings(ownerId, query = {}) {
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);
@@ -646,6 +641,12 @@ async function listCourtRevenue(ownerId, query = {}) {
   const page = String(query.page || "1");
   const cacheKey = `owner:dash:${ownerId}:courts:${range}:${venueId}:${keyword}:${page}`;
   return cache.remember(cacheKey, DASH_TTL, () => computeCourtRevenue(ownerId, query));
+}
+
+async function getOverview(ownerId, rangeKey) {
+  const range = ["7d", "month", "quarter"].includes(rangeKey) ? rangeKey : "7d";
+  const cacheKey = `owner:dash:${ownerId}:overview:${range}`;
+  return cache.remember(cacheKey, DASH_TTL, () => computeOverview(ownerId, range));
 }
 
 module.exports = {

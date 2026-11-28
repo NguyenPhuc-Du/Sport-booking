@@ -1,6 +1,6 @@
 const express = require("express");
-require("dotenv").config();
 const compression = require("compression");
+require("dotenv").config();
 const bodyParser = require("body-parser");
 const methodOverride = require("method-override");
 const cookieParser = require("cookie-parser");

@@ -1,8 +1,41 @@
 const Drink = require("../../models/drink.model");
-const searchHelper = require("../../helpers/search");
+const facilityService = require("./facility.service");
+const { nho, xoa } = require("../../helpers/nho-chu-san");
 
-module.exports.createDrink = async (data) => {
-  return await Drink.create({
+function clearDrinkCache(ownerId) {
+  xoa(ownerId ? `owner:drinks:${ownerId}` : "owner:drinks:");
+}
+
+function venueIdOf(value) {
+  return String(value && value._id ? value._id : value || "");
+}
+
+function toCatalog(drinks, withCostPrice = false) {
+  return drinks.map((item) => ({
+    id: String(item._id),
+    name: item.name,
+    price: Number(item.price) || 0,
+    ...(withCostPrice ? { costPrice: Number(item.costPrice) || 0 } : {}),
+    stock: Number(item.stock) || 0,
+    image: item.image || "",
+    venueId: venueIdOf(item.venueId),
+    status: item.status,
+  }));
+}
+
+function listCachedDrinks(ownerId) {
+  return nho(`owner:drinks:${ownerId}`, async () => {
+    const venues = await facilityService.getAllVenueByOwnerId(ownerId);
+    const venueIds = venues.map((item) => item._id);
+    const drinks = await Drink.find({ venueId: { $in: venueIds } })
+      .populate("venueId", "name")
+      .lean();
+    return { venues, drinks };
+  });
+}
+
+module.exports.createDrink = async (ownerId, data) => {
+  const created = await Drink.create({
     name: data.name,
     venueId: data.venueId,
     image: data.image,
@@ -12,6 +45,8 @@ module.exports.createDrink = async (data) => {
     supplier: "",
     status: data.status === "inactive" ? "inactive" : "active",
   });
+  clearDrinkCache(ownerId);
+  return created;
 };
 
 module.exports.getDrinkWithVenueById = async (id) => {
@@ -20,7 +55,7 @@ module.exports.getDrinkWithVenueById = async (id) => {
   }).populate("venueId", "name");
 };
 
-module.exports.updateDrink = async (drinkId, data) => {
+module.exports.updateDrink = async (ownerId, drinkId, data) => {
   const { name, venueId, price, status, image } = data;
   const update = {
     name,
@@ -30,56 +65,29 @@ module.exports.updateDrink = async (drinkId, data) => {
   };
   if (image) update.image = image;
 
-  return await Drink.updateOne({ _id: drinkId }, update);
+  const updated = await Drink.updateOne({ _id: drinkId }, update);
+  clearDrinkCache(ownerId);
+  return updated;
 };
 
-module.exports.updateDrinkStatus = async (drinkId, status) => {
-  return await Drink.updateOne({ _id: drinkId }, { status });
-};
-
-module.exports.getDrinks = async (find) => {
-  return await Drink.find(find).populate("venueId", "name");
+module.exports.updateDrinkStatus = async (ownerId, drinkId, status) => {
+  const updated = await Drink.updateOne({ _id: drinkId }, { status });
+  clearDrinkCache(ownerId);
+  return updated;
 };
 
 module.exports.calculateDrinkStats = (drinks) => {
-  return {
-    total: drinks.length,
-    active: drinks.filter((item) => item.status === "active").length,
-    inactive: drinks.filter((item) => item.status === "inactive").length,
-    lowStock: drinks.filter((item) => Number(item.stock) <= 10).length,
-    stockValue: drinks.reduce((sum, item) => {
-      return sum + (Number(item.price) || 0) * (Number(item.stock) || 0);
-    }, 0),
-  };
+  const stats = { total: drinks.length, active: 0, inactive: 0, lowStock: 0, stockValue: 0 };
+  for (const item of drinks) {
+    if (item.status === "active") stats.active += 1;
+    if (item.status === "inactive") stats.inactive += 1;
+    if (Number(item.stock) <= 10) stats.lowStock += 1;
+    stats.stockValue += (Number(item.price) || 0) * (Number(item.stock) || 0);
+  }
+  return stats;
 };
 
-module.exports.buildDrinkFilterQuery = (query, venueIds) => {
-  let find = {};
-
-  // Xử lý tìm kiếm theo tên
-  const objectSearch = searchHelper(query);
-  if (objectSearch.regex) {
-    find.name = objectSearch.regex;
-  }
-
-  // Xử lý trạng thái hoặc tồn kho thấp
-  const status = query.status;
-  if (status === "low") {
-    find.stock = { $lte: 10 };
-  } else if (status === "active" || status === "inactive") {
-    find.status = status;
-  }
-
-  // Xử lý lọc theo venueId
-  const venueIdQuery = query.venueId;
-  if (
-    venueIdQuery &&
-    venueIds.some((id) => String(id) === String(venueIdQuery))
-  ) {
-    find.venueId = venueIdQuery;
-  } else {
-    find.venueId = { $in: venueIds };
-  }
-
-  return find;
-};
+module.exports.listCachedDrinks = listCachedDrinks;
+module.exports.clearDrinkCache = clearDrinkCache;
+module.exports.venueIdOf = venueIdOf;
+module.exports.toCatalog = toCatalog;

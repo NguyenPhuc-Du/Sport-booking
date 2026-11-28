@@ -71,6 +71,7 @@ const bookingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+bookingSchema.index({ facilityId: 1, createdAt: -1 });
 bookingSchema.index(
   { userId: 1, idempotencyKey: 1 },
   {

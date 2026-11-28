@@ -45,7 +45,7 @@ block main
             i.bi.bi-tags
           div
             h2.sz-card-title Bảng giá theo khung giờ
-            p.sz-card-sub Thiết lập giá thuê theo sân, loại ngày và khung giờ (giờ vàng / thấp điểm).
+            p.sz-card-sub Thiết lập giá thuê theo sân, loại ngày và khung giờ.
         a.btn.sz-btn-green(href=`${prefixOwner}/facilities/price-rules/create`)
           i.bi.bi-plus-lg
           | Tạo quy tắc giá
@@ -57,15 +57,15 @@ block main
             i.bi.bi-search
             input.form-control(type="text" name="keyword" placeholder="Tìm theo tên quy tắc..." value=q.keyword || "")
         .col-6.col-md-2
-          select.form-select(name="facility")
+          select.form-select#priceFacility(name="facility")
             option(value="") Tất cả cơ sở
             each f in (facilities || [])
               option(value=f._id selected=(String(q.facility) === String(f._id)))= f.name
         .col-6.col-md-2
-          select.form-select(name="court")
+          select.form-select#priceCourt(name="court")
             option(value="") Tất cả sân
             each c in (courts || [])
-              option(value=c._id selected=(String(q.court) === String(c._id)))= c.name
+              option(value=c._id data-venue=String(c.venue_id) selected=(String(q.court) === String(c._id)))= c.name
         .col-6.col-md-2
           select.form-select(name="dayType")
             option(value="") Mọi loại ngày
@@ -157,3 +157,37 @@ block script
     document.getElementById("facilitySelect")?.addEventListener("change", function () {
       window.location.href = `#{prefixOwner}/facilities/price-rules?facility=${this.value}`;
     });
+
+    (function () {
+      var facility = document.getElementById("priceFacility");
+      var court = document.getElementById("priceCourt");
+      if (!facility || !court) return;
+      var all = Array.prototype.map.call(court.options, function (option) {
+        return {
+          value: option.value,
+          venueId: option.getAttribute("data-venue") || "",
+          text: option.textContent,
+        };
+      });
+
+      function paintCourts() {
+        var venueId = facility.value;
+        var current = court.value;
+        court.replaceChildren();
+        all.forEach(function (item) {
+          if (item.venueId && venueId && item.venueId !== venueId) return;
+          var option = document.createElement("option");
+          option.value = item.value;
+          if (item.venueId) option.setAttribute("data-venue", item.venueId);
+          option.textContent = item.text;
+          court.appendChild(option);
+        });
+        var still = Array.prototype.some.call(court.options, function (option) {
+          return option.value === current;
+        });
+        court.value = still ? current : "";
+      }
+
+      facility.addEventListener("change", paintCourts);
+      paintCourts();
+    })();

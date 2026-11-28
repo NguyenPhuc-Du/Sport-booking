@@ -166,6 +166,7 @@ fun CheckoutContent(
 ) {
     val quote = state.quote
     val usableVouchers = state.usableVouchers
+    val totalAmount = quote?.amount
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -207,7 +208,7 @@ fun CheckoutContent(
                         .padding(top = MaterialTheme.spacing.small, bottom = MaterialTheme.spacing.medium),
                     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
                 ) {
-                    if (quote != null) {
+                    if (quote != null && totalAmount != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -219,7 +220,7 @@ fun CheckoutContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = quote.amount.toVnd(),
+                                text = totalAmount.toVnd(),
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -229,7 +230,7 @@ fun CheckoutContent(
 
                     PrimaryButton(
                         text = if (state.submitting) stringResource(R.string.checkout_btn_paying)
-                        else stringResource(R.string.checkout_btn_pay, quote?.amount?.toVnd().orEmpty()),
+                        else stringResource(R.string.checkout_btn_pay, totalAmount?.toVnd().orEmpty()),
                         loading = state.submitting,
                         enabled = quote != null && !state.submitting,
                         onClick = { onEvent(CheckoutUiEvent.Confirm) },
@@ -995,14 +996,22 @@ private fun PaymentMethodTile(
             }
 
             Column(modifier = Modifier.weight(1f)) {
+                val title = when (method.id.lowercase()) {
+                    "vnpay" -> stringResource(R.string.payment_vnpay_title)
+                    else -> method.title
+                }
+                val description = when (method.id.lowercase()) {
+                    "vnpay" -> stringResource(R.string.payment_vnpay_desc)
+                    else -> method.description
+                }
                 Text(
-                    text = method.title,
+                    text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = method.description,
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

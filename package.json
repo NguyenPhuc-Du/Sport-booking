@@ -1,10 +1,11 @@
 {
-  "name": "flashcard-hoc-eng",
+  "name": "sport-booking",
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "start": "nodemon --inspect index.js",
-    "test": "node --test tests/admin/rbac-policy.test.js tests/admin/permission-map.test.js"
+    "start": "nodemon index.js",
+    "start:debug": "nodemon --inspect index.js",
+    "seed": "node scripts/seed-admin-test.js"
   },
   "author": "",
   "license": "ISC",
@@ -15,6 +16,7 @@
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.1",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "express-flash": "^0.0.2",
     "express-session": "^1.19.0",
@@ -23,11 +25,11 @@
     "mongoose": "^9.10.1",
     "multer": "^2.4.0",
     "nodemailer": "^10.1.1",
+    "pdfkit": "^0.15.2",
     "pug": "^3.0.4",
     "qrcode": "^1.5.4",
     "qs": "^6.16.1",
-    "streamifier": "^0.1.1",
-    "vnpay": "^2.5.0"
+    "streamifier": "^0.1.1"
   },
   "devDependencies": {
     "nodemon": "^1.14.10"

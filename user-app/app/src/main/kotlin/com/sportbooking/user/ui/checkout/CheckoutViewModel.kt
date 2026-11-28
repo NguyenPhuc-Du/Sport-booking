@@ -1,5 +1,6 @@
 package com.sportbooking.user.ui.checkout
 
+import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,7 @@ import com.sportbooking.domain.model.Voucher
 import com.sportbooking.domain.usecase.CreateBookingUseCase
 import com.sportbooking.domain.usecase.GetCheckoutOptionsUseCase
 import com.sportbooking.domain.usecase.QuoteBookingUseCase
+import com.sportbooking.user.R
 import com.sportbooking.user.session.GuestSessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
@@ -78,6 +80,7 @@ internal const val MAX_DRINK_QTY = 20
 @HiltViewModel
 class CheckoutViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
+    private val app: Application,
     private val getOptions: GetCheckoutOptionsUseCase,
     private val quoteBooking: QuoteBookingUseCase,
     private val createBooking: CreateBookingUseCase,
@@ -87,7 +90,7 @@ class CheckoutViewModel @Inject constructor(
     private val courtId: String = checkNotNull(savedStateHandle["courtId"])
     private val date: String = checkNotNull(savedStateHandle["date"])
     private val time: String = checkNotNull(savedStateHandle["time"])
-    private val hours: Int = savedStateHandle.get<Int>("hours")?.coerceIn(1, 3) ?: 1
+    private val hours: Int = savedStateHandle.get<Int>("hours")?.coerceIn(1, 24) ?: 1
 
     private val _state = MutableStateFlow(
         CheckoutUiState(bookingDate = date, bookingTime = time),
@@ -454,7 +457,12 @@ class CheckoutViewModel @Inject constructor(
                 is DomainResult.Success -> {
                     val url = result.data.paymentUrl
                     if (url.isNullOrBlank()) {
-                        _state.update { it.copy(submitting = false, error = "Không tạo được link thanh toán") }
+                        _state.update {
+                            it.copy(
+                                submitting = false,
+                                error = app.getString(R.string.checkout_payment_failed_link),
+                            )
+                        }
                     } else {
                         _state.update { it.copy(submitting = false) }
                         _paymentUrl.emit(url)
