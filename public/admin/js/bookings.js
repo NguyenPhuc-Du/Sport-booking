@@ -374,20 +374,28 @@
   function stackCourtQuote(gross) {
     var courtV = selectedVoucher("walkInVoucherCourt");
     var orderV = selectedVoucher("walkInVoucherOrder");
-    if (courtV && gross < (Number(courtV.minOrderAmount) || 0)) {
-      return { ok: false, message: "Đơn chưa đủ điều kiện áp dụng mã " + courtV.code };
+    if (courtV && orderV) {
+      return { ok: false, message: "Chỉ được chọn một loại voucher: tiền sân hoặc hoá đơn." };
     }
-    if (orderV && gross < (Number(orderV.minOrderAmount) || 0)) {
-      return { ok: false, message: "Đơn chưa đủ điều kiện áp dụng mã " + orderV.code };
+    var voucher = courtV || orderV;
+    if (voucher && gross < (Number(voucher.minOrderAmount) || 0)) {
+      return { ok: false, message: "Đơn chưa đủ điều kiện áp dụng mã " + voucher.code };
     }
-    var courtOff = courtV ? rawDiscount(courtV, gross) : 0;
-    var remain = Math.max(gross - courtOff, 0);
-    var orderOff = orderV ? rawDiscount(orderV, remain) : 0;
+    var discount = voucher ? rawDiscount(voucher, gross) : 0;
     return {
       ok: true,
-      discount: courtOff + orderOff,
-      payable: Math.max(gross - courtOff - orderOff, 0),
+      discount: discount,
+      payable: Math.max(gross - discount, 0),
     };
+  }
+
+  function lockOtherVoucher(chosenId) {
+    var court = document.getElementById("walkInVoucherCourt");
+    var order = document.getElementById("walkInVoucherOrder");
+    if (!court || !order) return;
+    var chosen = document.getElementById(chosenId);
+    var other = chosenId === "walkInVoucherCourt" ? order : court;
+    if (chosen && chosen.value) other.value = "";
   }
 
   function paintVoucherQuote() {
@@ -408,7 +416,7 @@
       hint.classList.remove("is-warn");
       hint.textContent = quote.discount
         ? "Giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + "."
-        : "Mỗi loại một mã. Tiền thu đã trừ voucher.";
+        : "Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn.";
     }
     return true;
   }
@@ -456,6 +464,9 @@
       dateInput ? dateInput.value : "",
       range.start,
     );
+    lockOtherVoucher(document.getElementById("walkInVoucherCourt") && document.getElementById("walkInVoucherCourt").value
+      ? "walkInVoucherCourt"
+      : "walkInVoucherOrder");
     return paintVoucherQuote();
   }
 
@@ -586,6 +597,7 @@
     var select = document.getElementById(id);
     if (!select) return;
     select.addEventListener("change", function () {
+      lockOtherVoucher(id);
       if (!grossAmount) return;
       if (paintVoucherQuote()) {
         hintLock = false;
