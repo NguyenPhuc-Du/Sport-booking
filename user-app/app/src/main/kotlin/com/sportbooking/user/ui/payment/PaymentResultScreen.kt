@@ -67,6 +67,7 @@ import androidx.lifecycle.viewModelScope
 import com.sportbooking.domain.common.DomainResult
 import com.sportbooking.domain.model.Booking
 import com.sportbooking.domain.usecase.GetBookingsUseCase
+import com.sportbooking.user.R
 import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.components.PrimaryButton
 import com.sportbooking.user.ui.components.SecondaryButton
@@ -74,6 +75,7 @@ import com.sportbooking.user.ui.components.StatusBadge
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.PreviewData
+import com.sportbooking.user.ui.util.localizedBookingStatus
 import com.sportbooking.user.ui.util.toVnd
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -135,7 +137,7 @@ fun PaymentResultScreen(
                     IconButton(onClick = onGoHome) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.payment_result_home_cd),
+                            contentDescription = stringResource(R.string.payment_result_go_home),
                         )
                     }
                 },
@@ -189,7 +191,10 @@ fun PaymentResultScreen(
 
             // Headline & Message
             Text(
-                text = if (isSuccess) "Thanh toán thành công!" else "Thanh toán thất bại",
+                text = stringResource(
+                    if (isSuccess) R.string.payment_result_success_title
+                    else R.string.payment_result_failed_title,
+                ),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -199,11 +204,10 @@ fun PaymentResultScreen(
             Spacer(Modifier.height(MaterialTheme.spacing.extraSmall))
 
             Text(
-                text = if (isSuccess) {
-                    "Đơn đặt sân của bạn đã được giữ chỗ và xác nhận thành công."
-                } else {
-                    "Giao dịch không thể hoàn tất hoặc bạn đã hủy thanh toán."
-                },
+                text = stringResource(
+                    if (isSuccess) R.string.payment_result_success_desc
+                    else R.string.payment_result_failed_desc,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -406,13 +410,13 @@ private fun ReceiptCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.payment_result_status),
+                    text = stringResource(R.string.payment_result_order_status),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 StatusBadge(
                     status = booking?.status ?: if (isSuccess) "upcoming" else "cancelled",
-                    label = booking?.statusLabel
+                    label = booking?.let { localizedBookingStatus(it.status, it.statusLabel) }
                         ?: stringResource(
                             if (isSuccess) R.string.payment_result_paid else R.string.payment_result_failed,
                         ),

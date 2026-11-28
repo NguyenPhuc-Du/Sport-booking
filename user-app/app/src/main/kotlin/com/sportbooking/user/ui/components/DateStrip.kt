@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.dayLabel
+import com.sportbooking.user.ui.util.monthShortLabel
 import java.time.LocalDate
 
 @Composable
@@ -98,7 +99,7 @@ private fun DateItem(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Th${date.monthValue}",
+                text = date.monthShortLabel(),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
             )

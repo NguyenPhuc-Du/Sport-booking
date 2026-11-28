@@ -90,7 +90,7 @@ fun BookingSummaryCard(
                 if (quote.voucherDiscounts.isNotEmpty()) {
                     quote.voucherDiscounts.forEach { item ->
                         PriceRow(
-                            label = stringResource(R.string.checkout_summary_voucher_code, item.code),
+                            label = stringResource(R.string.checkout_voucher_code, item.code),
                             value = "-${item.discount.toVnd()}",
                             valueColor = MaterialTheme.colorScheme.tertiary,
                         )
@@ -105,9 +105,9 @@ fun BookingSummaryCard(
                     }
                     PriceRow(
                         label = if (codes.isEmpty()) {
-                            stringResource(R.string.checkout_summary_promo)
+                            stringResource(R.string.checkout_voucher_promo)
                         } else {
-                            stringResource(R.string.checkout_summary_promo_codes, codes.joinToString(", "))
+                            stringResource(R.string.checkout_voucher_promo_with_codes, codes.joinToString(", "))
                         },
                         value = "-${quote.discount.toVnd()}",
                         valueColor = MaterialTheme.colorScheme.tertiary,

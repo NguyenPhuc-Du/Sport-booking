@@ -68,6 +68,7 @@ import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.PreviewData
+import com.sportbooking.user.ui.util.localizedBookingStatus
 import com.sportbooking.user.ui.util.toVnd
 
 sealed interface BookingsUiEvent {
@@ -282,7 +283,10 @@ fun BookingTicketCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                StatusBadge(status = booking.status, label = booking.statusLabel)
+                StatusBadge(
+                    status = booking.status,
+                    label = localizedBookingStatus(booking.status, booking.statusLabel),
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

@@ -33,10 +33,8 @@
     <string name="facility_courts">Danh sách sân con</string>
     <string name="facility_operating_hours">Giờ hoạt động</string>
     <string name="facility_phone">Hotline</string>
-    <string name="facility_share">Chia sẻ</string>
-    <string name="facility_share_chooser">Chia sẻ sân</string>
-    <string name="facility_open_maps_subtitle">Nhấn để mở chỉ đường</string>
-    <string name="facility_call_subtitle">Gọi trực tiếp cơ sở</string>
+    <string name="facility_directions_hint">Nhấn để mở chỉ đường</string>
+    <string name="facility_call_hint">Gọi trực tiếp cơ sở</string>
     <string name="facility_book_cta">Chọn sân và khung giờ</string>
     <string name="facility_no_courts_cta">Chưa có sân khả dụng</string>
     <string name="facility_no_courts_desc">Cơ sở này hiện chưa có danh sách sân để đặt chỗ.</string>
@@ -187,38 +185,53 @@
     <string name="forgot_password_method_phone">Qua Số điện thoại</string>
     <string name="forgot_password_note">Mã OTP gồm 6 chữ số sẽ được gửi qua email hoặc SMS của bạn trong vòng ít phút.</string>
 
-    <!-- Payment result -->
+    <string name="sport_all">Tất cả</string>
+    <string name="sport_badminton">Cầu lông</string>
+    <string name="sport_football">Bóng đá</string>
+    <string name="sport_tennis">Tennis</string>
+    <string name="sport_pickleball">Pickleball</string>
+    <string name="sport_basketball">Bóng rổ</string>
+    <string name="sport_volleyball">Bóng chuyền</string>
+    <string name="sport_table_tennis">Bóng bàn</string>
+    <string name="home_venues_count">%1$d sân</string>
+    <string name="home_view_all">Xem tất cả</string>
+    <string name="label_month_short">Th%1$d</string>
+    <string name="checkout_voucher_code">Mã %1$s</string>
+    <string name="checkout_voucher_promo">Mã ưu đãi</string>
+    <string name="checkout_voucher_promo_with_codes">Mã ưu đãi (%1$s)</string>
     <string name="payment_result_title">Kết quả thanh toán</string>
-    <string name="payment_result_home_cd">Về trang chủ</string>
+    <string name="payment_result_success_title">Thanh toán thành công!</string>
+    <string name="payment_result_failed_title">Thanh toán thất bại</string>
+    <string name="payment_result_success_desc">Đơn đặt sân của bạn đã được giữ chỗ và xác nhận thành công.</string>
+    <string name="payment_result_failed_desc">Giao dịch không thể hoàn tất hoặc bạn đã hủy thanh toán.</string>
     <string name="payment_result_view_bookings">Xem lịch đặt sân của tôi</string>
     <string name="payment_result_go_home">Về trang chủ</string>
     <string name="payment_result_check_bookings">Kiểm tra lịch đặt</string>
     <string name="payment_result_support">Cần hỗ trợ giao dịch? Liên hệ hotline 1900 xxxx</string>
     <string name="payment_result_receipt">Biên lai thanh toán</string>
     <string name="payment_result_total">Tổng thanh toán</string>
-    <string name="payment_result_status">Trạng thái đơn</string>
     <string name="payment_result_facility">Cơ sở</string>
     <string name="payment_result_court">Sân thi đấu</string>
     <string name="payment_result_time">Thời gian</string>
     <string name="payment_result_gateway">Cổng thanh toán</string>
     <string name="payment_result_gateway_vnpay">Cổng VNPay</string>
+    <string name="payment_result_order_status">Trạng thái đơn</string>
+    <string name="review_filter_all">Tất cả</string>
+    <string name="review_filter_5">5 sao</string>
+    <string name="review_filter_4">4 sao</string>
+    <string name="review_filter_3">3 sao</string>
+    <string name="review_filter_replied">Có phản hồi</string>
+    <string name="status_pending_payment">Chờ thanh toán</string>
+    <string name="status_upcoming">Sắp diễn ra</string>
+    <string name="status_completed">Hoàn thành</string>
+    <string name="status_cancelled">Đã hủy</string>
+    <string name="status_expired">Hết hạn thanh toán</string>
+    <string name="booking_pick_slot_first">Vui lòng chọn khung giờ</string>
+    <string name="booking_court_locked_title">Sân đã chọn</string>
+    <string name="booking_multi_slot_hint">Chạm các khung giờ liền nhau — chọn bao nhiêu cũng được</string>
+    <string name="booking_slots_load_error">Không thể tải khung giờ</string>
     <string name="payment_result_paid">Đã thanh toán</string>
     <string name="payment_result_failed">Thất bại</string>
-
-    <!-- Misc -->
-    <string name="slot_booked">Đã đặt</string>
-    <string name="cd_back">Quay lại</string>
-    <string name="cd_clear_search">Xóa tìm kiếm</string>
-    <string name="cd_clear_input">Xóa nội dung</string>
-    <string name="reset_password_intro">Tạo mật khẩu mới cho tài khoản của bạn để hoàn tất việc khôi phục.</string>
-    <string name="reset_password_new">Mật khẩu mới</string>
-    <string name="reset_password_new_hint">Tối thiểu 6 ký tự</string>
-    <string name="reset_password_confirm">Nhập lại mật khẩu mới</string>
-    <string name="reset_password_confirm_hint">Nhập lại mật khẩu vừa đặt</string>
-    <string name="reset_password_tip">Mật khẩu nên chứa ít nhất 6 ký tự kết hợp chữ cái và số để đảm bảo an toàn.</string>
-    <string name="review_comment_label">Nhận xét</string>
-    <string name="payment_vnpay_title">VNPay</string>
-    <string name="payment_vnpay_desc">ATM / thẻ / QR ngân hàng</string>
 </resources>
 
 
