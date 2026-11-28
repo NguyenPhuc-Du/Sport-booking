@@ -113,16 +113,21 @@ async function nangCaoTaiKhoan(query) {
   async function mot(truong, toan, raw) {
     const giaTri = String(raw || "").trim();
     if (!truong || !giaTri) return null;
-    if (truong === "thanhPho") {
-      const re = new RegExp(escapeRegex(giaTri), "i");
-      const ids = await Venue.find({ city: re, deleted: { $ne: true } }).distinct("owner_id");
-      return toan === "ne" ? { _id: { $nin: ids } } : { _id: { $in: ids } };
-    }
-    if (truong === "tinh") {
-      const re = new RegExp(escapeRegex(giaTri), "i");
+    if (truong === "thanhPho" || truong === "tinh") {
+      const thoat = escapeRegex(giaTri);
+      const re = toan === "eq"
+        ? new RegExp(`^${thoat}$`, "i")
+        : toan === "starts"
+          ? new RegExp(`^${thoat}`, "i")
+          : new RegExp(thoat, "i");
+      const phu = toan === "ne" || toan === "ncontains";
+      if (truong === "thanhPho") {
+        const ids = await Venue.find({ city: re, deleted: { $ne: true } }).distinct("owner_id");
+        return phu ? { _id: { $nin: ids } } : { _id: { $in: ids } };
+      }
       const san = await Venue.find({ city: re, deleted: { $ne: true } }).distinct("_id");
       const ids = await Booking.find({ facilityId: { $in: san } }).distinct("userId");
-      return toan === "ne" ? { _id: { $nin: ids } } : { _id: { $in: ids } };
+      return phu ? { _id: { $nin: ids } } : { _id: { $in: ids } };
     }
     return motDieuKien(truong, toan, giaTri, TRUONG_TAI_KHOAN[truong]);
   }

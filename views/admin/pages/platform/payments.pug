@@ -57,9 +57,9 @@ block main
       table.ad-table
         thead
           tr
-            th Thời gian
             th Mã
             th Mã đơn
+            th Thời gian
             th Liên quan đến
             th.ad-num Số tiền
             th Ghi chú
@@ -78,9 +78,9 @@ block main
             - if (l2) p.set("l2", l2)
             - if (row.id !== chon) p.set("chon", row.id)
             tr(data-href="/admin/payments?" + p class=row.id === chon ? "is-chon" : "")
-              td= row.when
               td.ad-mono= row.code
               td.ad-mono= row.booking
+              td= row.when
               td= row.account
               td.ad-num= row.amount
               td= row.note

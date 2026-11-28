@@ -40,6 +40,7 @@ document.addEventListener("submit", (event) => {
 document.addEventListener("submit", (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+  if (form.hasAttribute("data-keep-label")) return;
   const button = form.querySelector("button[type='submit']");
   if (!button) return;
   button.disabled = true;

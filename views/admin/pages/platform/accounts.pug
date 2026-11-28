@@ -41,7 +41,8 @@ block main
         const text = queryLoc({}).toString()
         return basePath + "/" + ten + (text ? "?" + text : "")
       }
-      const coLoc = Boolean(q || status || ky || v1 || v2)
+      const coTim = Boolean(q || status || ky || v1 || v2)
+      const coLoc = Boolean(status || ky || v1 || v2)
       const dongLai = locUrl({})
     header.ad-page
       div
@@ -72,7 +73,9 @@ block main
       label.ad-search
         i.bi.bi-search(aria-hidden="true")
         input#tim-khach(type="search" name="q" value=q placeholder="Tìm tên, email, số điện thoại" aria-label="Tìm tài khoản" autocomplete="off")
-        kbd /
+        button.ad-search-x(type="button" data-xoa-tim aria-label="Xóa từ khóa" hidden=!q)
+          i.bi.bi-x-lg(aria-hidden="true")
+        kbd(hidden=!!q) /
       select.ad-status(name="status" aria-label="Trạng thái" onchange="this.form.requestSubmit()")
         option(value="") Tất cả trạng thái
         option(value="active" selected=status === "active") Hoạt động
@@ -84,66 +87,67 @@ block main
         input(type="hidden" name="dir" value=dir)
       if pageSize && String(pageSize) !== "10"
         input(type="hidden" name="pageSize" value=pageSize)
-      details.ad-filter-pop
-        summary.ad-btn.is-ghost
-          i.bi.bi-funnel
-          |  Bộ lọc nâng cao
-        .ad-pop
-          p Mỗi dòng là một điều kiện. Chọn Và, Hoặc hoặc Không giữa hai dòng.
-          .ad-pop-row
-            select(name="t1" aria-label="Trường thứ nhất")
-              option(value="") Trường
-              option(value="fullName" selected=t1 === "fullName") Họ tên
-              option(value="email" selected=t1 === "email") Email
-              option(value="phone" selected=t1 === "phone") Số điện thoại
-              option(value="createdAt" selected=t1 === "createdAt") Ngày tạo
-              if loai === "owners"
-                option(value="thanhPho" selected=t1 === "thanhPho") Thành phố
-              if loai === "customers"
-                option(value="tinh" selected=t1 === "tinh") Tỉnh/thành
-            select(name="o1" aria-label="Toán tử thứ nhất")
-              option(value="contains" selected=!o1 || o1 === "contains") chứa
-              option(value="eq" selected=o1 === "eq") bằng
-              option(value="ne" selected=o1 === "ne") khác
-              option(value="gt" selected=o1 === "gt") lớn hơn
-              option(value="gte" selected=o1 === "gte") lớn hơn hoặc bằng
-              option(value="lt" selected=o1 === "lt") nhỏ hơn
-              option(value="lte" selected=o1 === "lte") nhỏ hơn hoặc bằng
-            input(name="v1" value=v1 placeholder="Giá trị" aria-label="Giá trị thứ nhất")
-          select.ad-join(name="l2" aria-label="Liên kết hai điều kiện")
-            option(value="and" selected=l2 !== "or" && l2 !== "not") Và
-            option(value="or" selected=l2 === "or") Hoặc
-            option(value="not" selected=l2 === "not") Không
-          .ad-pop-row
-            select(name="t2" aria-label="Trường thứ hai")
-              option(value="") Trường
-              option(value="fullName" selected=t2 === "fullName") Họ tên
-              option(value="email" selected=t2 === "email") Email
-              option(value="phone" selected=t2 === "phone") Số điện thoại
-              option(value="createdAt" selected=t2 === "createdAt") Ngày tạo
-              if loai === "owners"
-                option(value="thanhPho" selected=t2 === "thanhPho") Thành phố
-              if loai === "customers"
-                option(value="tinh" selected=t2 === "tinh") Tỉnh/thành
-            select(name="o2" aria-label="Toán tử thứ hai")
-              option(value="contains" selected=!o2 || o2 === "contains") chứa
-              option(value="eq" selected=o2 === "eq") bằng
-              option(value="ne" selected=o2 === "ne") khác
-              option(value="gt" selected=o2 === "gt") lớn hơn
-              option(value="gte" selected=o2 === "gte") lớn hơn hoặc bằng
-              option(value="lt" selected=o2 === "lt") nhỏ hơn
-              option(value="lte" selected=o2 === "lte") nhỏ hơn hoặc bằng
-            input(name="v2" value=v2 placeholder="Giá trị" aria-label="Giá trị thứ hai")
-          button.ad-btn(type="submit") Áp dụng
-      button.ad-btn.is-ghost(type="submit") Lọc
+      if loai === "owners"
+        button.ad-btn.is-ghost(type="button" data-mo-bo-loc data-admin=(user && user._id) aria-haspopup="dialog" aria-controls="hop-bo-loc")
+          i.bi.bi-funnel(aria-hidden="true")
+          |  Bộ lọc
+          span.ad-loc-dem(data-loc-dem hidden)
+      else
+        details.ad-filter-pop
+          summary.ad-btn.is-ghost
+            i.bi.bi-funnel
+            |  Bộ lọc nâng cao
+          .ad-pop
+            p Mỗi dòng là một điều kiện. Chọn Và, Hoặc hoặc Không giữa hai dòng.
+            .ad-pop-row
+              select(name="t1" aria-label="Trường thứ nhất")
+                option(value="") Trường
+                option(value="fullName" selected=t1 === "fullName") Họ tên
+                option(value="email" selected=t1 === "email") Email
+                option(value="phone" selected=t1 === "phone") Số điện thoại
+                option(value="createdAt" selected=t1 === "createdAt") Ngày tạo
+                if loai === "customers"
+                  option(value="tinh" selected=t1 === "tinh") Tỉnh/thành
+              select(name="o1" aria-label="Toán tử thứ nhất")
+                option(value="contains" selected=!o1 || o1 === "contains") chứa
+                option(value="eq" selected=o1 === "eq") bằng
+                option(value="ne" selected=o1 === "ne") khác
+                option(value="gt" selected=o1 === "gt") lớn hơn
+                option(value="gte" selected=o1 === "gte") lớn hơn hoặc bằng
+                option(value="lt" selected=o1 === "lt") nhỏ hơn
+                option(value="lte" selected=o1 === "lte") nhỏ hơn hoặc bằng
+              input(name="v1" value=v1 placeholder="Giá trị" aria-label="Giá trị thứ nhất")
+            select.ad-join(name="l2" aria-label="Liên kết hai điều kiện")
+              option(value="and" selected=l2 !== "or" && l2 !== "not") Và
+              option(value="or" selected=l2 === "or") Hoặc
+              option(value="not" selected=l2 === "not") Không
+            .ad-pop-row
+              select(name="t2" aria-label="Trường thứ hai")
+                option(value="") Trường
+                option(value="fullName" selected=t2 === "fullName") Họ tên
+                option(value="email" selected=t2 === "email") Email
+                option(value="phone" selected=t2 === "phone") Số điện thoại
+                option(value="createdAt" selected=t2 === "createdAt") Ngày tạo
+                if loai === "customers"
+                  option(value="tinh" selected=t2 === "tinh") Tỉnh/thành
+              select(name="o2" aria-label="Toán tử thứ hai")
+                option(value="contains" selected=!o2 || o2 === "contains") chứa
+                option(value="eq" selected=o2 === "eq") bằng
+                option(value="ne" selected=o2 === "ne") khác
+                option(value="gt" selected=o2 === "gt") lớn hơn
+                option(value="gte" selected=o2 === "gte") lớn hơn hoặc bằng
+                option(value="lt" selected=o2 === "lt") nhỏ hơn
+                option(value="lte" selected=o2 === "lte") nhỏ hơn hoặc bằng
+              input(name="v2" value=v2 placeholder="Giá trị" aria-label="Giá trị thứ hai")
+            button.ad-btn(type="submit") Áp dụng
+        button.ad-btn.is-ghost(type="submit") Lọc
     if loai === "customers"
       p.ad-lead
         a(href=locUrl({ t1: "tinh", o1: "eq", v1: "TP.HCM", l2: "or", t2: "tinh", o2: "eq", v2: "Hà Nội" })) Mẫu: khách ở TP.HCM hoặc Hà Nội
-    if coLoc
+    if loai === "owners"
+      .ad-chips(data-loc-chips hidden)
+    else if coLoc
       .ad-chips
-        if q
-          a.ad-chip(href=locUrl({ q: "" })) Tìm: #{q}
-            span(aria-hidden="true") ×
         if status
           a.ad-chip(href=locUrl({ status: "" }))= status === "active" ? "Hoạt động" : "Đã khóa"
             span(aria-hidden="true") ×
@@ -156,7 +160,6 @@ block main
         if v2
           a.ad-chip(href=locUrl({ t2: "", o2: "", v2: "", l2: "" })) #{l2 === "or" ? "Hoặc" : l2 === "not" ? "Không" : "Và"} #{NHAN_TRUONG[t2] || "Điều kiện"} #{NHAN_TOAN[o2] || ""} #{v2}
             span(aria-hidden="true") ×
-        a.ad-chip.is-clear(href=basePath) Xóa tất cả
     if users.length
       .ad-table-wrap.ad-list
         table.ad-table
@@ -234,12 +237,12 @@ block main
             option(value="10" selected=String(pageSize) === "10") 10
             option(value="20" selected=String(pageSize) === "20") 20
             option(value="50" selected=String(pageSize) === "50") 50
-    else if coLoc
+    else if coTim
       .ad-empty
         i.bi.bi-search
         strong Không có kết quả phù hợp
         p Thử bỏ bớt điều kiện hoặc xóa bộ lọc.
-        a.ad-btn.is-ghost(href=basePath) Xóa tất cả bộ lọc
+        a.ad-btn.is-ghost(href=basePath) Xóa bộ lọc
     else
       .ad-empty
         i.bi.bi-people
@@ -281,9 +284,6 @@ block main
           div
             span Ngày tạo
             strong= phu.hoSo && phu.hoSo.tao ? phu.hoSo.tao.chu : ngayVN(phu.user.createdAt).du
-          div
-            span Đăng nhập lần cuối
-            strong= phu.hoSo && phu.hoSo.dangNhap ? phu.hoSo.dangNhap.chu : "Chưa đăng nhập bằng trang quản trị"
         if phu.hoSo && phu.hoSo.kpis
           .ad-kpis.is-tight
             each the in phu.hoSo.kpis
@@ -293,32 +293,6 @@ block main
                   small= the.nhan
                   strong= the.giaTri
                   em= the.phu || ""
-        if phu.venues && phu.venues.length
-          h3 Sân đang quản lý
-          ul.ad-drawer-list
-            each san in phu.venues
-              li= san.name
-        if phu.bookings
-          h3 Lịch sử đặt sân
-          if phu.bookings.length
-            p.ad-lead Lần gần nhất: #{phu.bookings[0].facilityName} · #{phu.bookings[0].tien}
-            .ad-table-wrap
-              table.ad-table
-                thead
-                  tr
-                    th Mã
-                    th Sân
-                    th.ad-num Tiền
-                    th Trạng thái
-                tbody
-                  each don in phu.bookings
-                    tr
-                      td= don.code
-                      td= don.facilityName
-                      td.ad-num= don.tien
-                      td= don.trangThai
-          else
-            p.ad-lead Chưa có lượt đặt sân.
     form.ad-bulk#hang-loat(method="post" action=`${basePath}/hang-loat` data-confirm="Áp dụng thao tác cho các dòng đã chọn?")
       input(type="hidden" name="next" value=dongLai)
       p Đã chọn
@@ -458,3 +432,8 @@ block main
 block script
   if loai
     script(src="/admin/js/danh-sach.js" defer)
+  if loai === "owners"
+    script#bo-loc-schema(type="application/json").
+      [{"key":"fullName","label":"Họ tên","type":"text"},{"key":"email","label":"Email","type":"text"},{"key":"phone","label":"Số điện thoại","type":"text"},{"key":"thanhPho","label":"Thành phố","type":"text"},{"key":"createdAt","label":"Ngày tạo","type":"date"}]
+    script(src="/admin/js/bo-loc-logic.js" defer)
+    script(src="/admin/js/bo-loc.js" defer)

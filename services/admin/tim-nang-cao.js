@@ -7,7 +7,7 @@
  * @returns {object|null} Một mệnh đề MongoDB.
  */
 function motDieuKien(truong, toan, giaTri, kieu) {
-  const hop = ["eq", "ne", "gt", "gte", "lt", "lte", "contains"];
+  const hop = ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "starts", "ncontains"];
   if (!kieu || !hop.includes(toan) || !giaTri) return null;
   if (kieu === "so") return soSanhSo(truong, toan, giaTri);
   if (kieu === "ngay") return soSanhNgay(truong, toan, giaTri);
@@ -36,7 +36,9 @@ function thoat(value) {
 
 function soSanhChu(truong, toan, giaTri) {
   if (toan === "contains") return { [truong]: new RegExp(thoat(giaTri), "i") };
+  if (toan === "starts") return { [truong]: new RegExp(`^${thoat(giaTri)}`, "i") };
   if (toan === "eq") return { [truong]: new RegExp(`^${thoat(giaTri)}$`, "i") };
+  if (toan === "ncontains") return { [truong]: { $not: new RegExp(thoat(giaTri), "i") } };
   if (toan === "ne") return { [truong]: { $not: new RegExp(`^${thoat(giaTri)}$`, "i") } };
   const op = { gt: "$gt", gte: "$gte", lt: "$lt", lte: "$lte" }[toan];
   return op ? { [truong]: { [op]: giaTri } } : null;

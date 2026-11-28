@@ -67,12 +67,12 @@ block main
     if nhom !== "nam"
       section.ad-sub
         h2 Theo quý, năm #{nam}
-        .ad-chart
-          each row in quy
-            if row.nhan !== "Tổng cộng"
-              div
-                span= row.nhan
-                i(style=`height:${row.cao}px`)
+        //- .ad-chart
+        //-   each row in quy
+        //-     if row.nhan !== "Tổng cộng"
+        //-       div
+        //-         span= row.nhan
+        //-         i(style=`height:${row.cao}px`)
         .ad-table-wrap
           table.ad-table
             thead
@@ -108,7 +108,6 @@ block main
                 td.ad-num= row.loiText
     section.ad-sub
       h2 Theo chủ sân và năm
-      p.ad-lead Mỗi dòng là một mã chủ sân. Tên trùng vẫn tách riêng.
       .ad-table-wrap
         table.ad-table
           thead
@@ -162,9 +161,9 @@ block main
       p.ad-lead QUAN TRỌNG NHẤT: dùng để tính kế hoạch kinh doanh năm sau. Gom theo mã sân.
       if san.dong.length
         h3 Sân doanh thu cao nhất
-        ol.ad-drawer-list
-          each row in san.dong.slice(0, 5)
-            li #{row.ten} — #{row.tongText}
+        //- ol.ad-drawer-list
+        //-   each row in san.dong.slice(0, 5)
+        //-     li #{row.ten} — #{row.tongText}
         .ad-table-wrap
           table.ad-table
             thead
