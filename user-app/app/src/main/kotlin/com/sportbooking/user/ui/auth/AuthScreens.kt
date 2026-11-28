@@ -170,11 +170,9 @@ fun LoginContent(
         Spacer(Modifier.height(MaterialTheme.spacing.large))
 
         PrimaryButton(
-            text = if (state.submitting) {
-                stringResource(R.string.login_submitting)
-            } else {
-                stringResource(R.string.login_submit)
-            },
+            text = stringResource(
+                if (state.submitting) R.string.login_submitting else R.string.login_submit,
+            ),
             loading = state.submitting,
             onClick = onSubmit,
         )
@@ -312,11 +310,9 @@ fun RegisterContent(
         Spacer(Modifier.height(MaterialTheme.spacing.large))
 
         PrimaryButton(
-            text = if (state.submitting) {
-                stringResource(R.string.register_submitting)
-            } else {
-                stringResource(R.string.register_submit)
-            },
+            text = stringResource(
+                if (state.submitting) R.string.register_submitting else R.string.register_submit,
+            ),
             loading = state.submitting,
             onClick = onSubmit,
         )

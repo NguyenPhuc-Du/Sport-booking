@@ -21,5 +21,15 @@ router.post(
   controller.collect,
 );
 router.post("/cau-hinh", authorize("commission:update"), controller.luuCauHinh);
+router.post(
+  "/payouts/:id/status",
+  authorize("commission:update"),
+  controller.updatePayout,
+);
+router.post(
+  "/transactions/:id/refund-done",
+  authorize("commission:update"),
+  controller.completeRefund,
+);
 
 module.exports = router;

@@ -47,9 +47,24 @@ module.exports.list = async (req, res) => {
   }
 };
 
+module.exports.retryPayment = async (req, res) => {
+  try {
+    const result = await bookingService.retryPayment({
+      userId: req.auth.userId,
+      code: req.params.code,
+      ipAddr: clientIp(req),
+    });
+    return res.json(result);
+  } catch (error) {
+    return handle(res, error, "Không tạo được link thanh toán");
+  }
+};
+
 module.exports.cancel = async (req, res) => {
   try {
-    return res.json(await bookingService.cancel(req.auth.userId, req.params.code));
+    return res.json(
+      await bookingService.cancel(req.auth.userId, req.params.code, clientIp(req)),
+    );
   } catch (error) {
     return handle(res, error, "Hủy đơn thất bại");
   }

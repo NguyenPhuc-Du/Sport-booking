@@ -128,6 +128,10 @@ data class VoucherDto(
     val minOrderAmount: Long? = null,
     val valueText: String? = null,
     val remaining: Int? = null,
+    val dayType: String? = null,
+    val timeStart: String? = null,
+    val timeEnd: String? = null,
+    val productIds: List<String>? = null,
 )
 
 data class VoucherDiscountDto(
@@ -172,6 +176,7 @@ data class BookingRequest(
     val voucherCodes: List<String> = emptyList(),
     val paymentMethod: String?,
     val drinks: List<DrinkOrderDto> = emptyList(),
+    val idempotencyKey: String? = null,
 )
 
 data class BookingQuoteDto(
@@ -215,6 +220,11 @@ data class BookingDto(
     val bookedAt: String,
     val drinks: List<DrinkLineDto>? = null,
     val drinkTotal: Long? = null,
+    val expiresAt: String? = null,
+    val canRetryPayment: Boolean? = null,
+    val refundAmount: Long? = null,
+    val refundPercent: Int? = null,
+    val refundStatus: String? = null,
     val review: BookingReviewSummaryDto? = null,
 )
 

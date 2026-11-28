@@ -67,7 +67,6 @@ import androidx.lifecycle.viewModelScope
 import com.sportbooking.domain.common.DomainResult
 import com.sportbooking.domain.model.Booking
 import com.sportbooking.domain.usecase.GetBookingsUseCase
-import com.sportbooking.user.R
 import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.components.PrimaryButton
 import com.sportbooking.user.ui.components.SecondaryButton

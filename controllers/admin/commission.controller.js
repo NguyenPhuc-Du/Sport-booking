@@ -8,31 +8,51 @@ function fail(req, res, error) {
   const message =
     error instanceof ServiceError ? error.message : "Thao tác thất bại";
   req.flash("error", message);
-  return res.redirect("/admin/commissions");
+  return res.redirect(req.get("Referrer") || "/admin/commissions");
 }
 
 function tongKy(rows) {
-  return rows.reduce((sum, row) => {
-    sum.revenue += row.revenue;
-    sum.fee += row.fee;
-    sum.collected += row.collected;
-    sum.open += row.open;
-    return sum;
-  }, { revenue: 0, fee: 0, collected: 0, open: 0 });
+  return rows.reduce(
+    (sum, row) => {
+      sum.revenue += row.revenue || 0;
+      sum.fee += row.fee || 0;
+      sum.collected += row.collected || 0;
+      sum.open += row.open || 0;
+      sum.pending += row.pendingBalance || 0;
+      sum.available += row.availableBalance || 0;
+      sum.netPayout += row.netPayout || 0;
+      return sum;
+    },
+    {
+      revenue: 0,
+      fee: 0,
+      collected: 0,
+      open: 0,
+      pending: 0,
+      available: 0,
+      netPayout: 0,
+    },
+  );
 }
 
 const index = asyncHandler(async (req, res) => {
   const data = await commission.page(req.query);
   const tab = req.query.tab === "cau-hinh" ? "cau-hinh" : "doi-soat";
   const cauHinh = tab === "cau-hinh" ? await rate.bangCauHinh(req.query) : null;
-  if (req.query.xemJson === "1") return res.json({ xem: cauHinh ? cauHinh.xem : null });
+  if (req.query.xemJson === "1") {
+    return res.json({ xem: cauHinh ? cauHinh.xem : null });
+  }
   const tong = tongKy(data.rows);
-  const pagination = ganLink(catMang(data.rows, req.query.page, req.query.pageSize), "/admin/commissions", {
-    from: data.period.fromInput,
-    to: data.period.toInput,
-    cycle: data.period.cycle,
-    pageSize: req.query.pageSize || "",
-  });
+  const pagination = ganLink(
+    catMang(data.rows, req.query.page, req.query.pageSize),
+    "/admin/commissions",
+    {
+      from: data.period.fromInput,
+      to: data.period.toInput,
+      cycle: data.period.cycle,
+      pageSize: req.query.pageSize || "",
+    },
+  );
   const loc = cauHinh ? rate.locBang(cauHinh, req.query) : null;
   res.render("admin/pages/platform/commissions", {
     pageTitle: "Hoa hồng và đối soát",
@@ -60,7 +80,10 @@ const index = asyncHandler(async (req, res) => {
 const luuCauHinh = asyncHandler(async (req, res) => {
   try {
     await rate.luu(req.body, req.user._id);
-    req.flash("success", "Đã lưu tỷ lệ. Chỉ giao dịch sau ngày hiệu lực dùng tỷ lệ mới.");
+    req.flash(
+      "success",
+      "Đã lưu tỷ lệ. Chỉ giao dịch sau ngày hiệu lực dùng tỷ lệ mới.",
+    );
   } catch (error) {
     req.flash("error", error.message || "Không lưu được tỷ lệ");
   }
@@ -69,23 +92,13 @@ const luuCauHinh = asyncHandler(async (req, res) => {
 
 const close = asyncHandler(async (req, res) => {
   try {
-    await commission.closePeriod(req.user._id, req.body);
-    req.flash("success", "Đã chốt giá kỳ này");
-  } catch (error) {
-    return fail(req, res, error);
-  }
-  const query = new URLSearchParams({
-    from: req.body.from,
-    to: req.body.to,
-    cycle: req.body.cycle || "",
-  });
-  return res.redirect(`/admin/commissions?${query.toString()}`);
-});
-
-const collect = asyncHandler(async (req, res) => {
-  try {
-    const count = await commission.danhDauDaThu(req.body.ownerId, req.body);
-    req.flash("success", count ? `Đã đánh dấu đã thu ${count} dòng` : "Không còn dòng nào cần đánh dấu");
+    const payout = await commission.closePeriod(req.user._id, req.body);
+    req.flash(
+      "success",
+      payout && payout.code
+        ? `Đã chốt đối soát và tạo phiếu ${payout.code}`
+        : "Đã chốt giá kỳ này",
+    );
   } catch (error) {
     return fail(req, res, error);
   }
@@ -97,4 +110,59 @@ const collect = asyncHandler(async (req, res) => {
   return res.redirect(`/admin/commissions?${query.toString()}`);
 });
 
-module.exports = { index, close, collect, luuCauHinh };
+const collect = asyncHandler(async (req, res) => {
+  try {
+    const count = await commission.danhDauDaThu(req.body.ownerId, req.body);
+    req.flash(
+      "success",
+      count
+        ? `Đã đánh dấu đã thu ${count} dòng`
+        : "Không còn dòng nào cần đánh dấu",
+    );
+  } catch (error) {
+    return fail(req, res, error);
+  }
+  const query = new URLSearchParams({
+    from: req.body.from || "",
+    to: req.body.to || "",
+    cycle: req.body.cycle || "",
+  });
+  return res.redirect(`/admin/commissions?${query.toString()}`);
+});
+
+const updatePayout = asyncHandler(async (req, res) => {
+  try {
+    const payout = await commission.updatePayoutStatus(
+      req.user._id,
+      req.params.id,
+      req.body,
+    );
+    req.flash("success", `Đã cập nhật phiếu ${payout.code}`);
+  } catch (error) {
+    return fail(req, res, error);
+  }
+  return res.redirect(req.get("Referrer") || "/admin/commissions");
+});
+
+const completeRefund = asyncHandler(async (req, res) => {
+  try {
+    const tx = await commission.completeTransactionRefund(
+      req.user._id,
+      req.params.id,
+      req.body,
+    );
+    req.flash("success", `Đã xác nhận hoàn tiền cho đơn ${tx.bookingCode}`);
+  } catch (error) {
+    return fail(req, res, error);
+  }
+  return res.redirect(req.get("Referrer") || "/admin/commissions");
+});
+
+module.exports = {
+  index,
+  close,
+  collect,
+  luuCauHinh,
+  updatePayout,
+  completeRefund,
+};

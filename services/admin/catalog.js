@@ -202,6 +202,9 @@ const AUDIT_ACTIONS = [
   { code: "commission.rate", label: "Đổi tỷ lệ sàn" },
   { code: "commission.ownerRate", label: "Đổi tỷ lệ chủ sân" },
   { code: "commission.close", label: "Chốt kỳ đối soát" },
+  { code: "payout.update", label: "Cập nhật phiếu giải ngân" },
+  { code: "payout.paid", label: "Xác nhận đã giải ngân" },
+  { code: "refund.complete", label: "Xác nhận đã hoàn tiền" },
   { code: "ledger.adjust", label: "Bút toán điều chỉnh" },
 ];
 

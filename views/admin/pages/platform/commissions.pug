@@ -22,7 +22,6 @@ block main
     div
       p.pf-kicker Quản trị hệ thống / Hoa hồng
       h1.pf-title Hoa hồng và đối soát
-      //- p.pf-sub Tỷ lệ mặc định #{rateLabel}. Mỗi dòng dùng tỷ lệ đã khóa lúc thanh toán.
 
   nav.ad-tabs.hh-tabs(aria-label="Hoa hồng")
     a(href="/admin/commissions" class=tab !== "cau-hinh" ? "is-on" : "") Đối soát
@@ -304,6 +303,46 @@ block main
       article(class=tong.open > 0 ? "is-canh" : "")
         p Chưa thu
         strong= tien(tong.open)
+
+    if alerts && alerts.length
+      section.hh-card.is-block
+        .pf-split-head
+          div
+            h2.sz-panel-title Giao dịch cần hoàn tiền / Thanh toán trễ
+            p.sz-panel-sub Xác nhận sau khi đã hoàn tiền qua VNPay hoặc chuyển khoản cho khách hàng.
+          span.hh-badge.is-no #{alerts.length} cần xử lý
+        .ad-table-wrap.hh-scroll
+          table.ad-table.hh-table
+            thead
+              tr
+                th Thời gian
+                th Mã đơn
+                th Khách hàng
+                th Trạng thái
+                th.ad-num Số tiền hoàn
+                th Lý do
+                th Thao tác
+            tbody
+              each tx in alerts
+                tr
+                  td(data-nhan="Thời gian")= tx.when
+                  td(data-nhan="Mã đơn")
+                    strong= tx.bookingCode
+                    small.hh-quiet  · #{tx.txnRef} (VNP #{tx.vnpTransactionNo})
+                  td(data-nhan="Khách hàng")
+                    strong= tx.userName
+                    if tx.userPhone
+                      small.hh-quiet  · #{tx.userPhone}
+                  td(data-nhan="Trạng thái")
+                    span.hh-badge.is-no= tx.statusLabel
+                  td.ad-num(data-nhan="Số tiền hoàn")= tx.amountLabel
+                  td(data-nhan="Lý do")= tx.reason
+                  td.hh-act(data-nhan="Thao tác")
+                    form.pf-inline-form(method="post" action=`/admin/commissions/transactions/${tx.id}/refund-done`)
+                      input(type="hidden" name="_csrf" value=csrfToken || "")
+                      input(type="text" name="note" placeholder="Mã UNC hoàn...")
+                      button.hh-btn.is-primary(type="submit") Đã hoàn
+
     section.hh-card.is-block
       if rows.length
         .ad-table-wrap.hh-scroll
@@ -316,6 +355,7 @@ block main
                 th.ad-num Hoa hồng
                 th.ad-num Đã thu
                 th.ad-num Chưa thu
+                th.ad-num Thực chuyển
                 th Trạng thái
                 th Thao tác
             tbody
@@ -328,12 +368,15 @@ block main
                         strong= row.ownerName
                         if row.ownerEmail
                           small= row.ownerEmail
+                        if row.bankLabel
+                          small.hh-quiet= row.bankLabel
                   td.ad-num(data-nhan="Doanh thu")= row.revenueLabel
                   td(data-nhan="Tỷ lệ")
                     span.hh-badge.is-rate= row.rateLabel
                   td.ad-num(data-nhan="Hoa hồng")= row.feeLabel
                   td.ad-num(data-nhan="Đã thu")= row.collectedLabel
                   td.ad-num(data-nhan="Chưa thu")= row.openLabel
+                  td.ad-num(data-nhan="Thực chuyển")= row.netPayoutLabel || "0 ₫"
                   td(data-nhan="Trạng thái")
                     span.hh-badge(class=row.thai.lop)= row.thai.ten
                   td.hh-act(data-nhan="Thao tác")
@@ -364,6 +407,7 @@ block main
                 td.ad-num(data-nhan="Hoa hồng")= tien(tong.fee)
                 td.ad-num(data-nhan="Đã thu")= tien(tong.collected)
                 td.ad-num(data-nhan="Chưa thu")= tien(tong.open)
+                td.ad-num(data-nhan="Thực chuyển")= tien(tong.netPayout)
                 td(data-nhan="" colspan="2")
         .ad-pager-row
           +phanTrang(pagination)
@@ -377,6 +421,56 @@ block main
           i.bi.bi-calendar-x(aria-hidden="true")
           strong Không có chủ sân phát sinh trong kỳ này
           p Chọn kỳ trước hoặc đổi khoảng ngày, rồi bấm Xem kỳ.
+
+    if payouts && payouts.length
+      section.hh-card.is-block
+        .pf-split-head
+          div
+            h2.sz-panel-title Phiếu giải ngân (Payouts)
+            p.sz-panel-sub Lịch sử các đợt đối soát và xác nhận chuyển khoản cho chủ sân.
+          span.hh-badge #{payouts.length} phiếu
+        .ad-table-wrap.hh-scroll
+          table.ad-table.hh-table
+            thead
+              tr
+                th Mã phiếu
+                th Chủ sân &amp; STK nhận
+                th Kỳ đối soát
+                th.ad-num Online
+                th.ad-num Phí sàn
+                th.ad-num Cấn trừ TM
+                th.ad-num Thực chuyển
+                th Trạng thái
+                th Chuyển khoản
+            tbody
+              each p in payouts
+                - const badgeClass = p.status === "paid" ? "is-du" : (p.status === "failed" ? "is-no" : "is-cho")
+                tr
+                  td(data-nhan="Mã phiếu")
+                    strong= p.code
+                    small.hh-quiet  · #{p.bookingCount} đơn
+                  td(data-nhan="Chủ sân")
+                    strong= p.ownerName
+                    small.hh-quiet  · #{p.bankText}
+                  td(data-nhan="Kỳ đối soát")= p.periodLabel
+                  td.ad-num(data-nhan="Online")= p.grossOnlineLabel
+                  td.ad-num(data-nhan="Phí sàn") -#{p.onlineFeeLabel}
+                  td.ad-num(data-nhan="Cấn trừ TM") -#{p.cashDebtLabel}
+                  td.ad-num(data-nhan="Thực chuyển")= p.netPayoutLabel
+                  td(data-nhan="Trạng thái")
+                    span.hh-badge(class=badgeClass)= p.statusLabel
+                    if p.transferRef
+                      small.hh-quiet  · UNC #{p.transferRef}
+                  td.hh-act(data-nhan="Chuyển khoản")
+                    if p.status !== "paid"
+                      form.pf-inline-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
+                        input(type="hidden" name="_csrf" value=csrfToken || "")
+                        input(type="hidden" name="status" value="paid")
+                        input(type="text" name="transferRef" placeholder="Mã UNC ngân hàng" value=p.transferRef required)
+                        button.hh-btn.is-primary(type="submit") Đã chuyển
+                    else
+                      span.hh-quiet= p.paidAtLabel
+
     dialog.hh-confirm#ds-confirm(aria-labelledby="ds-confirm-title")
       h2#ds-confirm-title(data-ds-title) Xác nhận
       dl.ds-tom(data-ds-body)

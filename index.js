@@ -60,3 +60,15 @@ routeAdmin(app);
 app.listen(port, () => {
   console.log(`app listening on port ${port}`);
 });
+
+// Background housekeeping: release expired 15-min holds (with VNPay QueryDR check) & complete past bookings
+const slotService = require("./services/app/slot.service");
+const RECONCILE_INTERVAL_MS = 2 * 60 * 1000;
+setInterval(async () => {
+  try {
+    await slotService.expireStablePending();
+    await slotService.completePastBookings();
+  } catch (error) {
+    console.error("Background booking reconcile error:", error.message);
+  }
+}, RECONCILE_INTERVAL_MS).unref();

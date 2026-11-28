@@ -22,6 +22,12 @@ class CreateBookingUseCase @Inject constructor(
     suspend operator fun invoke(draft: BookingDraft) = repository.create(draft)
 }
 
+class RetryPaymentUseCase @Inject constructor(
+    private val repository: BookingRepository,
+) {
+    suspend operator fun invoke(code: String) = repository.retryPayment(code)
+}
+
 class GetBookingsUseCase @Inject constructor(
     private val repository: BookingRepository,
 ) {

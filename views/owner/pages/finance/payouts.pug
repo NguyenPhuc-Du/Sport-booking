@@ -1,0 +1,89 @@
+extends ../../layouts/default.pug
+include ../../../mixins/alert.pug
+
+block main
+  +alert-success(3000)
+  +alert-error(5000)
+
+  .d-flex.justify-content-between.align-items-start.flex-wrap.gap-3.mb-4
+    div
+      h1.sz-title Ví &amp; Đối soát giải ngân
+      p.sz-subtitle Theo dõi tiền tạm giữ, số dư khả dụng sau hoa hồng 5% và lịch sử nhận chuyển khoản từ nền tảng.
+    a.sz-btn.sz-btn-green(href=`${prefixOwner}/profile`)
+      i.bi.bi-bank
+      | Cập nhật STK ngân hàng
+
+  - const bank = (owner && owner.bankAccount) || {}
+  .row.g-3.mb-3
+    .col-12.col-sm-6.col-xl-3
+      .sz-card.sz-stat
+        .d-flex.justify-content-between.align-items-start
+          span.sz-stat-label TẠM GIỮ (CHƯA ĐÁ)
+        .sz-stat-value.mb-0= position.pendingLabel
+    .col-12.col-sm-6.col-xl-3
+      .sz-card.sz-stat
+        .d-flex.justify-content-between.align-items-start
+          span.sz-stat-label KHẢ DỤNG GIẢI NGÂN
+        .sz-stat-value.mb-0= position.availableLabel
+    .col-12.col-sm-6.col-xl-3
+      .sz-card.sz-stat
+        .d-flex.justify-content-between.align-items-start
+          span.sz-stat-label CÔNG NỢ HOA HỒNG TM
+        .sz-stat-value.mb-0= position.debtLabel
+    .col-12.col-sm-6.col-xl-3
+      .sz-card.sz-stat
+        .d-flex.justify-content-between.align-items-start
+          span.sz-stat-label TÀI KHOẢN NHẬN TIỀN
+        if bank.accountNumber
+          .sz-stat-value.is-sm.mb-0 #{bank.bankName ? `${bank.bankName} · ` : ""}#{bank.accountNumber}
+        else
+          .sz-stat-value.is-sm.mb-0 Chưa cấu hình
+
+  .sz-card.sz-panel
+    .d-flex.justify-content-between.align-items-center.flex-wrap.gap-2.mb-3
+      div
+        h2.sz-panel-title Lịch sử phiếu giải ngân
+        p.sz-panel-sub Các đợt đối soát do Admin tạo và xác nhận chuyển khoản (kèm mã giao dịch ngân hàng UNC).
+      span.sz-badge.sz-badge-muted #{payouts ? payouts.length : 0} phiếu
+
+    if payouts && payouts.length
+      .table-responsive
+        table.sz-table
+          thead
+            tr
+              th Mã phiếu
+              th Kỳ đối soát
+              th.sz-num Tiền online
+              th.sz-num Hoa hồng online
+              th.sz-num Cấn trừ TM
+              th.sz-num Thực nhận
+              th Trạng thái
+              th.sz-num Mã UNC / Ngày trả
+          tbody
+            each p in payouts
+              - const statusClass = p.status === "paid" ? "is-approved" : (p.status === "failed" ? "is-cancelled" : (p.status === "processing" ? "is-done" : "is-pending"))
+              tr
+                td
+                  strong= p.code
+                  span.sz-cell-sub #{p.bookingCount} đơn
+                td= p.periodLabel
+                td.sz-num= p.grossOnlineLabel
+                td.sz-num -#{p.onlineFeeLabel}
+                td.sz-num -#{p.cashDebtLabel}
+                if p.netPayout > 0
+                  td.sz-num.is-positive= p.netPayoutLabel
+                else if p.ownerOwes > 0
+                  td.sz-num.is-danger Cần nộp #{p.ownerOwesLabel}
+                else
+                  td.sz-num= p.netPayoutLabel
+                td
+                  span.sz-status(class=statusClass)= p.statusLabel
+                td.sz-num
+                  if p.transferRef
+                    span.sz-code= p.transferRef
+                    span.sz-cell-sub= p.paidAtLabel
+                  else
+                    span.sz-cell-sub Đang chờ chuyển
+    else
+      .sz-empty
+        | Chưa có phiếu giải ngân nào. Khi các đơn hoàn thành và đến kỳ chốt, phiếu đối soát sẽ xuất hiện tại đây.

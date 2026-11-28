@@ -1,7 +1,9 @@
 const PriceRule = require("../../models/price-rule.model");
 const Booking = require("../../models/booking.model");
 const Voucher = require("../../models/finance.model");
+const PaymentTransaction = require("../../models/payment-transaction.model");
 const drinkService = require("./drink.service");
+const voucherStock = require("./voucher-stock.service");
 const cache = require("../../helpers/memory-cache");
 
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
@@ -44,15 +46,43 @@ async function expireStablePending() {
   const expired = await Booking.find({
     status: "pending_payment",
     expiresAt: { $lte: new Date() },
-  }).select("_id");
+  });
   if (!expired.length) return;
 
-  await Booking.updateMany(
-    { _id: { $in: expired.map((item) => item._id) }, status: "pending_payment" },
-    { $set: { status: "cancelled", statusLabel: "HẾT HẠN THANH TOÁN" } },
-  );
+  let paymentService = null;
+  const toCancelIds = [];
+
   for (const item of expired) {
-    await drinkService.releaseDrinks(item._id);
+    // Reconcile against VNPay QueryDR before expiring, in case IPN dropped
+    try {
+      if (!paymentService) paymentService = require("./payment.service");
+      const recovered = await paymentService.reconcileBeforeExpire(item);
+      if (recovered) continue;
+    } catch (_) {}
+    toCancelIds.push(item._id);
+  }
+
+  if (!toCancelIds.length) return;
+
+  await Booking.updateMany(
+    { _id: { $in: toCancelIds }, status: "pending_payment" },
+    {
+      $set: {
+        status: "cancelled",
+        statusLabel: "HẾT HẠN THANH TOÁN",
+        cancelledAt: new Date(),
+        cancelledBy: "system",
+        cancelReason: "Hết thời gian giữ chỗ 15 phút",
+      },
+    },
+  );
+  await PaymentTransaction.updateMany(
+    { bookingId: { $in: toCancelIds }, status: "pending" },
+    { $set: { status: "expired" } },
+  );
+  for (const id of toCancelIds) {
+    await drinkService.releaseDrinks(id);
+    await voucherStock.releaseVouchers(id);
   }
 }
 
@@ -265,6 +295,7 @@ async function quotePrice(input) {
     byScope.set(scope, voucher);
   }
 
+  // Voucher hoá đơn độc lập — không cộng với voucher sân / đồ uống
   const hasOrder = byScope.has("order");
   const hasCourtOrDrink = byScope.has("court") || byScope.has("drink");
   if (hasOrder && hasCourtOrDrink) {

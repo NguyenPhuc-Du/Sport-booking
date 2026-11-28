@@ -94,7 +94,8 @@ import com.sportbooking.user.ui.util.toVnd
 sealed interface CheckoutUiEvent {
     data class SelectPayment(val methodId: String) : CheckoutUiEvent
     data class ChangeDrinkQty(val id: String, val qty: Int) : CheckoutUiEvent
-    data object OpenVoucherSheet : CheckoutUiEvent
+    data class ToggleVoucherInline(val voucher: Voucher) : CheckoutUiEvent
+    data class OpenVoucherSheet(val scope: String) : CheckoutUiEvent
     data object DismissVoucherSheet : CheckoutUiEvent
     data class ChangeVoucherInput(val code: String) : CheckoutUiEvent
     data class ToggleSheetVoucher(val voucher: Voucher) : CheckoutUiEvent
@@ -133,7 +134,8 @@ fun CheckoutScreen(
             when (event) {
                 is CheckoutUiEvent.SelectPayment -> viewModel.onPaymentSelected(event.methodId)
                 is CheckoutUiEvent.ChangeDrinkQty -> viewModel.onDrinkQty(event.id, event.qty)
-                CheckoutUiEvent.OpenVoucherSheet -> viewModel.openVoucherSheet()
+                is CheckoutUiEvent.ToggleVoucherInline -> viewModel.toggleVoucherInline(event.voucher)
+                is CheckoutUiEvent.OpenVoucherSheet -> viewModel.openVoucherSheet(event.scope)
                 CheckoutUiEvent.DismissVoucherSheet -> viewModel.dismissVoucherSheet()
                 is CheckoutUiEvent.ChangeVoucherInput -> viewModel.onVoucherInputChange(event.code)
                 is CheckoutUiEvent.ToggleSheetVoucher -> viewModel.toggleSheetVoucher(event.voucher)
@@ -162,8 +164,9 @@ fun CheckoutContent(
     onEvent: (CheckoutUiEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val quote = state.displayQuote ?: state.quote
-    val totalAmount = state.displayAmount.takeIf { state.quote != null } ?: quote?.amount
+    val quote = state.quote
+    val usableVouchers = state.usableVouchers
+    val totalAmount = quote?.amount
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -307,10 +310,16 @@ fun CheckoutContent(
                     }
 
                     item(key = "checkout_vouchers") {
-                        VoucherEntryRow(
-                            selectedCount = state.selectedCodes.size,
+                        VoucherSectionEntries(
+                            vouchers = usableVouchers,
+                            selectedByScope = state.selectedByScope,
                             discount = quote.discount,
-                            onClick = { onEvent(CheckoutUiEvent.OpenVoucherSheet) },
+                            onToggleVoucher = { voucher ->
+                                onEvent(CheckoutUiEvent.ToggleVoucherInline(voucher))
+                            },
+                            onOpenScope = { scope ->
+                                onEvent(CheckoutUiEvent.OpenVoucherSheet(scope))
+                            },
                             modifier = Modifier.padding(horizontal = MaterialTheme.spacing.normal),
                         )
                     }
@@ -350,9 +359,13 @@ fun CheckoutContent(
         }
     }
 
-    if (state.voucherSheetOpen) {
+    if (state.voucherSheetOpen && state.voucherSheetScope != null) {
+        val scope = state.voucherSheetScope
         VoucherPickerSheet(
-            vouchers = state.vouchers,
+            scope = scope,
+            vouchers = usableVouchers.filter {
+                normalizeVoucherScope(it.applyScope) == scope
+            },
             selection = state.sheetSelection,
             voucherInput = state.voucherInput,
             error = state.error,
@@ -367,68 +380,181 @@ fun CheckoutContent(
 }
 
 @Composable
-private fun VoucherEntryRow(
-    selectedCount: Int,
+private fun VoucherSectionEntries(
+    vouchers: List<Voucher>,
+    selectedByScope: Map<String, String>,
     discount: Long,
-    onClick: () -> Unit,
+    onToggleVoucher: (Voucher) -> Unit,
+    onOpenScope: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scopes = listOf(
+        Triple("court", R.string.checkout_voucher_scope_court, R.string.checkout_voucher_pick_court),
+        Triple("drink", R.string.checkout_voucher_scope_drink, R.string.checkout_voucher_pick_drink),
+        Triple("order", R.string.checkout_voucher_scope_order, R.string.checkout_voucher_pick_order),
+    )
     val accent = MaterialTheme.colorScheme.tertiary
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    val visibleScopes = scopes.mapNotNull { entry ->
+        val (scope, _, _) = entry
+        val scoped = vouchers.filter { normalizeVoucherScope(it.applyScope) == scope }
+        if (scoped.isEmpty() && selectedByScope[scope] == null) null else entry to scoped
+    }
+
+    Column(
         modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.spacing.normal, vertical = MaterialTheme.spacing.medium),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ConfirmationNumber,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.checkout_voucher_section),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = when {
-                        selectedCount > 0 && discount > 0 ->
-                            stringResource(R.string.checkout_voucher_selected_count, selectedCount) +
-                                " · -${discount.toVnd()}"
-                        selectedCount > 0 ->
-                            stringResource(R.string.checkout_voucher_selected_count, selectedCount)
-                        else -> stringResource(R.string.checkout_voucher_select)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (selectedCount > 0) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (selectedCount > 0) FontWeight.SemiBold else FontWeight.Normal,
-                )
-            }
-
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(
+                text = stringResource(R.string.checkout_voucher_section),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
             )
+            if (selectedByScope.isNotEmpty() && discount > 0) {
+                Text(
+                    text = "-${discount.toVnd()}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.checkout_voucher_scope_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (visibleScopes.isEmpty()) {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.checkout_voucher_none_usable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(MaterialTheme.spacing.normal),
+                )
+            }
+        } else {
+            visibleScopes.forEach { (entry, scopedVouchers) ->
+                val (scope, titleRes, pickRes) = entry
+                val selectedCode = selectedByScope[scope]
+                val selectedIndex = scopedVouchers.indexOfFirst { it.code == selectedCode }
+                val previewVouchers = if (selectedIndex >= 3) {
+                    scopedVouchers.take(2) + scopedVouchers[selectedIndex]
+                } else {
+                    scopedVouchers.take(3)
+                }
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenScope(scope) }
+                                .padding(
+                                    horizontal = MaterialTheme.spacing.normal,
+                                    vertical = MaterialTheme.spacing.medium,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ConfirmationNumber,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(titleRes),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = when {
+                                        selectedCode != null ->
+                                            stringResource(R.string.checkout_voucher_applied_code, selectedCode)
+                                        scopedVouchers.isNotEmpty() ->
+                                            stringResource(R.string.checkout_voucher_usable_count, scopedVouchers.size)
+                                        else -> stringResource(pickRes)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selectedCode != null) {
+                                        accent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontWeight = if (selectedCode != null) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.checkout_voucher_enter_code),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        if (previewVouchers.isNotEmpty()) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(MaterialTheme.spacing.medium),
+                                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+                            ) {
+                                previewVouchers.forEach { voucher ->
+                                    VoucherTicketCard(
+                                        voucher = voucher,
+                                        selected = selectedCode == voucher.code,
+                                        onClick = { onToggleVoucher(voucher) },
+                                    )
+                                }
+                                if (scopedVouchers.size > previewVouchers.size) {
+                                    TextButton(
+                                        onClick = { onOpenScope(scope) },
+                                        modifier = Modifier.align(Alignment.End),
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.checkout_voucher_view_more,
+                                                scopedVouchers.size,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -436,6 +562,7 @@ private fun VoucherEntryRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VoucherPickerSheet(
+    scope: String,
     vouchers: List<Voucher>,
     selection: Map<String, String>,
     voucherInput: String,
@@ -448,11 +575,15 @@ private fun VoucherPickerSheet(
     onConfirm: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scopes = listOf(
-        "court" to R.string.checkout_voucher_scope_court,
-        "drink" to R.string.checkout_voucher_scope_drink,
-        "order" to R.string.checkout_voucher_scope_order,
-    )
+    val titleRes = when (scope) {
+        "drink" -> R.string.checkout_voucher_scope_drink
+        "order" -> R.string.checkout_voucher_scope_order
+        else -> R.string.checkout_voucher_scope_court
+    }
+    val hintRes = when (scope) {
+        "order" -> R.string.checkout_voucher_scope_hint
+        else -> R.string.checkout_voucher_scope_hint
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -474,11 +605,11 @@ private fun VoucherPickerSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.checkout_voucher_sheet_title),
+                    text = stringResource(titleRes),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                if (selection.isNotEmpty()) {
+                if (selection[scope] != null) {
                     TextButton(onClick = onClear) {
                         Text(stringResource(R.string.checkout_voucher_clear))
                     }
@@ -486,7 +617,7 @@ private fun VoucherPickerSheet(
             }
 
             Text(
-                text = stringResource(R.string.checkout_voucher_scope_hint),
+                text = stringResource(hintRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(
@@ -520,7 +651,11 @@ private fun VoucherPickerSheet(
 
             if (error != null) {
                 Text(
-                    text = error,
+                    text = if (error == "WRONG_VOUCHER_SCOPE") {
+                        stringResource(R.string.checkout_voucher_wrong_scope)
+                    } else {
+                        error
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(
@@ -537,34 +672,21 @@ private fun VoucherPickerSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = MaterialTheme.spacing.normal),
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
             ) {
-                scopes.forEach { (scope, titleRes) ->
-                    val scoped = vouchers.filter { (it.applyScope.ifBlank { "court" }) == scope }
-                    if (scoped.isEmpty() && vouchers.isNotEmpty()) return@forEach
-
-                    Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)) {
-                        Text(
-                            text = stringResource(titleRes),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                if (vouchers.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.checkout_voucher_empty_section),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    vouchers.forEach { voucher ->
+                        VoucherTicketCard(
+                            voucher = voucher,
+                            selected = selection[scope] == voucher.code,
+                            onClick = { onToggle(voucher) },
                         )
-                        if (scoped.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.checkout_voucher_empty_section),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            scoped.forEach { voucher ->
-                                VoucherTicketCard(
-                                    voucher = voucher,
-                                    selected = selection[scope] == voucher.code,
-                                    onClick = { onToggle(voucher) },
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -787,7 +909,7 @@ private fun DrinkRow(
                     )
                     QtyButton(
                         icon = Icons.Rounded.Add,
-                        enabled = qty < drink.stock,
+                        enabled = qty < drink.stock.coerceAtMost(MAX_DRINK_QTY),
                         onClick = { onQtyChange(qty + 1) },
                     )
                 }

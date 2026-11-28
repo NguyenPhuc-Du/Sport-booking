@@ -86,9 +86,19 @@
     <string name="checkout_voucher_scope_drink">Voucher đồ uống</string>
     <string name="checkout_voucher_scope_order">Voucher hoá đơn</string>
     <string name="checkout_voucher_scope_hint">Sân + đồ uống có thể dùng chung. Voucher hoá đơn dùng riêng, không ghép với mã khác</string>
+    <string name="checkout_voucher_pick_court">Chọn voucher sân</string>
+    <string name="checkout_voucher_pick_drink">Chọn voucher đồ uống</string>
+    <string name="checkout_voucher_pick_order">Chọn voucher hoá đơn</string>
+    <string name="checkout_voucher_none">Chưa chọn</string>
+    <string name="checkout_voucher_wrong_scope">Mã này thuộc nhóm voucher khác</string>
     <string name="checkout_voucher_min_order">Đơn tối thiểu %1$s</string>
     <string name="checkout_voucher_remaining">Còn %1$d lượt</string>
-    <string name="checkout_voucher_empty_section">Chưa có voucher loại này</string>
+    <string name="checkout_voucher_empty_section">Chưa có voucher khả dụng</string>
+    <string name="checkout_voucher_usable_count">%1$d voucher có thể dùng ngay</string>
+    <string name="checkout_voucher_applied_code">Đã áp dụng %1$s</string>
+    <string name="checkout_voucher_view_more">Xem tất cả (%1$d)</string>
+    <string name="checkout_voucher_enter_code">Nhập mã</string>
+    <string name="checkout_voucher_none_usable">Hiện chưa có voucher khả dụng cho đơn này</string>
     <string name="checkout_payment_section">Phương thức thanh toán</string>
     <string name="checkout_btn_pay">Thanh toán %1$s</string>
     <string name="checkout_btn_paying">Đang xử lý đặt sân…</string>
@@ -114,6 +124,13 @@
     <string name="bookings_cancelling_btn">Đang hủy…</string>
     <string name="bookings_cancel_dialog_title">Xác nhận hủy đơn đặt?</string>
     <string name="bookings_cancel_dialog_desc">Số tiền hoàn (nếu có) sẽ được hoàn trả theo chính sách của cơ sở.</string>
+    <string name="bookings_cancel_policy_desc" formatted="false">Chính sách hoàn tiền: hủy trước 24h hoàn 100%, trước 6–24h hoàn 50%, dưới 6h không hoàn tiền.</string>
+    <string name="bookings_cancel_unpaid_desc">Đơn chưa thanh toán sẽ được hủy ngay và nhả khung giờ, đồ uống cùng voucher.</string>
+    <string name="bookings_retry_pay_btn">Tiếp tục thanh toán VNPay</string>
+    <string name="bookings_retrying_pay_btn">Đang mở VNPay…</string>
+    <string name="bookings_refund_summary">Hoàn tiền: %1$s (%2$d%%) · %3$s</string>
+    <string name="bookings_refund_pending">Đang xử lý hoàn</string>
+    <string name="bookings_refund_completed">Đã hoàn tiền</string>
     <string name="bookings_code_label">Mã: %1$s</string>
     <string name="bookings_total_label">Tổng thanh toán</string>
 
@@ -150,15 +167,15 @@
     <string name="otp_quick_fill">Điền mã mẫu (123456)</string>
     <string name="otp_resend_success">Đã gửi lại mã OTP mới!</string>
 
-    <!-- Forgot Password Screen -->
+    <!-- Login / Register -->
     <string name="login_title">SportZone</string>
     <string name="login_subtitle">Đăng nhập để đặt sân thể thao nhanh chóng</string>
     <string name="login_email">Email</string>
     <string name="login_password">Mật khẩu</string>
     <string name="login_password_toggle">Ẩn/Hiện mật khẩu</string>
-    <string name="login_no_account">Chưa có tài khoản? Đăng ký ngay</string>
     <string name="login_submit">Đăng nhập</string>
     <string name="login_submitting">Đang đăng nhập…</string>
+    <string name="login_no_account">Chưa có tài khoản? Đăng ký ngay</string>
     <string name="register_title">Tạo tài khoản</string>
     <string name="register_subtitle">Trở thành thành viên SportZone để bắt đầu đặt sân</string>
     <string name="register_full_name">Họ tên</string>
@@ -166,6 +183,10 @@
     <string name="register_submit">Đăng ký thành viên</string>
     <string name="register_submitting">Đang tạo tài khoản…</string>
     <string name="register_have_account">Đã có tài khoản? Đăng nhập</string>
+    <string name="badge_featured">Nổi bật</string>
+    <string name="sport_football_mini">Bóng đá mini</string>
+
+    <!-- Forgot Password Screen -->
     <string name="login_forgot_password">Quên mật khẩu?</string>
     <string name="login_continue_as_guest">Tiếp tục với tư cách khách</string>
     <string name="guest_login_required_title">Cần đăng nhập</string>
@@ -226,12 +247,27 @@
     <string name="status_completed">Hoàn thành</string>
     <string name="status_cancelled">Đã hủy</string>
     <string name="status_expired">Hết hạn thanh toán</string>
-    <string name="booking_pick_slot_first">Vui lòng chọn khung giờ</string>
-    <string name="booking_court_locked_title">Sân đã chọn</string>
-    <string name="booking_multi_slot_hint">Chạm các khung giờ liền nhau — chọn bao nhiêu cũng được</string>
-    <string name="booking_slots_load_error">Không thể tải khung giờ</string>
     <string name="payment_result_paid">Đã thanh toán</string>
     <string name="payment_result_failed">Thất bại</string>
+    <string name="facility_share">Chia sẻ</string>
+    <string name="facility_share_chooser">Chia sẻ cơ sở</string>
+    <string name="facility_open_maps_subtitle">Nhấn để mở chỉ đường</string>
+    <string name="facility_call_subtitle">Gọi trực tiếp cơ sở</string>
+    <string name="payment_result_home_cd">Về trang chủ</string>
+    <string name="payment_result_status">Trạng thái đơn</string>
+    <string name="slot_booked">Đã đặt</string>
+    <string name="cd_back">Quay lại</string>
+    <string name="cd_clear_search">Xóa tìm kiếm</string>
+    <string name="cd_clear_input">Xóa</string>
+    <string name="reset_password_intro">Tạo mật khẩu mới cho tài khoản của bạn để hoàn tất khôi phục.</string>
+    <string name="reset_password_new">Mật khẩu mới</string>
+    <string name="reset_password_new_hint">Tối thiểu 6 ký tự</string>
+    <string name="reset_password_confirm">Nhập lại mật khẩu mới</string>
+    <string name="reset_password_confirm_hint">Nhập lại đúng mật khẩu mới</string>
+    <string name="reset_password_tip">Nên dùng ít nhất 6 ký tự gồm cả chữ và số để bảo mật tốt hơn.</string>
+    <string name="review_comment_label">Nhận xét</string>
+    <string name="payment_vnpay_title">Cổng VNPay</string>
+    <string name="payment_vnpay_desc">Thẻ ATM / Quốc tế / QR Ngân hàng</string>
 </resources>
 
 

@@ -219,6 +219,23 @@
     <string name="review_comment_label">Comment</string>
     <string name="payment_vnpay_title">VNPay</string>
     <string name="payment_vnpay_desc">ATM / card / bank QR</string>
+    <string name="checkout_voucher_pick_court">Pick court voucher</string>
+    <string name="checkout_voucher_pick_drink">Pick drink voucher</string>
+    <string name="checkout_voucher_pick_order">Pick order voucher</string>
+    <string name="checkout_voucher_none">None selected</string>
+    <string name="checkout_voucher_wrong_scope">This code belongs to another voucher group</string>
+    <string name="checkout_voucher_usable_count">%1$d available right now</string>
+    <string name="checkout_voucher_applied_code">Applied %1$s</string>
+    <string name="checkout_voucher_view_more">View all (%1$d)</string>
+    <string name="checkout_voucher_enter_code">Enter code</string>
+    <string name="checkout_voucher_none_usable">No vouchers are available for this booking yet</string>
+    <string name="bookings_cancel_policy_desc" formatted="false">Refund policy: 100% if cancelled 24h+ before start, 50% for 6–24h, and no refund under 6h.</string>
+    <string name="bookings_cancel_unpaid_desc">This unpaid booking will be cancelled immediately, releasing the slot, drinks, and voucher.</string>
+    <string name="bookings_retry_pay_btn">Continue VNPay Payment</string>
+    <string name="bookings_retrying_pay_btn">Opening VNPay…</string>
+    <string name="bookings_refund_summary">Refund: %1$s (%2$d%%) · %3$s</string>
+    <string name="bookings_refund_pending">Refund processing</string>
+    <string name="bookings_refund_completed">Refunded</string>
 </resources>
 
 

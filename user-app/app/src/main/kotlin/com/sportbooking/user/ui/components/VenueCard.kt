@@ -39,6 +39,8 @@ import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.PreviewData
+import com.sportbooking.user.ui.util.localizedBadge
+import com.sportbooking.user.ui.util.localizedSportLabel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -75,7 +77,8 @@ fun VenueCard(
                         .height(160.dp),
                 )
 
-                if (!facility.badge.isNullOrBlank()) {
+                val badgeLabel = localizedBadge(facility.badge)
+                if (!badgeLabel.isNullOrBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -86,7 +89,7 @@ fun VenueCard(
                             .align(Alignment.TopStart),
                     ) {
                         Text(
-                            text = facility.badge.orEmpty(),
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -153,7 +156,7 @@ fun VenueCard(
                                 shape = MaterialTheme.shapes.extraSmall,
                             ) {
                                 Text(
-                                    text = sportName,
+                                    text = localizedSportLabel("", sportName),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

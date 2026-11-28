@@ -34,6 +34,7 @@ router.put("/reviews/:id", requireAuth, review.update);
 
 router.post("/bookings", requireAuth, booking.create);
 router.get("/bookings", requireAuth, booking.list);
+router.post("/bookings/:code/pay", requireAuth, booking.retryPayment);
 router.post("/bookings/:code/cancel", requireAuth, booking.cancel);
 
 router.get("/payments/vnpay/return", payment.vnpayReturn);

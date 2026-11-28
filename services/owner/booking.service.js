@@ -417,7 +417,7 @@ async function createWalkIn(ownerId, body) {
     }
     try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-    } catch (_) {}
+    } catch (_) { }
   } catch (error) {
     await releaseVoucherUses(consumed);
     if (error.code === 11000) throw fail("Khung giờ này đã có người đặt");
@@ -434,11 +434,11 @@ async function ownedBooking(ownerId, code, statuses) {
 }
 
 async function checkIn(ownerId, code) {
-  const venueIds = (await ownerVenues(ownerId)).map((venue) => venue._id);
+  const ids = venueIds(await venuesOf(ownerId));
   const result = await Booking.updateOne(
     {
       code,
-      facilityId: { $in: venueIds },
+      facilityId: { $in: ids },
       status: { $in: ["pending_payment", "upcoming"] },
     },
     { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } },
@@ -446,29 +446,49 @@ async function checkIn(ownerId, code) {
   if (result.modifiedCount > 0) {
     try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-    } catch (_) {}
+    } catch (_) { }
   }
   return result;
 }
 
 async function cancel(ownerId, code) {
-  const booking = await ownedBooking(ownerId, code, ACTIVE);
-  if (!booking) return { matchedCount: 0 };
-  const result = await Booking.updateOne(
-    { _id: booking._id },
+  const found = await ownedBooking(ownerId, code, ACTIVE);
+  if (!found) return { matchedCount: 0 };
+  const booking = await Booking.findOneAndUpdate(
+    { _id: found._id, status: { $in: ACTIVE } },
     { $set: { status: "cancelled", statusLabel: "ĐÃ HỦY" } },
+    { returnDocument: "before" },
   );
+  if (!booking) return { matchedCount: 0 };
+
   try {
-    await ledger.recordRefund(booking);
+    const drinkService = require("../app/drink.service");
+    await drinkService.releaseDrinks(booking._id);
   } catch (error) {
     console.error(error);
   }
-  if (result.modifiedCount > 0 || result.matchedCount > 0) {
-    try {
-      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-    } catch (_) {}
+  try {
+    if (!booking.voucherReserved && booking.voucherCode) {
+      await releaseVoucherUses(
+        String(booking.voucherCode)
+          .split(",")
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean),
+      );
+    }
+    const paymentService = require("../app/payment.service");
+    await paymentService.processRefund({
+      booking,
+      cancelledBy: "owner",
+      reason: "Hoàn 100% — cơ sở hủy đơn",
+    });
+  } catch (error) {
+    console.error(error);
   }
-  return result;
+  try {
+    require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+  } catch (_) { }
+  return { matchedCount: 1, modifiedCount: 1 };
 }
 
 module.exports = {

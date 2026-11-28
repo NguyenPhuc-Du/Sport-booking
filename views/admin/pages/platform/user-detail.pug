@@ -28,11 +28,11 @@ block main
     if user.role === "OWNER" && position
       .pf-stat
         i.bi.bi-wallet2
-        span.pf-stat-label Tiền sàn đang giữ hộ
-        strong.pf-stat-value= position.heldLabel
-        span.pf-stat-note Phần thanh toán chưa trả chủ sân
+        span.pf-stat-label Khả dụng giải ngân
+        strong.pf-stat-value= position.availableLabel || position.heldLabel
+        span.pf-stat-note Tạm giữ (chưa đá): #{position.pendingLabel || "0 ₫"}
       .pf-stat
         i.bi.bi-file-text
-        span.pf-stat-label Công nợ hoa hồng
+        span.pf-stat-label Công nợ hoa hồng TM
         strong.pf-stat-value= position.debtLabel
-        span.pf-stat-note Hoa hồng chưa chốt
+        span.pf-stat-note Thực chuyển sau cấn trừ: #{position.netPayoutLabel || "0 ₫"}
