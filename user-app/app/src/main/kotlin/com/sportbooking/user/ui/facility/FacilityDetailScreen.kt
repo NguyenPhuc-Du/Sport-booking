@@ -79,7 +79,7 @@ import com.sportbooking.user.ui.util.PreviewData
 @Composable
 fun FacilityDetailScreen(
     onBack: () -> Unit,
-    onBook: (String) -> Unit,
+    onBook: (facilityId: String, courtId: String?) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: FacilityDetailViewModel = hiltViewModel(),
 ) {
@@ -98,7 +98,7 @@ fun FacilityDetailScreen(
 fun FacilityDetailContent(
     state: FacilityDetailUiState,
     onBack: () -> Unit,
-    onBook: (String) -> Unit,
+    onBook: (facilityId: String, courtId: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val facility = state.facility
@@ -158,10 +158,18 @@ fun FacilityDetailContent(
                                     putExtra(Intent.EXTRA_SUBJECT, facility.name)
                                     putExtra(Intent.EXTRA_TEXT, "${facility.name}\n${facility.location}")
                                 }
-                                context.startActivity(Intent.createChooser(shareIntent, "Chia sẻ sân"))
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        shareIntent,
+                                        context.getString(R.string.facility_share_chooser),
+                                    ),
+                                )
                             },
                         ) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Chia sẻ")
+                            Icon(
+                                Icons.Rounded.Share,
+                                contentDescription = stringResource(R.string.facility_share),
+                            )
                         }
                     }
                 },
@@ -197,7 +205,7 @@ fun FacilityDetailContent(
                             leadingIcon = Icons.Rounded.EventAvailable,
                             onClick = {
                                 if (hasCourts) {
-                                    onBook(facility.id)
+                                    onBook(facility.id, null)
                                 }
                             },
                         )
@@ -322,7 +330,7 @@ fun FacilityDetailContent(
                             InfoTile(
                                 icon = Icons.Rounded.LocationOn,
                                 title = facility.location,
-                                subtitle = "Nhấn để mở chỉ đường",
+                                subtitle = stringResource(R.string.facility_open_maps_subtitle),
                                 onClick = {
                                     val mapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(facility.location)}"))
                                     context.startActivity(mapIntent)
@@ -337,7 +345,7 @@ fun FacilityDetailContent(
                             InfoTile(
                                 icon = Icons.Rounded.Call,
                                 title = facility.phone,
-                                subtitle = "Gọi trực tiếp cơ sở",
+                                subtitle = stringResource(R.string.facility_call_subtitle),
                                 onClick = {
                                     val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${facility.phone}"))
                                     context.startActivity(dialIntent)
@@ -393,7 +401,7 @@ fun FacilityDetailContent(
                                 CourtCard(
                                     court = court,
                                     selected = false,
-                                    onClick = { onBook(facility.id) },
+                                    onClick = { onBook(facility.id, court.id) },
                                 )
                             }
                         }
@@ -562,7 +570,7 @@ private fun FacilityDetailSuccessPreview() {
                     facility = PreviewData.facilityDetail,
                 ),
                 onBack = {},
-                onBook = {},
+                onBook = { _, _ -> },
             )
         }
     }
@@ -576,7 +584,7 @@ private fun FacilityDetailLoadingPreview() {
             FacilityDetailContent(
                 state = FacilityDetailUiState(loading = true),
                 onBack = {},
-                onBook = {},
+                onBook = { _, _ -> },
             )
         }
     }
@@ -590,7 +598,7 @@ private fun FacilityDetailErrorPreview() {
             FacilityDetailContent(
                 state = FacilityDetailUiState(loading = false, error = "Không thể tải thông tin cơ sở."),
                 onBack = {},
-                onBook = {},
+                onBook = { _, _ -> },
             )
         }
     }

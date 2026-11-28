@@ -338,12 +338,41 @@ private fun MainNavHost(
             ) {
                 FacilityDetailScreen(
                     onBack = { navController.popBackStack() },
-                    onBook = { id -> navController.navigate("booking/$id") },
+                    onBook = { facilityId, courtId ->
+                        val route = if (courtId.isNullOrBlank()) {
+                            "booking/$facilityId"
+                        } else {
+                            "booking/$facilityId?courtId=${Uri.encode(courtId)}"
+                        }
+                        navController.navigate(route)
+                    },
                 )
             }
             composable(
                 route = "booking/{facilityId}",
                 arguments = listOf(navArgument("facilityId") { type = NavType.StringType }),
+            ) { entry ->
+                BookingScreen(
+                    onBack = { navController.popBackStack() },
+                    onCheckout = { courtId, date, time, hours ->
+                        val encodedTime = Uri.encode(time)
+                        val facilityId = entry.arguments?.getString("facilityId").orEmpty()
+                        navController.navigate(
+                            "checkout?facilityId=$facilityId&courtId=$courtId&date=$date&time=$encodedTime&hours=$hours",
+                        )
+                    },
+                )
+            }
+            composable(
+                route = "booking/{facilityId}?courtId={courtId}",
+                arguments = listOf(
+                    navArgument("facilityId") { type = NavType.StringType },
+                    navArgument("courtId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
             ) { entry ->
                 BookingScreen(
                     onBack = { navController.popBackStack() },

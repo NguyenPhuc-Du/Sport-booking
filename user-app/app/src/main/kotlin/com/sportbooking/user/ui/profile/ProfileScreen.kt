@@ -239,7 +239,7 @@ fun ProfileContent(
                     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
                 ) {
                     Text(
-                        text = "Thông tin cá nhân",
+                        text = stringResource(R.string.profile_personal_info),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )

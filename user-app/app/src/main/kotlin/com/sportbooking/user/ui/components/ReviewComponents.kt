@@ -528,7 +528,7 @@ fun WriteReviewBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Nhận xét",
+                        text = stringResource(R.string.review_comment_label),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )

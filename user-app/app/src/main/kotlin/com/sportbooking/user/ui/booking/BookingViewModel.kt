@@ -1,5 +1,6 @@
 package com.sportbooking.user.ui.booking
 
+import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,7 @@ import com.sportbooking.domain.model.FacilityDetail
 import com.sportbooking.domain.model.TimeSlot
 import com.sportbooking.domain.usecase.GetFacilityUseCase
 import com.sportbooking.domain.usecase.GetSlotsUseCase
+import com.sportbooking.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
@@ -21,24 +23,36 @@ data class BookingUiState(
     val loading: Boolean = true,
     val facility: FacilityDetail? = null,
     val courtId: String = "",
+    /** True when opened from a specific court — only that court is shown. */
+    val courtLocked: Boolean = false,
     val date: LocalDate = LocalDate.now(),
     val slots: List<TimeSlot> = emptyList(),
     val selectedTimes: List<String> = emptyList(),
     val slotsLoading: Boolean = false,
     val error: String? = null,
+    val selectionHint: String? = null,
 ) {
-    val courts: List<Court> get() = facility?.courts.orEmpty()
+    val courts: List<Court>
+        get() {
+            val all = facility?.courts.orEmpty()
+            if (!courtLocked || courtId.isBlank()) return all
+            return all.filter { it.id == courtId }.ifEmpty { all }
+        }
 }
 
 @HiltViewModel
 class BookingViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
+    private val app: Application,
     private val getFacility: GetFacilityUseCase,
     private val getSlots: GetSlotsUseCase,
 ) : ViewModel() {
     private val facilityId: String = checkNotNull(savedStateHandle["facilityId"])
-    private val _state = MutableStateFlow(BookingUiState())
+    private val initialCourtId: String = savedStateHandle.get<String>("courtId").orEmpty()
+    private val _state = MutableStateFlow(BookingUiState(courtLocked = initialCourtId.isNotBlank()))
     val state = _state.asStateFlow()
+
+    private fun str(resId: Int): String = app.getString(resId)
 
     init {
         loadFacility()
@@ -49,9 +63,18 @@ class BookingViewModel @Inject constructor(
             _state.update { it.copy(loading = true, error = null) }
             when (val result = getFacility(facilityId)) {
                 is DomainResult.Success -> {
-                    val courtId = result.data.courts.firstOrNull()?.id.orEmpty()
-                    _state.update { it.copy(loading = false, facility = result.data, courtId = courtId) }
-                    if (courtId.isNotBlank()) {
+                    val preferred = initialCourtId
+                        .takeIf { id -> result.data.courts.any { it.id == id } }
+                        ?: result.data.courts.firstOrNull()?.id.orEmpty()
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            facility = result.data,
+                            courtId = preferred,
+                            courtLocked = initialCourtId.isNotBlank() && preferred == initialCourtId,
+                        )
+                    }
+                    if (preferred.isNotBlank()) {
                         loadSlots()
                     }
                 }
@@ -61,33 +84,91 @@ class BookingViewModel @Inject constructor(
     }
 
     fun onCourtSelected(courtId: String) {
-        _state.update { it.copy(courtId = courtId, selectedTimes = emptyList(), slots = emptyList(), error = null) }
+        if (_state.value.courtLocked) return
+        _state.update {
+            it.copy(
+                courtId = courtId,
+                selectedTimes = emptyList(),
+                slots = emptyList(),
+                error = null,
+                selectionHint = null,
+            )
+        }
         loadSlots()
     }
 
     fun onDateSelected(date: LocalDate) {
-        _state.update { it.copy(date = date, selectedTimes = emptyList(), slots = emptyList(), error = null) }
+        _state.update {
+            it.copy(
+                date = date,
+                selectedTimes = emptyList(),
+                slots = emptyList(),
+                error = null,
+                selectionHint = null,
+            )
+        }
         loadSlots()
     }
 
     fun onSlotSelected(time: String) {
         val slots = _state.value.slots
-        val slot = slots.find { it.time == time } ?: return
-        if (!slot.available) return
+        val index = slots.indexOfFirst { it.time == time }
+        if (index < 0 || !slots[index].available) return
 
         val current = _state.value.selectedTimes
-        val merged = (if (time in current) current - time else current + time).sorted()
-        if (merged.isEmpty()) {
-            _state.update { it.copy(selectedTimes = emptyList(), error = null) }
+        if (time in current) {
+            val remaining = current.filter { it != time }
+            if (remaining.isEmpty()) {
+                _state.update { it.copy(selectedTimes = emptyList(), selectionHint = null) }
+                return
+            }
+            val kept = longestConsecutive(remaining, slots)
+            _state.update {
+                it.copy(
+                    selectedTimes = kept,
+                    selectionHint = if (kept.size < remaining.size) {
+                        str(R.string.booking_selection_trimmed)
+                    } else {
+                        null
+                    },
+                )
+            }
             return
         }
-        val indexes = merged.map { value -> slots.indexOfFirst { it.time == value } }
-        val consecutive = indexes.zipWithNext().all { (a, b) -> b == a + 1 }
-        if (merged.size > 3 || !consecutive || indexes.any { slots[it].available.not() }) {
-            _state.update { it.copy(error = "Chỉ chọn 1 đến 3 khung giờ liền nhau") }
+
+        if (current.isEmpty()) {
+            _state.update { it.copy(selectedTimes = listOf(time), selectionHint = null) }
             return
         }
-        _state.update { it.copy(selectedTimes = merged, error = null) }
+
+        val currentIndexes = current.mapNotNull { t ->
+            slots.indexOfFirst { it.time == t }.takeIf { it >= 0 }
+        }.sorted()
+        if (currentIndexes.isEmpty()) {
+            _state.update { it.copy(selectedTimes = listOf(time), selectionHint = null) }
+            return
+        }
+
+        val newMin = minOf(currentIndexes.first(), index)
+        val newMax = maxOf(currentIndexes.last(), index)
+        val rangeIndexes = (newMin..newMax).toList()
+        if (rangeIndexes.all { slots[it].available }) {
+            _state.update {
+                it.copy(
+                    selectedTimes = rangeIndexes.map { i -> slots[i].time },
+                    selectionHint = null,
+                )
+            }
+            return
+        }
+
+        // Có khung đã đặt xen giữa → bắt đầu chọn lại từ khung vừa chạm
+        _state.update {
+            it.copy(
+                selectedTimes = listOf(time),
+                selectionHint = str(R.string.booking_selection_booked_gap),
+            )
+        }
     }
 
     fun retry() {
@@ -102,11 +183,45 @@ class BookingViewModel @Inject constructor(
         val current = _state.value
         if (current.courtId.isBlank()) return
         viewModelScope.launch {
-            _state.update { it.copy(slotsLoading = true, error = null, slots = emptyList(), selectedTimes = emptyList()) }
+            _state.update {
+                it.copy(
+                    slotsLoading = true,
+                    error = null,
+                    selectionHint = null,
+                    slots = emptyList(),
+                    selectedTimes = emptyList(),
+                )
+            }
             when (val result = getSlots(facilityId, current.courtId, current.date.toString())) {
-                is DomainResult.Success -> _state.update { it.copy(slotsLoading = false, slots = result.data.slots) }
-                is DomainResult.Failure -> _state.update { it.copy(slotsLoading = false, slots = emptyList(), error = result.message) }
+                is DomainResult.Success -> _state.update {
+                    it.copy(slotsLoading = false, slots = result.data.slots)
+                }
+                is DomainResult.Failure -> _state.update {
+                    it.copy(slotsLoading = false, slots = emptyList(), error = result.message)
+                }
             }
         }
+    }
+
+    private fun longestConsecutive(times: List<String>, slots: List<TimeSlot>): List<String> {
+        val indexes = times.mapNotNull { t ->
+            slots.indexOfFirst { it.time == t }.takeIf { it >= 0 }
+        }.sorted()
+        if (indexes.isEmpty()) return emptyList()
+        var bestStart = 0
+        var bestLen = 1
+        var runStart = 0
+        for (i in 1 until indexes.size) {
+            if (indexes[i] == indexes[i - 1] + 1) {
+                val len = i - runStart + 1
+                if (len > bestLen) {
+                    bestLen = len
+                    bestStart = runStart
+                }
+            } else {
+                runStart = i
+            }
+        }
+        return indexes.subList(bestStart, bestStart + bestLen).map { slots[it].time }
     }
 }

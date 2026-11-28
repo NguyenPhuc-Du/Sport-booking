@@ -189,7 +189,8 @@ function httpError(status, message) {
 }
 
 /**
- * Hỗ trợ nhiều voucher cộng dồn, mỗi apply_scope (court/drink/order) tối đa 1 mã.
+ * Voucher: sân + nước có thể cộng dồn (mỗi scope tối đa 1 mã).
+ * Voucher hoá đơn (order) dùng riêng — không ghép với sân/nước.
  * @param {object} input
  */
 async function quotePrice(input) {
@@ -264,6 +265,15 @@ async function quotePrice(input) {
     byScope.set(scope, voucher);
   }
 
+  const hasOrder = byScope.has("order");
+  const hasCourtOrDrink = byScope.has("court") || byScope.has("drink");
+  if (hasOrder && hasCourtOrDrink) {
+    throw httpError(
+      400,
+      "Voucher hoá đơn phải dùng riêng, không cộng với voucher sân hoặc đồ uống",
+    );
+  }
+
   let courtDiscount = 0;
   let drinkDiscount = 0;
   let orderDiscount = 0;
@@ -304,8 +314,7 @@ async function quotePrice(input) {
     if (orderTotal < (orderVoucher.min_order_amount || 0)) {
       throw httpError(400, `Đơn chưa đủ điều kiện áp dụng mã ${orderVoucher.code}`);
     }
-    const remaining = Math.max(orderTotal - courtDiscount - drinkDiscount, 0);
-    orderDiscount = computeDiscount(orderVoucher, remaining);
+    orderDiscount = computeDiscount(orderVoucher, orderTotal);
     voucherDiscounts.push({
       code: orderVoucher.code,
       applyScope: "order",
