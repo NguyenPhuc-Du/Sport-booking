@@ -486,6 +486,9 @@ async function createWalkIn(ownerId, body) {
     } catch (error) {
       console.error(error);
     }
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
   } catch (error) {
     if (error.code === 11000) throw fail("Khung giờ vừa được đặt");
     throw error;
@@ -494,7 +497,7 @@ async function createWalkIn(ownerId, body) {
 
 async function checkIn(ownerId, code) {
   const venueIds = (await ownerVenues(ownerId)).map((venue) => venue._id);
-  return Booking.updateOne(
+  const result = await Booking.updateOne(
     {
       code,
       facilityId: { $in: venueIds },
@@ -502,6 +505,12 @@ async function checkIn(ownerId, code) {
     },
     { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } },
   );
+  if (result.modifiedCount > 0) {
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
+  }
+  return result;
 }
 
 async function cancel(ownerId, code) {
@@ -520,6 +529,11 @@ async function cancel(ownerId, code) {
     await ledger.recordRefund(booking);
   } catch (error) {
     console.error(error);
+  }
+  if (result.modifiedCount > 0 || result.matchedCount > 0) {
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
   }
   return result;
 }

@@ -60,6 +60,10 @@ async function markPaidAndMail(txnRef, transactionNo) {
       console.error(error);
     }
   }
+  try {
+    const dash = require("../owner/dashboard.service");
+    await dash.invalidateByFacilityId(booking.facilityId);
+  } catch (_) {}
   return { ok: true };
 }
 
@@ -69,7 +73,13 @@ async function markFailed(txnRef) {
     { status: "cancelled", statusLabel: "THANH TOÁN THẤT BẠI" },
     { returnDocument: "after" },
   );
-  if (booking) await drinkService.releaseDrinks(booking._id);
+  if (booking) {
+    await drinkService.releaseDrinks(booking._id);
+    try {
+      const dash = require("../owner/dashboard.service");
+      await dash.invalidateByFacilityId(booking.facilityId);
+    } catch (_) {}
+  }
 }
 
 async function isPaid(txnRef) {

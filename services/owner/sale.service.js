@@ -38,7 +38,7 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       decremented.push(item);
     }
 
-    return await Sale.create({
+    const sale = await Sale.create({
       code: `SLZ${Date.now()}`,
       venueId: body.venueId,
       venueName: body.venueName,
@@ -52,6 +52,10 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       createdBy: ownerId,
       note: body.note || "",
     });
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) {}
+    return sale;
   } catch (error) {
     for (const item of decremented) {
       await Drink.updateOne({ _id: item.drinkId }, { $inc: { stock: item.qty } });

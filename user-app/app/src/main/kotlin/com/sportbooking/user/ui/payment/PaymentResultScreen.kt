@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -65,6 +66,7 @@ import androidx.lifecycle.viewModelScope
 import com.sportbooking.domain.common.DomainResult
 import com.sportbooking.domain.model.Booking
 import com.sportbooking.domain.usecase.GetBookingsUseCase
+import com.sportbooking.user.R
 import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.components.PrimaryButton
 import com.sportbooking.user.ui.components.SecondaryButton
@@ -72,6 +74,7 @@ import com.sportbooking.user.ui.components.StatusBadge
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.PreviewData
+import com.sportbooking.user.ui.util.localizedBookingStatus
 import com.sportbooking.user.ui.util.toVnd
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -124,7 +127,7 @@ fun PaymentResultScreen(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
                     Text(
-                        text = "Kết quả thanh toán",
+                        text = stringResource(R.string.payment_result_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -133,7 +136,7 @@ fun PaymentResultScreen(
                     IconButton(onClick = onGoHome) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Về trang chủ",
+                            contentDescription = stringResource(R.string.payment_result_go_home),
                         )
                     }
                 },
@@ -187,7 +190,10 @@ fun PaymentResultScreen(
 
             // Headline & Message
             Text(
-                text = if (isSuccess) "Thanh toán thành công!" else "Thanh toán thất bại",
+                text = stringResource(
+                    if (isSuccess) R.string.payment_result_success_title
+                    else R.string.payment_result_failed_title,
+                ),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -197,11 +203,10 @@ fun PaymentResultScreen(
             Spacer(Modifier.height(MaterialTheme.spacing.extraSmall))
 
             Text(
-                text = if (isSuccess) {
-                    "Đơn đặt sân của bạn đã được giữ chỗ và xác nhận thành công."
-                } else {
-                    "Giao dịch không thể hoàn tất hoặc bạn đã hủy thanh toán."
-                },
+                text = stringResource(
+                    if (isSuccess) R.string.payment_result_success_desc
+                    else R.string.payment_result_failed_desc,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -231,24 +236,24 @@ fun PaymentResultScreen(
             ) {
                 if (isSuccess && onViewBookings != null) {
                     PrimaryButton(
-                        text = "Xem lịch đặt sân của tôi",
+                        text = stringResource(R.string.payment_result_view_bookings),
                         leadingIcon = Icons.AutoMirrored.Rounded.EventNote,
                         onClick = onViewBookings,
                     )
                     SecondaryButton(
-                        text = "Về trang chủ",
+                        text = stringResource(R.string.payment_result_go_home),
                         leadingIcon = Icons.Rounded.Home,
                         onClick = onGoHome,
                     )
                 } else {
                     PrimaryButton(
-                        text = "Về trang chủ",
+                        text = stringResource(R.string.payment_result_go_home),
                         leadingIcon = Icons.Rounded.Home,
                         onClick = onGoHome,
                     )
                     if (onViewBookings != null) {
                         SecondaryButton(
-                            text = "Kiểm tra lịch đặt",
+                            text = stringResource(R.string.payment_result_check_bookings),
                             leadingIcon = Icons.AutoMirrored.Rounded.EventNote,
                             onClick = onViewBookings,
                         )
@@ -271,7 +276,7 @@ fun PaymentResultScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Cần hỗ trợ giao dịch? Liên hệ hotline 1900 xxxx",
+                        text = stringResource(R.string.payment_result_support),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -317,7 +322,7 @@ private fun ReceiptCard(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = "Biên lai thanh toán",
+                        text = stringResource(R.string.payment_result_receipt),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -347,7 +352,7 @@ private fun ReceiptCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "Tổng thanh toán",
+                    text = stringResource(R.string.payment_result_total),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -366,23 +371,23 @@ private fun ReceiptCard(
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)) {
                 ReceiptRow(
                     icon = Icons.Rounded.LocationOn,
-                    label = "Cơ sở",
+                    label = stringResource(R.string.payment_result_facility),
                     value = booking?.facilityName ?: "—",
                 )
                 ReceiptRow(
                     icon = Icons.Rounded.SportsTennis,
-                    label = "Sân thi đấu",
+                    label = stringResource(R.string.payment_result_court),
                     value = booking?.courtName ?: "—",
                 )
                 ReceiptRow(
                     icon = Icons.Rounded.CalendarMonth,
-                    label = "Thời gian",
+                    label = stringResource(R.string.payment_result_time),
                     value = if (booking != null) "${booking.date} · ${booking.time}" else "—",
                 )
                 ReceiptRow(
                     icon = Icons.Rounded.Payments,
-                    label = "Cổng thanh toán",
-                    value = "Cổng VNPay",
+                    label = stringResource(R.string.payment_result_gateway),
+                    value = stringResource(R.string.payment_result_gateway_vnpay),
                 )
                 if (!booking?.drinks.isNullOrEmpty()) {
                     booking?.drinks?.forEach { drink ->
@@ -404,13 +409,16 @@ private fun ReceiptCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Trạng thái đơn",
+                    text = stringResource(R.string.payment_result_order_status),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 StatusBadge(
                     status = booking?.status ?: if (isSuccess) "upcoming" else "cancelled",
-                    label = booking?.statusLabel ?: if (isSuccess) "Đã thanh toán" else "Thất bại",
+                    label = booking?.let { localizedBookingStatus(it.status, it.statusLabel) }
+                        ?: stringResource(
+                            if (isSuccess) R.string.payment_result_paid else R.string.payment_result_failed,
+                        ),
                 )
             }
         }

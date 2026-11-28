@@ -169,6 +169,11 @@ async function create({ userId, body, ipAddr }) {
     ipAddr: ipAddr || "127.0.0.1",
   });
 
+  try {
+    const dash = require("../owner/dashboard.service");
+    await dash.invalidateByFacilityId(booking.facilityId);
+  } catch (_) {}
+
   return { booking: publicBooking(booking), paymentUrl };
 }
 
@@ -202,6 +207,10 @@ async function cancel(userId, code) {
   );
   if (!booking) throw httpError(400, "Không thể hủy đơn này");
   await drinkService.releaseDrinks(booking._id);
+  try {
+    const dash = require("../owner/dashboard.service");
+    await dash.invalidateByFacilityId(booking.facilityId);
+  } catch (_) {}
   return { booking: publicBooking(booking) };
 }
 

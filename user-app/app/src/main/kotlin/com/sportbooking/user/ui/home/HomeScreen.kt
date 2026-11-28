@@ -169,7 +169,7 @@ fun HomeContent(
                     )
                     if (state.facilities.isNotEmpty()) {
                         Text(
-                            text = "${state.facilities.size} sân",
+                            text = stringResource(R.string.home_venues_count, state.facilities.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -202,7 +202,7 @@ fun HomeContent(
                             title = stringResource(R.string.home_empty_title),
                             message = stringResource(R.string.home_empty_desc),
                             icon = Icons.Rounded.SearchOff,
-                            actionLabel = "Xem tất cả",
+                            actionLabel = stringResource(R.string.home_view_all),
                             onAction = {
                                 onEvent(HomeUiEvent.ChangeQuery(""))
                                 onEvent(HomeUiEvent.SelectSport("all"))

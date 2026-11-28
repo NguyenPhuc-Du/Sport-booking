@@ -1,5 +1,6 @@
 const express = require("express");
 require("dotenv").config();
+const compression = require("compression");
 const bodyParser = require("body-parser");
 const methodOverride = require("method-override");
 const cookieParser = require("cookie-parser");
@@ -15,6 +16,7 @@ database.connect();
 const app = express();
 const port = process.env.PORT;
 
+app.use(compression());
 app.use(methodOverride("_method"));
 
 app.use(bodyParser.urlencoded({ extended: false }));
@@ -36,7 +38,12 @@ app.use(
 app.use(flash());
 //End Flash
 
-app.use(express.static(`${__dirname}/public`));
+app.use(
+  express.static(`${__dirname}/public`, {
+    maxAge: "7d",
+    etag: true,
+  }),
+);
 
 app.get("/", (req, res) => {
   res.json({

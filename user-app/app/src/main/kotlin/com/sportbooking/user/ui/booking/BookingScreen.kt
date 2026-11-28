@@ -185,7 +185,11 @@ fun BookingContent(
                         }
 
                         PrimaryButton(
-                            text = if (selectedSlots.isNotEmpty()) stringResource(R.string.booking_continue_cta) else "Vui lòng chọn khung giờ",
+                            text = if (selectedSlots.isNotEmpty()) {
+                                stringResource(R.string.booking_continue_cta)
+                            } else {
+                                stringResource(R.string.booking_pick_slot_first)
+                            },
                             enabled = selectedSlots.isNotEmpty(),
                             leadingIcon = Icons.Rounded.Check,
                             onClick = {

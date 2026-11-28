@@ -161,7 +161,7 @@ fun FacilityDetailContent(
                                 context.startActivity(Intent.createChooser(shareIntent, "Chia sẻ sân"))
                             },
                         ) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Chia sẻ")
+                            Icon(Icons.Rounded.Share, contentDescription = null)
                         }
                     }
                 },
@@ -322,7 +322,7 @@ fun FacilityDetailContent(
                             InfoTile(
                                 icon = Icons.Rounded.LocationOn,
                                 title = facility.location,
-                                subtitle = "Nhấn để mở chỉ đường",
+                                subtitle = stringResource(R.string.facility_directions_hint),
                                 onClick = {
                                     val mapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(facility.location)}"))
                                     context.startActivity(mapIntent)
@@ -337,7 +337,7 @@ fun FacilityDetailContent(
                             InfoTile(
                                 icon = Icons.Rounded.Call,
                                 title = facility.phone,
-                                subtitle = "Gọi trực tiếp cơ sở",
+                                subtitle = stringResource(R.string.facility_call_hint),
                                 onClick = {
                                     val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${facility.phone}"))
                                     context.startActivity(dialIntent)

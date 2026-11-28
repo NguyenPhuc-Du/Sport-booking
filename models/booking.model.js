@@ -62,4 +62,9 @@ bookingSchema.index(
   }
 );
 
+bookingSchema.index(
+  { facilityId: 1, date: 1, status: 1 },
+  { name: "facility_date_status" },
+);
+
 module.exports = mongoose.model("Booking", bookingSchema, "bookings");
