@@ -91,14 +91,17 @@ async function loadPriceRulePage(ownerId, query) {
   const currentFacilityId = listedId(facility, facilityIds);
 
   const courts = await Court.find({
-    venue_id: currentFacilityId || { $in: facilityIds },
+    venue_id: { $in: facilityIds },
     deleted: false,
   })
     .select("name venue_id status")
     .sort({ name: 1 })
     .lean();
 
-  const courtIds = courts.map((item) => item._id);
+  const scopedCourts = currentFacilityId
+    ? courts.filter((item) => String(item.venue_id) === String(currentFacilityId))
+    : courts;
+  const courtIds = scopedCourts.map((item) => item._id);
   const find = { court: { $in: courtIds } };
 
   const objectSearch = searchHelper(query);
