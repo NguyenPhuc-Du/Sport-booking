@@ -497,20 +497,7 @@ async function computeOverview(ownerId, rangeKey) {
   const goldenPct = peakFill(bookings, { start: 17, end: 22 }, activeCourts, dayCount);
   const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
   const todayBookings = bookings.filter((booking) => booking.date === today).length;
-  return {
-    range,
-    rangeLabel: label,
-    chartSub,
-    venueName: venueNameOf(venues),
-    stats: buildStats({
-      bookings,
-      { start: 17, end: 22 },
-      activeCourts,
-      dayCount,
-    );
-    const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
-    const todayBookings = bookings.filter((booking) => booking.date === today).length;
-    const topCourts = buildTopCourts(courts, bookings, dayCount);
+  const topCourts = buildTopCourts(courts, bookings, dayCount);
     return {
       range,
       rangeLabel: label,
@@ -654,6 +641,12 @@ async function listCourtRevenue(ownerId, query = {}) {
   const page = String(query.page || "1");
   const cacheKey = `owner:dash:${ownerId}:courts:${range}:${venueId}:${keyword}:${page}`;
   return cache.remember(cacheKey, DASH_TTL, () => computeCourtRevenue(ownerId, query));
+}
+
+async function getOverview(ownerId, rangeKey) {
+  const range = ["7d", "month", "quarter"].includes(rangeKey) ? rangeKey : "7d";
+  const cacheKey = `owner:dash:${ownerId}:overview:${range}`;
+  return cache.remember(cacheKey, DASH_TTL, () => computeOverview(ownerId, range));
 }
 
 module.exports = {
