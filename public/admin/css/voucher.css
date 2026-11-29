@@ -138,10 +138,6 @@
 .vc-table td.text-center {
   text-align: center !important;
 }
-.vc-table th.text-end,
-.vc-table td.text-end {
-  text-align: right !important;
-}
 .vc-count {
   font-weight: 700;
   color: #1e293b;

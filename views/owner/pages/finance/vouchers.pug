@@ -182,7 +182,7 @@ block main
               th Mức giảm
               th Đã dùng
               th.text-center Trạng thái
-              th.text-end Hành động
+              th Hành động
           tbody
             if voucher && voucher.length
               each item in voucher
@@ -226,7 +226,7 @@ block main
                       span.vc-status.vc-status-muted #{item.status_label || "hết hạn"}
                     else
                       span.vc-status hoạt động
-                  td.text-end
+                  td
                     .vc-actions
                       a.vc-btn-edit(href=`${prefixAdmin}/finance/edit/${item._id}`) Sửa
                       button.vc-btn-del(

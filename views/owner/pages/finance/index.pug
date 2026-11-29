@@ -148,7 +148,7 @@ block main
               th Thời hạn
               th.text-center Số voucher
               th.text-center Trạng thái
-              th.text-end Hành động
+              th Hành động
           tbody
             if campaigns && campaigns.length
               each item in campaigns
@@ -169,7 +169,7 @@ block main
                       span.vc-status.vc-status-muted hết hạn
                     else
                       span.vc-status hoạt động
-                  td.text-end
+                  td
                     .vc-actions
                       a.vc-btn-edit(
                         href=`${prefixAdmin}/finance/campaigns/${item._id}/vouchers`
