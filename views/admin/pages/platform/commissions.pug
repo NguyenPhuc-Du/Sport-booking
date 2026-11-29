@@ -462,12 +462,20 @@ block main
                     if p.transferRef
                       small.hh-quiet  · UNC #{p.transferRef}
                   td.hh-act(data-nhan="Chuyển khoản")
-                    if p.status !== "paid"
-                      form.pf-inline-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
-                        input(type="hidden" name="_csrf" value=csrfToken || "")
-                        input(type="hidden" name="status" value="paid")
-                        input(type="text" name="transferRef" placeholder="Mã UNC ngân hàng" value=p.transferRef required)
-                        button.hh-btn.is-primary(type="submit") Đã chuyển
+                    if p.status !== "paid" && p.status !== "failed"
+                      .d-flex.flex-wrap.gap-1
+                        form.pf-inline-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
+                          input(type="hidden" name="_csrf" value=csrfToken || "")
+                          input(type="hidden" name="status" value="paid")
+                          input(type="text" name="transferRef" placeholder="Mã UNC ngân hàng" value=p.transferRef required)
+                          button.hh-btn.is-primary(type="submit") Đã chuyển
+                        form.pf-inline-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
+                          input(type="hidden" name="_csrf" value=csrfToken || "")
+                          input(type="hidden" name="status" value="failed")
+                          input(type="hidden" name="note" value="Từ chối lệnh rút — hoàn lại số dư ví")
+                          button.hh-btn.is-ghost(type="submit" title="Từ chối và hoàn lại số dư cho chủ sân") Từ chối
+                    else if p.status === "failed"
+                      span.hh-quiet Đã từ chối (hoàn ví)
                     else
                       span.hh-quiet= p.paidAtLabel
 

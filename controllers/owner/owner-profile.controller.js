@@ -30,7 +30,7 @@ module.exports.update = async (req, res) => {
     req.flash("success", "Cập nhật thông tin thành công");
     res.redirect(req.get("Referrer") || "/owner/profile");
   } catch (error) {
-    req.flash("error", "Cập nhật thông tin thất bại");
+    req.flash("error", error.message || "Cập nhật thông tin thất bại");
     res.redirect(req.get("Referrer") || "/owner/profile");
   }
 };

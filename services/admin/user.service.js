@@ -245,20 +245,76 @@ async function xuatDanhSach(query, forcedRole) {
  * @param {object} query Bộ lọc tìm kiếm và trang.
  * @returns {Promise<object>}
  */
-async function listAdmins(query) {
-  const roles = await Role.find({ code: { $in: ADMIN_ROLE_CODES } }).select("_id").lean();
-  const links = await UserRole.find({ role_id: { $in: roles.map((item) => item._id) } })
-    .select("user_id")
+async function listAdmins(query = {}) {
+  const allConsoleRoles = await Role.find({ code: { $nin: ["OWNER", "USER"] } })
+    .select("_id code name is_system is_protected")
+    .sort({ is_system: -1, name: 1 })
     .lean();
-  const data = await list({ ...query, ids: links.map((item) => item.user_id), path: "/admin/admins" });
-  const named = await UserRole.find({ user_id: { $in: data.users.map((item) => item._id) } })
-    .populate("role_id", "name code")
+  const roleFilter = String(query.roleFilter || "").trim().toUpperCase();
+  const matchedRoles = roleFilter
+    ? allConsoleRoles.filter((r) => r.code === roleFilter)
+    : allConsoleRoles;
+
+  const allLinks = await UserRole.find({
+    role_id: { $in: allConsoleRoles.map((item) => item._id) },
+  })
+    .select("user_id role_id")
     .lean();
-  const byUser = new Map(named.map((item) => [String(item.user_id), item.role_id]));
+  const allAdminIds = allLinks.map((item) => item.user_id);
+
+  const filteredLinks = roleFilter
+    ? allLinks.filter((l) =>
+        matchedRoles.some((r) => String(r._id) === String(l.role_id)),
+      )
+    : allLinks;
+  const filteredIds = filteredLinks.map((item) => item.user_id);
+
+  // If roleFilter matched 0 users, pass a dummy ObjectId so list() returns 0 items instead of all users
+  const dummyId = new mongoose.Types.ObjectId("000000000000000000000000");
+  const cleanQuery = { ...query, role: "" };
+  const [data, totalAdmins, activeAdmins, lockedAdmins] = await Promise.all([
+    list({
+      ...cleanQuery,
+      ids: filteredIds.length ? filteredIds : [dummyId],
+      path: "/admin/admins",
+    }),
+    User.countDocuments({ _id: { $in: allAdminIds }, deleted_at: null }),
+    User.countDocuments({
+      _id: { $in: allAdminIds },
+      status: "active",
+      deleted_at: null,
+    }),
+    User.countDocuments({
+      _id: { $in: allAdminIds },
+      status: "inactive",
+      deleted_at: null,
+    }),
+  ]);
+
+  const named = await UserRole.find({
+    user_id: { $in: data.users.map((item) => item._id) },
+  })
+    .populate("role_id", "name code is_protected")
+    .lean();
+  const byUser = new Map(
+    named.map((item) => [String(item.user_id), item.role_id]),
+  );
   data.users = data.users.map((item) => {
     const role = byUser.get(String(item._id));
-    return { ...item, roleName: role ? role.name : item.role, roleCode: role ? role.code : item.role };
+    return {
+      ...item,
+      roleName: role ? role.name : item.role,
+      roleCode: role ? role.code : item.role,
+      roleProtected: Boolean(role && role.is_protected),
+    };
   });
+  data.roleFilter = roleFilter;
+  data.adminStats = {
+    totalAdmins,
+    activeAdmins,
+    lockedAdmins,
+    roleCount: allConsoleRoles.length,
+  };
   return data;
 }
 
@@ -432,7 +488,7 @@ async function removeAdmin(actorId, targetId) {
   policy.assertSelf(actorId, targetId, "Không thể xóa chính mình");
   const target = await mustFindUser(targetId);
   const current = await roleOf(targetId);
-  if (!current || !ADMIN_ROLE_CODES.includes(current.code)) {
+  if (!current || ["OWNER", "USER"].includes(current.code)) {
     throw new ServiceError("Chỉ xóa được tài khoản quản trị");
   }
   await actorMayTouch(actorId, current);

@@ -64,16 +64,32 @@ async function list() {
   return nho("roles", PHIEN_MS, docDanhSachVaiTro);
 }
 
+const ROLE_PRIORITY = {
+  SUPER_ADMIN: 1,
+  ACCOUNT_ADMIN: 2,
+  COMMISSION_ADMIN: 3,
+  OWNER: 90,
+  USER: 91,
+};
+
 async function docDanhSachVaiTro() {
   const [roles, counts, links, permissions] = await Promise.all([
-    Role.find().sort({ is_system: -1, name: 1 }).lean(),
+    Role.find({ code: { $nin: ["ADMIN", "HOTRO"] } }).lean(),
     UserRole.aggregate([{ $group: { _id: "$role_id", total: { $sum: 1 } } }]),
     RolePermission.find().select("role_id permission_id").lean(),
     Permission.find().select("code description").lean(),
   ]);
+  const activePerms = permissions.filter(
+    (item) => !String(item.code || "").startsWith("ledger:"),
+  );
+  const totalPerms = activePerms.length;
   const totalOf = new Map(counts.map((row) => [String(row._id), row.total]));
-  const codeOf = new Map(permissions.map((item) => [String(item._id), item.code]));
-  const labelOf = new Map(permissions.map((item) => [item.code, item.description || item.code]));
+  const codeOf = new Map(
+    activePerms.map((item) => [String(item._id), item.code]),
+  );
+  const labelOf = new Map(
+    activePerms.map((item) => [item.code, item.description || item.code]),
+  );
   const codesOf = new Map();
   links.forEach((link) => {
     const key = String(link.role_id);
@@ -82,22 +98,46 @@ async function docDanhSachVaiTro() {
     if (!codesOf.has(key)) codesOf.set(key, []);
     codesOf.get(key).push(code);
   });
-  return roles.map((role) => ({
-    ...role,
-    userCount: totalOf.get(String(role._id)) || 0,
-    kind: role.is_system ? "Hệ thống" : "Tùy chỉnh",
-    ...highlightsOf(codesOf.get(String(role._id)) || [], labelOf),
-  }));
+
+  const decorated = roles.map((role) => {
+    const roleCodes = codesOf.get(String(role._id)) || [];
+    const isConsoleRole = !["OWNER", "USER"].includes(role.code);
+    return {
+      ...role,
+      isConsoleRole,
+      userCount: totalOf.get(String(role._id)) || 0,
+      permissionCount: roleCodes.length,
+      totalPermissions: totalPerms,
+      kind: role.is_system ? "Vai trò hệ thống" : "Vai trò tùy chỉnh",
+      ...highlightsOf(roleCodes, labelOf),
+    };
+  });
+
+  return decorated.sort((a, b) => {
+    if (a.isConsoleRole !== b.isConsoleRole) return a.isConsoleRole ? -1 : 1;
+    const pa = ROLE_PRIORITY[a.code] ?? (a.is_system ? 10 : 20);
+    const pb = ROLE_PRIORITY[b.code] ?? (b.is_system ? 10 : 20);
+    if (pa !== pb) return pa - pb;
+    return String(a.name || "").localeCompare(String(b.name || ""), "vi");
+  });
 }
 
 async function matrix(roleId) {
-  const [role, permissions, rolePermissionCodes, userCount] = await Promise.all([
-    Role.findById(roleId).lean(),
-    Permission.find().sort({ code: 1 }).lean(),
-    rbac.permissionsOfRole(roleId),
-    UserRole.countDocuments({ role_id: roleId }),
-  ]);
+  const [role, permissions, rolePermissionCodes, userCount, holderLinks] =
+    await Promise.all([
+      Role.findById(roleId).lean(),
+      Permission.find().sort({ code: 1 }).lean(),
+      rbac.permissionsOfRole(roleId),
+      UserRole.countDocuments({ role_id: roleId }),
+      UserRole.find({ role_id: roleId })
+        .populate("user_id", "fullName email phone status")
+        .limit(30)
+        .lean(),
+    ]);
   if (!role) throw new ServiceError("Không có vai trò này");
+  const holders = holderLinks
+    .map((l) => l.user_id)
+    .filter((u) => u && !u.deleted_at);
   const owned = new Set(rolePermissionCodes);
   const buckets = new Map();
 
@@ -123,6 +163,7 @@ async function matrix(roleId) {
   return {
     role,
     userCount,
+    holders,
     groups,
     menu: menuEntries(),
     groupOrder: order,

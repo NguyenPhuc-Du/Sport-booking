@@ -120,7 +120,11 @@ module.exports.bookingPdf = async (req, res) => {
 module.exports.checkIn = async (req, res) => {
   try {
     const result = await bookingService.checkIn(res.locals.user.id, String(req.body.code || "").trim());
-    if (!result || !result.matchedCount) req.flash("error", "Không check-in được đơn này");
+    if (!result || !result.matchedCount) {
+      req.flash("error", "Không check-in được đơn này");
+    } else {
+      req.flash("success", "Đã xác nhận Check-in cho khách vào sân");
+    }
   } catch (error) {
     req.flash("error", error.message || "Check-in thất bại");
   }

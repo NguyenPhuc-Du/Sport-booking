@@ -3,6 +3,7 @@ const Venue = require("../../models/facilities.model");
 const User = require("../../models/user.model");
 const Booking = require("../../models/booking.model");
 const Ledger = require("../../models/ledger-entry.model");
+const Payout = require("../../models/payout.model");
 const PaymentTransaction = require("../../models/payment-transaction.model");
 const { ServiceError } = require("./auth.service");
 const rate = require("./rate.service");
@@ -108,6 +109,73 @@ async function recordPaidBooking(booking) {
       rate: share,
       collected: !cash,
       note: `Hoa hồng ${percentLabel(share)}`,
+      created_at: new Date(when.getTime() + 1),
+    },
+  ];
+
+  for (const row of rows) {
+    if (row.type === "commission" && !ownerId) continue;
+    try {
+      await appendLine(row);
+    } catch (error) {
+      if (!(error instanceof ServiceError)) throw error;
+    }
+  }
+  huyCache();
+}
+
+async function recordPaidSale(sale, fallbackOwnerId = null) {
+  if (!sale || !sale._id) return;
+  const existed = await Ledger.findOne({
+    booking_id: sale._id,
+    type: "payment",
+  })
+    .select("_id")
+    .lean();
+  if (existed) return;
+
+  const venue = sale.venueId
+    ? await Venue.findById(sale.venueId).select("owner_id").lean()
+    : null;
+  const ownerId = (venue && venue.owner_id) || sale.createdBy || fallbackOwnerId || null;
+  const amount = Math.round(Number(sale.amount) || 0);
+  if (amount <= 0) return;
+
+  const when = sale.paidAt ? new Date(sale.paidAt) : new Date();
+  let share = rate.resolveRate();
+  try {
+    share = await rate.tyLeCho(ownerId, sale.venueId, when);
+  } catch (error) {
+    share = rate.resolveRate();
+  }
+  const fee = Math.round(amount * share);
+  const cash = sale.paymentMethod === "cash";
+  const rows = [
+    {
+      type: "payment",
+      user_id: ownerId,
+      owner_id: ownerId,
+      booking_id: sale._id,
+      booking_code: sale.code || "",
+      amount,
+      effect: cash ? 0 : amount,
+      collected: !cash,
+      note: cash
+        ? "Bán nước giải khát (Tiền mặt tại sân)"
+        : "Bán nước giải khát (Thanh toán qua nền tảng)",
+      created_at: when,
+    },
+    {
+      type: "commission",
+      user_id: ownerId,
+      owner_id: ownerId,
+      booking_id: sale._id,
+      booking_code: sale.code || "",
+      amount: fee,
+      effect: 0,
+      rate: share,
+      collected: !cash,
+      note: `Hoa hồng giải khát ${percentLabel(share)}`,
       created_at: new Date(when.getTime() + 1),
     },
   ];
@@ -280,7 +348,10 @@ async function bookingStatusMap(bookingIds) {
 }
 
 async function ownerPosition(ownerId) {
-  const lines = await Ledger.find({ owner_id: ownerId }).lean();
+  const [lines, ownerPayouts] = await Promise.all([
+    Ledger.find({ owner_id: ownerId }).lean(),
+    Payout.find({ ownerId }).lean(),
+  ]);
   const ids = lines.map((row) => row.booking_id).filter(Boolean);
   const lineIds = lines.map((row) => row._id);
   const [extra, statuses] = await Promise.all([
@@ -307,7 +378,7 @@ async function ownerPosition(ownerId) {
   const commissions = lines.filter((row) => row.type === "commission");
   let debt = 0;
   let pendingBalance = 0;
-  let availableBalance = 0;
+  let rawAvailableBalance = 0;
 
   for (const row of commissions) {
     const netFee = netCommissionAmount(row, marks);
@@ -329,10 +400,27 @@ async function ownerPosition(ownerId) {
     if (status === "upcoming") {
       pendingBalance += netOwner;
     } else {
-      availableBalance += netOwner;
+      rawAvailableBalance += netOwner;
     }
   }
 
+  // Deduct on-demand withdrawals (which don't lock all booking IDs when partial)
+  let onDemandConsumed = 0;
+  let pendingWithdrawal = 0;
+  let totalWithdrawn = 0;
+  for (const p of ownerPayouts) {
+    if (p.status === "failed") continue;
+    if (p.cycle === "on_demand") {
+      onDemandConsumed += Number(p.netPayout || 0) + Number(p.cashDebt || 0);
+    }
+    if (p.status === "pending" || p.status === "processing") {
+      pendingWithdrawal += Number(p.netPayout || 0);
+    } else if (p.status === "paid") {
+      totalWithdrawn += Number(p.netPayout || 0);
+    }
+  }
+
+  const availableBalance = Math.max(rawAvailableBalance - onDemandConsumed, 0);
   const held = pendingBalance + availableBalance;
   const netPayout = Math.max(availableBalance - debt, 0);
   return {
@@ -346,6 +434,11 @@ async function ownerPosition(ownerId) {
     availableLabel: formatVnd(availableBalance),
     netPayout,
     netPayoutLabel: formatVnd(netPayout),
+    pendingWithdrawal,
+    pendingWithdrawalLabel: formatVnd(pendingWithdrawal),
+    totalWithdrawn,
+    totalWithdrawnLabel: formatVnd(totalWithdrawn),
+    rateLabel: percentLabel(rate.resolveRate()),
   };
 }
 
@@ -775,6 +868,7 @@ async function adjust(actorId, body, ip) {
 module.exports = {
   appendLine,
   recordPaidBooking,
+  recordPaidSale,
   recordRefund,
   marksOf,
   isVoid,

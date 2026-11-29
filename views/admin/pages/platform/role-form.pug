@@ -1,6 +1,49 @@
 extends ../../layouts/admin.pug
 include ../../../mixins/alert.pug
 
+block head
+  style.
+    .rf-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .rf-holders {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .rf-holder-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 13px;
+    }
+    .pr-group {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-top: 14px;
+    }
+    .pr-group header {
+      margin-top: 0 !important;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .pr-row:last-child {
+      border-bottom: none;
+      padding-bottom: 4px;
+    }
+
 block main
   -
     const pmPermissions = []
@@ -34,83 +77,107 @@ block main
   +alert-success(3000)
   +alert-error(5000)
 
-  header.pf-head
+  header.ad-page
     div
-      p.pf-kicker
-        a(href="/admin/roles") Vai trò
-      h1.pf-title= role.name
-      p.pf-sub= role.description || "Chưa có câu mô tả."
+      p.ad-crumb
+        a(href="/admin/roles" style="color:#059669;font-weight:700;") ← Quay lại danh sách Vai trò
+      h1= role.name
+      p.ad-lead= role.description || "Thiết lập chi tiết các quyền hạn chức năng cho vai trò này."
+    .ad-page-actions(style="display:flex;gap:8px;flex-wrap:wrap;")
+      a.ad-btn.is-ghost(href=`/admin/admins?roleFilter=${role.code}`)
+        i.bi.bi-people(style="margin-right:6px;")
+        | Xem #{userCount} quản trị viên
 
-  section.sz-card.sz-panel.pm-profile
+  section.rf-card.pm-profile
     .pm-badges
       if role.is_system
-        span.pm-badge.is-system Vai trò hệ thống
+        span.pm-badge.is-system
+          i.bi.bi-lock-fill(style="margin-right:5px;")
+          | Vai trò hệ thống (#{role.code})
       else
-        span.pm-badge Vai trò tùy chỉnh
-      if can("user:view")
-        a.pm-badge(href=`/admin/users?role=${role.code}`) #{userCount} tài khoản đang dùng
-      else
-        span.pm-badge #{userCount} tài khoản đang dùng
+        span.pm-badge
+          i.bi.bi-sliders(style="margin-right:5px;")
+          | Vai trò tùy chỉnh (#{role.code})
+      a.pm-badge(href=`/admin/admins?roleFilter=${role.code}`) #{userCount} tài khoản đang giữ vai trò này
       span.pm-badge
-        | Đã cấp 
+        | Đã cấp&nbsp;
         strong#pm-count #{granted}/#{pmPermissions.length}
-        |  quyền
-    p#pm-menu.pm-menu-line Vai trò này thấy: đang đọc menu.
+        | &nbsp;quyền hạn
+    p#pm-menu.pm-menu-line Vai trò này thấy: đang đọc menu...
     if role.is_system
-      p.pm-hint Đây là vai trò có sẵn. Không sửa quyền tại đây. Hãy tạo vai trò mới nếu cần bộ việc khác.
-        |
-        a(href="/admin/roles?tao=1")  Tạo vai trò tùy chỉnh
-    .pm-profile-grid
+      .hh-alert(style="margin:12px 0;")
+        i.bi.bi-shield-lock(style="margin-right:6px;")
+        | Đây là vai trò chuẩn của hệ thống nên các quyền mặc định được khóa bảo vệ. Nếu muốn tùy biến bộ quyền riêng cho nhân viên, bạn hãy&nbsp;
+        a(href="/admin/roles?tao=1" style="font-weight:700;text-decoration:underline;") Tạo vai trò tùy chỉnh mới
+        | .
+    .pm-profile-grid(style="margin-top:12px;")
       label
-        span Tên
+        span Tên vai trò
         input#pm-name.sz-input(type="text" value=role.name required maxlength="80" autocomplete="off" disabled=role.is_protected)
       label
-        span Mô tả
-        textarea#pm-desc.sz-input(maxlength="300" disabled=role.is_protected)= role.description
+        span Mô tả vai trò
+        input#pm-desc.sz-input(type="text" maxlength="300" value=role.description || "" disabled=role.is_protected placeholder="Mô tả phạm vi công việc của vai trò này")
 
-  section.sz-card.sz-panel.pm-board
-    #pm-tools
+    if holders && holders.length
+      div(style="margin-top:16px;padding-top:14px;border-top:1px dashed #e2e8f0;")
+        .small.fw-bold(style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;") Nhân sự đang giữ vai trò này (#{holders.length})
+        .rf-holders
+          each h in holders
+            a.rf-holder-chip(href=`/admin/admins?q=${encodeURIComponent(h.email)}`)
+              strong(style="color:#0f172a;")= h.fullName
+              span(style="color:#64748b;")= h.email
+
+  section.rf-card.pm-board
+    .d-flex.justify-content-between.align-items-center.flex-wrap.gap-2(style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;")
+      div
+        h2(style="margin:0;font-size:18px;font-weight:800;") Danh sách quyền hạn chức năng
+        p.ad-lead(style="margin:2px 0 0;font-size:13px;") Tích chọn từng quyền hoặc bấm "Chọn tất cả" ở từng phân hệ. Thanh lưu thay đổi sẽ tự động xuất hiện ở cuối màn hình.
+      #pm-tools
     #pm-list
       .pm-skel
       .pm-skel
-    p#pm-empty.pm-hint(hidden) Không có quyền nào khớp chữ bạn tìm.
+    p#pm-empty.pm-hint(hidden) Không có quyền nào khớp từ khóa bạn tìm.
     #pm-error(hidden)
       strong Không tải được danh sách quyền.
-      button#pm-retry.sz-btn(type="button") Thử lại
+      button#pm-retry.ad-btn.is-ghost(type="button") Thử lại
     noscript
       p.pm-hint Bật JavaScript để xem và sửa quyền.
 
   .pm-savebar#pm-save(hidden)
     p#pm-save-text(aria-live="polite") Có 0 thay đổi chưa lưu
-    div
-      button#pm-revert.sz-btn(type="button") Hoàn tác
-      button#pm-save-btn.sz-btn.sz-btn-green(type="button") Lưu thay đổi
+    div(style="display:flex;gap:8px;")
+      button#pm-revert.ad-btn.is-ghost(type="button") Hoàn tác
+      button#pm-save-btn.ad-btn(type="button") Lưu thay đổi phân quyền
 
-  dialog.pf-dialog.pm-confirm#pm-confirm
+  dialog.ad-modal.pm-confirm#pm-confirm
     .pf-dialog-head
-      h2 Xác nhận lưu
-      button(type="button" data-close aria-label="Đóng") ×
+      h2 Xác nhận lưu phân quyền
+      button.ad-icon-btn(type="button" data-close style="display:inline-grid;") ×
     p#pm-confirm-lead
     ul.pm-diff#pm-confirm-body
     p.pm-dialog-error#pm-confirm-error(role="alert")
-    .pf-dialog-actions
-      button.sz-btn(type="button" data-close) Quay lại
-      button#pm-confirm-save.sz-btn.sz-btn-green(type="button") Lưu thay đổi
+    .ad-modal-actions
+      button.ad-btn.is-ghost(type="button" data-close) Quay lại
+      button#pm-confirm-save.ad-btn(type="button") Xác nhận lưu
 
   if !role.is_system
-    section.sz-card.sz-panel
-      form(method="post" action=`/admin/roles/${role._id}/delete` data-confirm=`Xóa vai trò ${role.name}?`)
-        p.sz-muted Xóa được ngay nếu không còn tài khoản. Nếu còn, chọn vai trò để chuyển họ sang.
-        label Chuyển tài khoản sang
-          select.sz-select(name="transfer_role_id")
-            option(value="") Không chuyển
+    section.rf-card(style="border-color:#fecaca;background:#fffafa;")
+      .d-flex.justify-content-between.align-items-center.flex-wrap.gap-3(style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;")
+        div
+          h2(style="margin:0 0 4px;font-size:16px;font-weight:800;color:#991b1b;") Xóa vai trò tùy chỉnh này
+          p.ad-lead(style="margin:0;font-size:13px;") Nếu đang có quản trị viên giữ vai trò này, hãy chọn vai trò mới để chuyển họ sang trước khi xóa.
+        form(method="post" action=`/admin/roles/${role._id}/delete` data-confirm=`Xóa vai trò ${role.name}?` style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;")
+          select(name="transfer_role_id" style="min-width:210px;")
+            option(value="") -- Chọn vai trò chuyển giao (nếu có) --
             each item in otherRoles
-              if String(item._id) !== String(role._id)
-                option(value=item._id)= item.label
-        button.sz-btn.sz-btn-outline-danger(type="submit") Xóa vai trò
+              if String(item._id) !== String(role._id) && !["OWNER", "USER"].includes(item.code)
+                option(value=item._id) Chuyển sang: #{item.label}
+          button.ad-btn.is-danger(type="submit")
+            i.bi.bi-trash(style="margin-right:6px;")
+            | Xóa vai trò
 
   script#pm-data(type="application/json")!= JSON.stringify(pmPayload).replace(/</g, "\\u003c")
 
 block script
-  script(src="/admin/js/permission-map.js")
-  script(src="/admin/js/permission-list.js")
+  script(src="/admin/js/permission-map.js?v=20261130b")
+  script(src="/admin/js/permission-list.js?v=20261130b")

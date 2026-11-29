@@ -1,85 +1,250 @@
 extends ../../layouts/admin.pug
 include ../../../mixins/alert.pug
 
+block head
+  style.
+    .rb-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .rb-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .rb-card:hover {
+      border-color: #a7f3d0;
+      box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.08);
+    }
+    .rb-card.is-custom {
+      border-left: 4px solid #059669;
+    }
+    .rb-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .rb-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #f1f5f9;
+      color: #334155;
+    }
+    .rb-tag.is-custom {
+      background: #ecfdf5;
+      color: #047857;
+    }
+    .rb-tag.is-code {
+      font-family: ui-monospace, Consolas, monospace;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      color: #475569;
+    }
+    .rb-title {
+      margin: 8px 0 4px;
+      font-size: 19px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .rb-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: #64748b;
+      line-height: 1.5;
+    }
+    .rb-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border-radius: 10px;
+      border: 1px solid #f1f5f9;
+    }
+    .rb-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .rb-bar > span {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #059669);
+      border-radius: inherit;
+    }
+    .rb-perms {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .rb-perms li {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      color: #047857;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .rb-perms li.is-more {
+      background: #f1f5f9;
+      color: #475569;
+    }
+    .rb-card-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px dashed #e2e8f0;
+    }
+    .rb-section-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #334155;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 8px 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
 block main
   +alert-success(3000)
   +alert-error(5000)
 
-  header.pf-head
+  -
+    const consoleRoles = (roles || []).filter((r) => r.isConsoleRole)
+    const platformRoles = (roles || []).filter((r) => !r.isConsoleRole)
+
+  header.ad-page
     div
-      p.pf-kicker Hệ thống
-      h1.pf-title Vai trò
-      p.pf-sub Mỗi tài khoản mang một vai trò. Vai trò quyết định người đó được làm gì trên trang quản trị.
-    button.sz-btn.sz-btn-green(type="button" data-open="dialog-role") Thêm vai trò
+      p.ad-crumb Hệ thống / Phân quyền &amp; Nhân sự
+      h1 Vai trò &amp; Ma trận Phân quyền
+      p.ad-lead Thiết lập các nhóm vai trò và bật/tắt chi tiết từng quyền hạn chức năng trên trang quản trị.
+    .ad-page-actions(style="display:flex;gap:8px;flex-wrap:wrap;")
+      a.ad-btn.is-ghost(href="/admin/admins")
+        i.bi.bi-people(style="margin-right:6px;")
+        | Danh sách Quản trị viên
+      button.ad-btn(type="button" data-open="dialog-role")
+        i.bi.bi-plus-lg(style="margin-right:6px;")
+        | Thêm vai trò tùy chỉnh
 
-  nav.ad-tabs
+  nav.ad-tabs.hh-tabs
     a(href="/admin/admins") Quản trị viên
-    a.is-on(href="/admin/roles") Vai trò
+    a.is-on(href="/admin/roles") Vai trò &amp; Phân quyền (#{consoleRoles.length})
 
-  details.pm-guide
-    summary Cách hoạt động
-    ol.pm-steps
-      li
-        i.bi.bi-person(aria-hidden="true")
-        div
-          strong Tài khoản
-          span Người đăng nhập vào trang quản trị.
-      li
-        i.bi.bi-person-badge(aria-hidden="true")
-        div
-          strong Vai trò
-          span Tấm thẻ người đó đang mang, ví dụ Hỗ trợ hoặc Quản trị.
-      li
-        i.bi.bi-check2-square(aria-hidden="true")
-        div
-          strong Quyền
-          span Những việc tấm thẻ đó được phép làm.
-    p.pm-hint Ví dụ: vai trò Hỗ trợ chỉ được xem sổ cái. Nhân viên mang vai trò này mở được sổ cái, nhưng không thấy nút ghi dòng điều chỉnh.
+  .hh-alert(role="status")
+    i.bi.bi-info-circle-fill(style="margin-right:8px;")
+    | Mỗi quản trị viên mang một <strong>Vai trò</strong>. Vai trò quyết định menu nào được hiển thị và thao tác nào được phép thực hiện. Bạn có thể tạo thêm <strong>Vai trò tùy chỉnh</strong> (VD: Kế toán, CSKH, Vận hành) để phân quyền chi tiết.
 
-  if roles.length
-    .pm-role-grid
-      each role in roles
-        article.pm-role-card
-          .pm-badges
-            span.pm-badge(class=role.is_system ? "is-system" : "")= role.kind
-            button.pm-help(type="button" aria-expanded="false" aria-controls=`tip-${role._id}` aria-label=`Mã nội bộ của ${role.name}`) ?
-            span.pm-tip(id=`tip-${role._id}` hidden) Mã nội bộ: #{role.code}. Mã này dùng khi lọc tài khoản, không cần nhớ.
-          h2= role.name
-          p= role.description || "Chưa có câu mô tả."
-          if can("user:view")
-            a.pm-count-link(href=`/admin/users?role=${role.code}`) #{role.userCount} tài khoản đang dùng
-          else
-            p.pm-count-link #{role.userCount} tài khoản đang dùng
-          if role.highlights.length
-            ul.pm-highlights
-              each label in role.highlights
-                li= label
-              if role.more
-                li.pm-more và #{role.more} việc khác
-          else
-            p.pm-hint Chưa được làm gì trên trang quản trị.
-          a.sz-btn.sz-btn-sm(href=`/admin/roles/${role._id}`) Xem và sửa quyền
+  h2.rb-section-title
+    i.bi.bi-shield-check(style="color:#059669;")
+    | Vai trò Quản trị hệ thống (#{consoleRoles.length})
+
+  if consoleRoles.length
+    .rb-grid
+      each role in consoleRoles
+        - const pct = role.totalPermissions > 0 ? Math.round((role.permissionCount / role.totalPermissions) * 100) : 0
+        article.rb-card(class=!role.is_system ? "is-custom" : "")
+          div
+            .rb-card-top
+              span.rb-tag(class=!role.is_system ? "is-custom" : "")
+                i.bi(class=role.is_system ? "bi-lock-fill" : "bi-sliders")
+                = role.kind
+              span.rb-tag.is-code= role.code
+            h3.rb-title= role.name
+            p.rb-desc= role.description || "Vai trò phân quyền truy cập hệ thống quản trị SportZone."
+
+            .mt-3(style="margin-top:14px;")
+              .rb-meta-row
+                span
+                  i.bi.bi-people-fill(style="color:#059669;margin-right:5px;")
+                  a(href=`/admin/admins?roleFilter=${role.code}` style="color:#047857;text-decoration:underline;") #{role.userCount} quản trị viên
+                span(style="color:#0f172a;") #{role.permissionCount}/#{role.totalPermissions} quyền (#{pct}%)
+              .rb-bar
+                span(style=`width:${pct}%`)
+
+            if role.highlights && role.highlights.length
+              ul.rb-perms(style="margin-top:12px;")
+                each label in role.highlights
+                  li= label
+                if role.more
+                  li.is-more +#{role.more} quyền khác
+            else
+              p.ad-lead(style="margin-top:12px;font-size:13px;") Chưa cấp quyền nào. Bấm vào chi tiết để tích chọn quyền.
+
+          .rb-card-foot
+            a.ad-btn(href=`/admin/roles/${role._id}` style="flex:1;justify-content:center;")
+              i.bi(class=role.is_system ? "bi-eye" : "bi-check2-square" style="margin-right:6px;")
+              = role.is_system ? "Xem chi tiết quyền" : "Thiết lập & Sửa quyền"
+            if !role.is_system && role.userCount === 0
+              form(method="post" action=`/admin/roles/${role._id}/delete` data-confirm=`Xóa vai trò tùy chỉnh "${role.name}"?` style="margin:0;")
+                button.ad-btn.is-danger(type="submit" title="Xóa vai trò")
+                  i.bi.bi-trash
   else
-    .pf-empty
-      strong Chưa có vai trò nào
-      p Bấm Thêm vai trò để tạo một vai trò mới cho nhân viên.
+    .ad-empty
+      strong Chưa có vai trò quản trị nào
+      p Bấm Thêm vai trò tùy chỉnh để tạo vai trò mới.
 
-  dialog.pf-dialog#dialog-role
+  if platformRoles.length
+    details.pm-guide(style="margin-top:12px;")
+      summary
+        i.bi.bi-people(style="margin-right:6px;")
+        | Vai trò người dùng nền tảng (Chủ sân &amp; Khách hàng — #{platformRoles.length} vai trò)
+      p.ad-lead(style="margin:8px 0 14px;") Hai vai trò này dành cho Chủ sân (đăng nhập cổng `/owner`) và Khách hàng (ứng dụng đặt sân), không có quyền truy cập trang Quản trị hệ thống (`/admin`).
+      .rb-grid(style="margin-bottom:0;")
+        each role in platformRoles
+          article.rb-card
+            div
+              .rb-card-top
+                span.rb-tag= role.kind
+                span.rb-tag.is-code= role.code
+              h3.rb-title= role.name
+              p.rb-desc= role.description
+            .rb-card-foot
+              a.ad-btn.is-ghost(href=role.code === "OWNER" ? "/admin/accounts/owners" : "/admin/accounts/customers")
+                | Xem #{role.userCount} tài khoản →
+
+  dialog.ad-modal#dialog-role(style="width:min(480px,94vw);")
     form(method="post" action="/admin/roles")
-      .pf-dialog-head
-        h2 Tạo vai trò tùy chỉnh
-        button(type="button" data-close aria-label="Đóng") ×
-      p.pm-hint Vai trò tùy chỉnh do bạn đặt tên và chọn việc được làm. Bốn vai trò có sẵn của hệ thống không sửa quyền được.
-      label Mã
-      input.sz-input(type="text" name="code" required maxlength="40" placeholder="HOTRO" pattern="[A-Za-z][A-Za-z0-9_]{1,40}" aria-describedby="role-code-help")
-      small#role-code-help.pm-hint Viết liền, không dấu, ví dụ HOTRO. Mã không đổi được sau khi tạo.
-      label Tên
-      input.sz-input(type="text" name="name" required maxlength="80" placeholder="Hỗ trợ")
-      label Mô tả
-      textarea.sz-input(name="description" maxlength="300" placeholder="Một câu về việc vai trò này làm")
-      .pf-dialog-actions
-        button.sz-btn(type="button" data-close) Hủy
-        button.sz-btn.sz-btn-green(type="submit") Tạo
+      .pf-dialog-head(style="margin-bottom:8px;")
+        h2(style="margin:0;font-size:20px;") Tạo vai trò tùy chỉnh mới
+        button.ad-icon-btn(type="button" data-close style="display:inline-grid;") ×
+      p.ad-lead(style="margin:0 0 12px;") Sau khi tạo vai trò, hệ thống sẽ mở ngay bảng ma trận quyền để bạn tích chọn các chức năng được phép sử dụng.
+      label Mã định danh vai trò (Viết hoa liền, không dấu) *
+        input(type="text" name="code" required maxlength="40" placeholder="VD: KE_TOAN, CSKH, VAN_HANH" pattern="[A-Za-z][A-Za-z0-9_]{1,40}" style="text-transform:uppercase;font-family:monospace;")
+        small Mã chỉ gồm chữ cái không dấu, số và dấu gạch dưới (_).
+      label Tên hiển thị của vai trò *
+        input(type="text" name="name" required maxlength="80" placeholder="VD: Kế toán đối soát, Chăm sóc khách hàng")
+      label Mô tả nhiệm vụ
+        textarea.sz-input(name="description" rows="3" maxlength="300" placeholder="Mô tả ngắn gọn phạm vi công việc của vai trò này...")
+      .ad-modal-actions
+        button.ad-btn.is-ghost(type="button" data-close) Hủy
+        button.ad-btn(type="submit") Tạo &amp; Thiết lập quyền
 
 block script
   script.

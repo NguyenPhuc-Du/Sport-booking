@@ -737,10 +737,13 @@ select:focus-visible {
 .sz-chart {
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 8px;
-  height: 280px;
-  margin-top: 20px;
-  padding: 18px 10px 0;
+  flex: 1;
+  min-height: 240px;
+  height: auto;
+  margin-top: 16px;
+  padding: 14px 6px 0;
   border-top: 1px solid #f1f5f9;
 }
 
@@ -833,10 +836,13 @@ select:focus-visible {
 }
 
 .sz-chart-mini {
-  height: 148px;
+  flex: 1;
+  min-height: 185px;
+  height: auto;
   margin-top: 12px;
   padding: 10px 0 0;
   gap: 4px;
+  justify-content: flex-end;
 }
 
 .sz-chart-mini .sz-chart-bars,

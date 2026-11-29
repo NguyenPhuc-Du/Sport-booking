@@ -1,20 +1,249 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
+block head
+  style.
+    .sz-wallet-box {
+      background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+      border: 1px solid #a7f3d0;
+      border-radius: 16px;
+      padding: 20px 22px;
+    }
+    .sz-wallet-amount {
+      font-size: 2rem;
+      font-weight: 800;
+      color: #065f46;
+      letter-spacing: -0.5px;
+      line-height: 1.2;
+    }
+    .sz-quick-chip {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sz-quick-chip:hover:not(:disabled) {
+      border-color: #10b981;
+      background: #ecfdf5;
+      color: #065f46;
+    }
+    .sz-quick-chip.is-active {
+      border-color: #059669;
+      background: #059669;
+      color: #ffffff;
+    }
+    .sz-quick-chip:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .sz-mini-bank {
+      border-radius: 16px;
+      padding: 20px 22px;
+      color: #ffffff;
+      background: linear-gradient(135deg, var(--bank-color, #065f46) 0%, #0f172a 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .sz-mini-bank-num {
+      font-family: "JetBrains Mono", "Courier New", monospace;
+      font-size: 1.2rem;
+      font-weight: 800;
+      letter-spacing: 2px;
+      margin: 10px 0 8px;
+    }
+    .sz-formula-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px dashed #e2e8f0;
+      font-size: 0.9rem;
+    }
+    .sz-formula-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .sz-step-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #ecfdf5;
+      color: #059669;
+      font-weight: 800;
+      font-size: 0.8rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid #a7f3d0;
+    }
+    .sz-payout-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      table-layout: fixed;
+    }
+    .sz-payout-table thead th {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      padding: 11px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      background: #f8fafc;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .sz-payout-table thead th:first-child {
+      border-top-left-radius: 10px;
+      border-bottom-left-radius: 10px;
+      padding-left: 14px;
+    }
+    .sz-payout-table thead th:last-child {
+      border-top-right-radius: 10px;
+      border-bottom-right-radius: 10px;
+      padding-right: 14px;
+    }
+    .sz-payout-table tbody td {
+      padding: 14px 10px;
+      vertical-align: middle !important;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 0.87rem;
+      color: #0f172a;
+      overflow-wrap: break-word;
+    }
+    .sz-payout-table tbody td:first-child {
+      padding-left: 14px;
+    }
+    .sz-payout-table tbody td:last-child {
+      padding-right: 14px;
+    }
+    .sz-payout-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .sz-payout-table tbody tr:hover td {
+      background-color: #f8fafc;
+    }
+    .sz-payout-code {
+      font-family: "JetBrains Mono", "Courier New", monospace;
+      font-weight: 800;
+      font-size: 0.85rem;
+      color: #0f172a;
+      display: block;
+      word-break: break-all;
+    }
+    .sz-payout-sub {
+      display: block;
+      font-size: 0.76rem;
+      color: #64748b;
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+    .sz-bank-cell-top {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .sz-bank-tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 700;
+      font-size: 0.73rem;
+      white-space: nowrap;
+    }
+    .sz-bank-acc {
+      font-family: "JetBrains Mono", "Courier New", monospace;
+      font-weight: 700;
+      font-size: 0.84rem;
+      color: #0f172a;
+    }
+    .sz-bank-holder {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.25px;
+      margin-top: 2px;
+    }
+    .sz-payout-more-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 14px;
+      margin-top: 6px;
+      border-top: 1px dashed #e2e8f0;
+    }
+    @media (max-width: 991px) {
+      .sz-payout-table {
+        table-layout: auto;
+        min-width: 780px;
+      }
+    }
+    .sz-payout-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+    .sz-payout-badge.is-pending {
+      background: #fff7ed;
+      color: #c2410c;
+      border: 1px solid #fed7aa;
+    }
+    .sz-payout-badge.is-processing {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+    }
+    .sz-payout-badge.is-paid {
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+    .sz-payout-badge.is-failed {
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+    }
+
 block main
-  +alert-success(3000)
+  +alert-success(4000)
   +alert-error(5000)
+
+  - const bank = (owner && owner.bankAccount) || {}
+  - const hasBank = Boolean(bank.bankName && bank.accountNumber && bank.accountName)
+  - const maxWithdraw = Number((position && position.netPayout) || 0)
+  - const canWithdraw = hasBank && maxWithdraw > 0
+  - const activeColor = (bankInfo && bankInfo.color) || "#065f46"
 
   .d-flex.justify-content-between.align-items-start.flex-wrap.gap-3.mb-4
     div
-      h1.sz-title Ví &amp; Đối soát giải ngân
-      p.sz-subtitle Theo dõi tiền tạm giữ, số dư khả dụng sau hoa hồng 5% và lịch sử nhận chuyển khoản từ nền tảng.
-    a.sz-btn.sz-btn-green(href=`${prefixOwner}/profile`)
-      i.bi.bi-bank
-      | Cập nhật STK ngân hàng
+      h1.sz-title Ví Chủ sân &amp; Giải ngân
+      p.sz-subtitle Chủ động rút tiền doanh thu về tài khoản ngân hàng bất cứ lúc nào ngay sau khi đơn đặt sân hoàn thành.
+    .d-flex.flex-wrap.gap-2
+      a.sz-btn.sz-btn-green(href=`${prefixOwner}/finance/bank-account`)
+        i.bi.bi-bank
+        | #{hasBank ? "Quản lý Tài khoản ngân hàng" : "Thiết lập Tài khoản ngân hàng"}
 
-  - const bank = (owner && owner.bankAccount) || {}
-  .row.g-3.mb-3
+  .row.g-3.mb-4
     .col-12.col-sm-6.col-xl-3
       .sz-card.sz-stat
         .d-flex.justify-content-between.align-items-start
@@ -33,57 +262,303 @@ block main
     .col-12.col-sm-6.col-xl-3
       .sz-card.sz-stat
         .d-flex.justify-content-between.align-items-start
-          span.sz-stat-label TÀI KHOẢN NHẬN TIỀN
-        if bank.accountNumber
-          .sz-stat-value.is-sm.mb-0 #{bank.bankName ? `${bank.bankName} · ` : ""}#{bank.accountNumber}
-        else
-          .sz-stat-value.is-sm.mb-0 Chưa cấu hình
+          span.sz-stat-label CÓ THỂ RÚT NGAY
+        .sz-stat-value.mb-0= position.netPayoutLabel
+
+  .row.g-4.mb-4
+    .col-12.col-lg-7
+      .sz-card.sz-panel.h-100
+        .d-flex.justify-content-between.align-items-center.flex-wrap.gap-2.mb-3
+          div
+            h2.sz-panel-title Đặt lệnh rút tiền về ngân hàng
+            p.sz-panel-sub Rút linh hoạt theo số tiền bạn muốn hoặc rút toàn bộ số dư khả dụng bất kỳ lúc nào.
+          span.sz-badge.sz-badge-ok Rút linh hoạt 24/7
+
+        .sz-wallet-box.mb-3
+          .d-flex.justify-content-between.align-items-center.flex-wrap.gap-2
+            div
+              .small.fw-bold.text-uppercase(style="color:#047857;letter-spacing:0.6px;") HẠN MỨC CÓ THỂ RÚT NGAY
+              .sz-wallet-amount= position.netPayoutLabel
+            if position.pendingWithdrawal > 0
+              .text-end
+                .small.text-muted Đang chờ Admin chuyển
+                .fw-bold.text-warning-emphasis= position.pendingWithdrawalLabel
+
+          .mt-3.pt-2(style="border-top:1px dashed #6ee7b7;")
+            .sz-formula-row
+              span.text-muted Doanh thu online đã hoàn thành (sau trừ #{position.rateLabel || "5%"} phí sàn)
+              strong.text-dark + #{position.availableLabel}
+            .sz-formula-row
+              span.text-muted Cấn trừ công nợ hoa hồng tiền mặt tại sân
+              strong.text-danger − #{position.debtLabel}
+            .sz-formula-row
+              span.fw-bold.text-dark Số tiền thực nhận tối đa có thể rút
+              strong(style="color:#059669;font-size:1.02rem;")= position.netPayoutLabel
+
+        if !hasBank
+          .alert.alert-warning.d-flex.align-items-center.justify-content-between.flex-wrap.gap-2.mb-3
+            div
+              strong Bạn chưa liên kết tài khoản ngân hàng nhận tiền!
+              .small Vui lòng chọn ngân hàng, nhập số tài khoản và tên chủ tài khoản trước khi rút tiền.
+            a.sz-btn.sz-btn-green.sz-btn-sm(href=`${prefixOwner}/finance/bank-account`)
+              | Thiết lập ngay
+
+        form#withdrawForm(action=`${prefixOwner}/finance/payouts/withdraw` method="POST")
+          .mb-3
+            label.sz-label.mb-2 Chọn nhanh mức tiền muốn rút
+            .d-flex.flex-wrap.gap-2
+              button.sz-quick-chip(type="button" data-pct="25" disabled=!canWithdraw) 25%
+              button.sz-quick-chip(type="button" data-pct="50" disabled=!canWithdraw) 50%
+              button.sz-quick-chip(type="button" data-pct="75" disabled=!canWithdraw) 75%
+              button.sz-quick-chip.is-active(type="button" data-pct="100" disabled=!canWithdraw) Rút tối đa 100% (#{position.netPayoutLabel})
+
+          .row.g-3
+            .col-12.col-md-7
+              label.sz-label(for="withdrawAmountInput") Số tiền muốn rút (VNĐ) *
+              input.sz-input#withdrawAmountInput(
+                type="text"
+                name="amount"
+                inputmode="numeric"
+                value=maxWithdraw > 0 ? maxWithdraw : ""
+                placeholder="Nhập số tiền muốn rút (tối thiểu 50.000đ)"
+                data-max=maxWithdraw
+                disabled=!canWithdraw
+                required
+              )
+              small.text-muted.d-block.mt-1#withdrawAmountHint
+                if maxWithdraw > 0
+                  | Sẽ chuyển về tài khoản: <strong class="text-success" id="withdrawFormattedPreview">#{position.netPayoutLabel}</strong>
+                else if position.pendingBalance > 0
+                  | Bạn có #{position.pendingLabel} đang tạm giữ. Khi đơn hoàn thành trận, tiền sẽ tự động mở khóa để rút.
+                else
+                  | Chưa có số dư khả dụng để rút.
+
+            .col-12.col-md-5
+              label.sz-label(for="withdrawNoteInput") Ghi chú lệnh rút (Tuỳ chọn)
+              input.sz-input#withdrawNoteInput(
+                type="text"
+                name="note"
+                maxlength="160"
+                placeholder="VD: Rút doanh thu cuối ngày"
+                disabled=!canWithdraw
+              )
+
+            .col-12.pt-1
+              button.sz-btn.sz-btn-green.w-100.justify-content-center(
+                type="submit"
+                disabled=!canWithdraw
+                style="padding:12px 20px;font-size:0.98rem;"
+              )
+                i.bi.bi-send-check
+                | Gửi yêu cầu rút tiền về #{hasBank ? bank.bankName : "ngân hàng"}
+
+    .col-12.col-lg-5
+      .sz-card.sz-panel.h-100.d-flex.flex-column.justify-content-between
+        div
+          .d-flex.justify-content-between.align-items-center.mb-3
+            div
+              h2.sz-panel-title Tài khoản nhận tiền
+              p.sz-panel-sub Tiền rút sẽ được chuyển khoản vào tài khoản này.
+            a.sz-btn.sz-btn-outline.sz-btn-sm(href=`${prefixOwner}/finance/bank-account`)
+              | #{hasBank ? "Đổi tài khoản" : "Thêm tài khoản"}
+
+          if hasBank
+            .sz-mini-bank.mb-3(style=`--bank-color: ${activeColor}`)
+              .d-flex.justify-content-between.align-items-start
+                div
+                  .small.text-white-50.fw-semibold NGÂN HÀNG THỤ HƯỞNG
+                  .fs-5.fw-extrabold= bank.bankName
+                span.badge.text-bg-success.rounded-pill ĐÃ LIÊN KẾT
+              .sz-mini-bank-num= bank.accountNumber
+              .d-flex.justify-content-between.align-items-end
+                div
+                  .small.text-white-50 CHỦ TÀI KHOẢN
+                  .fw-bold.text-uppercase= bank.accountName
+                if bank.branch
+                  .text-end
+                    .small.text-white-50 CHI NHÁNH
+                    .small.fw-semibold= bank.branch
+          else
+            .p-4.rounded-4.text-center.mb-3(style="background:#f8fafc;border:2px dashed #cbd5e1;")
+              p.fw-bold.mb-1 Chưa cấu hình tài khoản ngân hàng
+              p.text-muted.small.mb-3 Thiết lập ngân hàng (tên IN HOA KHÔNG DẤU, STK chỉ chứa số) để mở khóa tính năng rút tiền.
+              a.sz-btn.sz-btn-green.sz-btn-sm(href=`${prefixOwner}/finance/bank-account`)
+                | Thiết lập tài khoản ngân hàng
+
+          .row.g-2.mb-3
+            .col-6
+              .p-3.rounded-3(style="background:#f8fafc;border:1px solid #e2e8f0;")
+                .small.text-muted Đã giải ngân thành công
+                .fw-extrabold.fs-6.text-success.mt-1= position.totalWithdrawnLabel || "0 ₫"
+            .col-6
+              .p-3.rounded-3(style="background:#f8fafc;border:1px solid #e2e8f0;")
+                .small.text-muted Đang chờ duyệt chuyển
+                .fw-extrabold.fs-6.text-warning-emphasis.mt-1= position.pendingWithdrawalLabel || "0 ₫"
+
+        .p-3.rounded-3(style="background:#f8fafc;border:1px solid #e2e8f0;")
+          .fw-bold.small.text-uppercase.mb-2(style="color:#0f172a;letter-spacing:0.5px;") Cơ chế rút tiền linh hoạt
+          .d-flex.align-items-start.gap-2.mb-2
+            span.sz-step-badge 1
+            .small.text-muted Khi khách thanh toán VNPay nhưng chưa đá, tiền ở mục <strong>Tạm giữ</strong>.
+          .d-flex.align-items-start.gap-2.mb-2
+            span.sz-step-badge 2
+            .small.text-muted Ngay khi đơn chuyển sang <strong>Hoàn thành</strong>, tiền vào mục <strong>Khả dụng</strong> và bạn có thể đặt lệnh rút <strong>bất cứ lúc nào</strong>.
+          .d-flex.align-items-start.gap-2
+            span.sz-step-badge 3
+            .small.text-muted Admin chuyển khoản theo đúng STK đã liên kết, nhập mã UNC ngân hàng và gửi email xác nhận cho bạn.
 
   .sz-card.sz-panel
     .d-flex.justify-content-between.align-items-center.flex-wrap.gap-2.mb-3
       div
-        h2.sz-panel-title Lịch sử phiếu giải ngân
-        p.sz-panel-sub Các đợt đối soát do Admin tạo và xác nhận chuyển khoản (kèm mã giao dịch ngân hàng UNC).
+        h2.sz-panel-title Lịch sử rút tiền &amp; Phiếu giải ngân
+        p.sz-panel-sub Toàn bộ các lệnh rút tiền bạn đã tạo và các đợt đối soát từ hệ thống (kèm mã giao dịch ngân hàng UNC).
       span.sz-badge.sz-badge-muted #{payouts ? payouts.length : 0} phiếu
 
     if payouts && payouts.length
       .table-responsive
-        table.sz-table
+        table.sz-payout-table
           thead
             tr
-              th Mã phiếu
-              th Kỳ đối soát
-              th.sz-num Tiền online
-              th.sz-num Hoa hồng online
-              th.sz-num Cấn trừ TM
-              th.sz-num Thực nhận
-              th Trạng thái
-              th.sz-num Mã UNC / Ngày trả
-          tbody
-            each p in payouts
-              - const statusClass = p.status === "paid" ? "is-approved" : (p.status === "failed" ? "is-cancelled" : (p.status === "processing" ? "is-done" : "is-pending"))
-              tr
+              th(style="width:16%;") Mã phiếu
+              th(style="width:21%;") Hình thức / Thời gian
+              th(style="width:21%;") Tài khoản nhận
+              th.text-end(style="width:10%;") Cấn trừ TM
+              th.text-end(style="width:12%;") Thực nhận
+              th.text-center(style="width:10%;") Trạng thái
+              th.text-end(style="width:10%;") Mã UNC / Ngày
+          tbody#payoutTableBody
+            each p, idx in payouts
+              - const badgeClass = p.status === "paid" ? "is-paid" : (p.status === "failed" ? "is-failed" : (p.status === "processing" ? "is-processing" : "is-pending"))
+              tr(data-payout-row data-idx=idx style=idx >= 5 ? "display:none;" : undefined)
                 td
-                  strong= p.code
-                  span.sz-cell-sub #{p.bookingCount} đơn
-                td= p.periodLabel
-                td.sz-num= p.grossOnlineLabel
-                td.sz-num -#{p.onlineFeeLabel}
-                td.sz-num -#{p.cashDebtLabel}
+                  span.sz-payout-code= p.code
+                  span.sz-payout-sub= p.createdAtLabel
+                td
+                  .fw-bold.text-dark= p.periodLabel
+                  if p.note
+                    span.sz-payout-sub= p.note
+                td
+                  if p.accountNumber
+                    .sz-bank-cell-top
+                      if p.bankName
+                        span.sz-bank-tag= p.bankName
+                      span.sz-bank-acc= p.accountNumber
+                    if p.accountName
+                      span.sz-bank-holder= p.accountName
+                  else
+                    span.text-muted.small= p.bankText
+                td.text-end.fw-bold(style="white-space:nowrap;color:#475569;")
+                  = p.cashDebt > 0 ? `-${p.cashDebtLabel}` : "0 ₫"
                 if p.netPayout > 0
-                  td.sz-num.is-positive= p.netPayoutLabel
+                  td.text-end.fw-extrabold(style="white-space:nowrap;color:#059669;font-size:0.95rem;")= p.netPayoutLabel
                 else if p.ownerOwes > 0
-                  td.sz-num.is-danger Cần nộp #{p.ownerOwesLabel}
+                  td.text-end.fw-bold.text-danger(style="white-space:nowrap;") Cần nộp #{p.ownerOwesLabel}
                 else
-                  td.sz-num= p.netPayoutLabel
-                td
-                  span.sz-status(class=statusClass)= p.statusLabel
-                td.sz-num
+                  td.text-end.fw-bold(style="white-space:nowrap;")= p.netPayoutLabel
+                td.text-center
+                  span.sz-payout-badge(class=badgeClass)= p.statusLabel
+                td.text-end
                   if p.transferRef
                     span.sz-code= p.transferRef
-                    span.sz-cell-sub= p.paidAtLabel
+                    span.sz-payout-sub= p.paidAtLabel
+                  else if p.status === "failed"
+                    span.sz-payout-sub.text-danger.fw-semibold Đã hoàn lại ví
                   else
-                    span.sz-cell-sub Đang chờ chuyển
+                    span.sz-payout-sub Chờ chuyển khoản
+      if payouts.length > 5
+        .sz-payout-more-bar
+          span.small.text-muted#payoutCountHint Đang hiển thị 5 / #{payouts.length} phiếu giải ngân
+          .d-flex.gap-2
+            button.sz-btn.sz-btn-outline.sz-btn-sm#btnLoadMorePayouts(type="button" data-total=payouts.length)
+              i.bi.bi-chevron-down
+              | Xem thêm (+#{Math.min(5, payouts.length - 5)} phiếu)
+            button.sz-btn.sz-btn-outline.sz-btn-sm#btnCollapsePayouts(type="button" style="display:none;")
+              i.bi.bi-chevron-up
+              | Thu gọn
     else
       .sz-empty
-        | Chưa có phiếu giải ngân nào. Khi các đơn hoàn thành và đến kỳ chốt, phiếu đối soát sẽ xuất hiện tại đây.
+        | Chưa có lệnh rút tiền nào. Khi có số dư khả dụng, bạn có thể nhập số tiền ở khung bên trên để rút về ngân hàng bất cứ lúc nào.
+
+block script
+  script.
+    (function () {
+      const amountInput = document.getElementById("withdrawAmountInput");
+      const previewEl = document.getElementById("withdrawFormattedPreview");
+      const chips = document.querySelectorAll("[data-pct]");
+      if (!amountInput) return;
+
+      const maxAmount = Number(amountInput.getAttribute("data-max") || 0);
+
+      function formatVnd(n) {
+        return Number(n || 0).toLocaleString("vi-VN") + " ₫";
+      }
+
+      function updatePreview(val) {
+        if (previewEl) {
+          previewEl.textContent = formatVnd(val);
+        }
+      }
+
+      amountInput.addEventListener("input", () => {
+        const digits = amountInput.value.replace(/\D/g, "");
+        let num = Number(digits || 0);
+        if (maxAmount > 0 && num > maxAmount) num = maxAmount;
+        amountInput.value = digits ? String(num) : "";
+        updatePreview(num);
+        chips.forEach((c) => c.classList.remove("is-active"));
+      });
+
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const pct = Number(chip.getAttribute("data-pct") || 100);
+          if (maxAmount <= 0) return;
+          let target = Math.round((maxAmount * pct) / 100);
+          if (pct === 100) target = maxAmount;
+          else if (target < 50000 && maxAmount >= 50000) target = 50000;
+          amountInput.value = String(target);
+          updatePreview(target);
+          chips.forEach((c) => c.classList.toggle("is-active", c === chip));
+        });
+      });
+
+      const rows = Array.from(document.querySelectorAll("[data-payout-row]"));
+      const btnMore = document.getElementById("btnLoadMorePayouts");
+      const btnCollapse = document.getElementById("btnCollapsePayouts");
+      const countHint = document.getElementById("payoutCountHint");
+      const PAGE_STEP = 5;
+      let visibleCount = Math.min(PAGE_STEP, rows.length);
+
+      function syncPayoutRows() {
+        rows.forEach((row, idx) => {
+          row.style.display = idx < visibleCount ? "" : "none";
+        });
+        if (countHint) {
+          countHint.textContent = `Đang hiển thị ${visibleCount} / ${rows.length} phiếu giải ngân`;
+        }
+        if (btnMore) {
+          const remaining = rows.length - visibleCount;
+          if (remaining > 0) {
+            btnMore.style.display = "";
+            btnMore.innerHTML = `<i class="bi bi-chevron-down"></i> Xem thêm (+${Math.min(PAGE_STEP, remaining)} phiếu)`;
+          } else {
+            btnMore.style.display = "none";
+          }
+        }
+        if (btnCollapse) {
+          btnCollapse.style.display = visibleCount > PAGE_STEP ? "" : "none";
+        }
+      }
+
+      if (btnMore) {
+        btnMore.addEventListener("click", () => {
+          visibleCount = Math.min(rows.length, visibleCount + PAGE_STEP);
+          syncPayoutRows();
+        });
+      }
+      if (btnCollapse) {
+        btnCollapse.addEventListener("click", () => {
+          visibleCount = Math.min(PAGE_STEP, rows.length);
+          syncPayoutRows();
+        });
+      }
+    })();

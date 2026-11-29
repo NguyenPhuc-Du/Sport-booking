@@ -76,6 +76,10 @@ gan("customers");
 const admins = express.Router();
 admins.get("/", authorize("admin:view"), controller.admins);
 admins.post("/", authorize("user:create"), validate.create, controller.createAdmin);
+admins.post("/:id/edit", authorize("user:update"), controller.updateAdmin);
+admins.post("/:id/role", authorize("user:change_role"), controller.changeAdminRole);
+admins.post("/:id/status", authorize("user:lock"), controller.toggleAdminStatus);
+admins.post("/:id/password", authorize("user:reset_password"), validateAccount.matKhau, controller.resetAdminPassword);
 admins.post("/:id/delete", authorize("system:override"), controller.removeAdmin);
 
 const profile = express.Router();

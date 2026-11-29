@@ -10,6 +10,7 @@ const rate = require("./rate.service");
 const { formatVnd, percentLabel } = require("./present");
 const { CYCLES, byCode, isoDate } = require("./catalog");
 const { nho, huyCache, PHIEN_MS } = require("./bo-nho");
+const { toUpperNoAccent } = require("../../helpers/vietnam-banks");
 
 const PAYOUT_STATUS_LABELS = {
   pending: "Chờ chuyển",
@@ -167,7 +168,7 @@ function nhanTrangThaiKy(row) {
   return { ten: "Đã chốt", lop: "is-chot" };
 }
 
-function reportRow(owner, lines, marks, statuses = new Map()) {
+function reportRow(owner, lines, marks, statuses = new Map(), onDemandConsumed = 0) {
   const payments = lines.filter(
     (row) => row.type === "payment" && ledger.netPaymentAmount(row, marks) > 0,
   );
@@ -185,6 +186,10 @@ function reportRow(owner, lines, marks, statuses = new Map()) {
     (row) => ledger.commissionState(row, marks) === "open",
   );
   const parts = openParts(lines, marks, statuses);
+  const availableBalance = Math.max(parts.availableBalance - onDemandConsumed, 0);
+  const net = availableBalance - parts.debt;
+  const netPayout = Math.max(net, 0);
+  const ownerOwes = Math.max(-net, 0);
   const revenue = sumBy(payments, (row) => ledger.netPaymentAmount(row, marks));
   const fee = sumBy(alive, (row) => ledger.netCommissionAmount(row, marks));
   const collectedSum = sumBy(collected, (row) =>
@@ -209,17 +214,17 @@ function reportRow(owner, lines, marks, statuses = new Map()) {
     openLabel: formatVnd(openSum),
     pendingBalance: parts.pendingBalance,
     pendingLabel: formatVnd(parts.pendingBalance),
-    availableBalance: parts.availableBalance,
-    availableLabel: formatVnd(parts.availableBalance),
+    availableBalance,
+    availableLabel: formatVnd(availableBalance),
     debt: parts.debt,
     debtLabel: formatVnd(parts.debt),
-    netPayout: parts.netPayout,
-    netPayoutLabel: formatVnd(parts.netPayout),
-    ownerOwes: parts.ownerOwes,
-    ownerOwesLabel: formatVnd(parts.ownerOwes),
-    canSettle: parts.availablePlatform.length > 0 || parts.openCash.length > 0,
+    netPayout,
+    netPayoutLabel: formatVnd(netPayout),
+    ownerOwes,
+    ownerOwesLabel: formatVnd(ownerOwes),
+    canSettle: availableBalance > 0 || parts.openCash.length > 0,
     closed:
-      parts.availablePlatform.length === 0 &&
+      availableBalance === 0 &&
       parts.openCash.length === 0 &&
       parts.pendingBalance === 0,
   };
@@ -228,7 +233,7 @@ function reportRow(owner, lines, marks, statuses = new Map()) {
 }
 
 async function report(period) {
-  const [owners, lines] = await Promise.all([
+  const [owners, lines, onDemandPayouts] = await Promise.all([
     User.find({ role: "OWNER" })
       .select("fullName email bankAccount")
       .sort({ fullName: 1 })
@@ -248,7 +253,19 @@ async function report(period) {
         "type owner_id booking_id amount effect rate collected created_at settled_booking_ids",
       )
       .lean(),
+    Payout.find({ cycle: "on_demand", status: { $ne: "failed" } })
+      .select("ownerId netPayout cashDebt")
+      .lean(),
   ]);
+
+  const consumedByOwner = new Map();
+  onDemandPayouts.forEach((p) => {
+    const k = String(p.ownerId || "");
+    consumedByOwner.set(
+      k,
+      (consumedByOwner.get(k) || 0) + Number(p.netPayout || 0) + Number(p.cashDebt || 0),
+    );
+  });
 
   const from = period.from.getTime();
   const to = period.to.getTime();
@@ -270,44 +287,78 @@ async function report(period) {
   });
 
   return owners.flatMap((owner) => {
+    const k = String(owner._id);
     const row = reportRow(
       owner,
-      byOwner.get(String(owner._id)) || [],
+      byOwner.get(k) || [],
       marks,
       statuses,
+      consumedByOwner.get(k) || 0,
     );
     return row ? [row] : [];
   });
 }
 
+function formatDateVi(iso) {
+  const raw = String(iso || "").trim();
+  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : raw || "—";
+}
+
 function presentPayout(doc) {
   const bank = doc.bankSnapshot || {};
-  const bankText = [bank.bankName, bank.accountNumber, bank.accountName]
+  const bankName = String(bank.bankName || "").trim();
+  const accountNumber = String(bank.accountNumber || "").replace(/\D/g, "");
+  const accountName = toUpperNoAccent(bank.accountName || "");
+  const bankText = [bankName, accountNumber, accountName]
     .filter(Boolean)
     .join(" · ");
+  const isOnDemand = doc.cycle === "on_demand";
+  const fromVi = formatDateVi(doc.periodFrom);
+  const toVi = formatDateVi(doc.periodTo);
   return {
     id: String(doc._id),
     code: doc.code,
     ownerName: doc.ownerId?.fullName || "—",
-    periodLabel: `${doc.periodFrom} → ${doc.periodTo}`,
+    cycle: doc.cycle || "weekly",
+    isOnDemand,
+    periodLabel: isOnDemand
+      ? `Rút theo yêu cầu · ${fromVi}`
+      : `${fromVi} → ${toVi}`,
     grossOnlineLabel: formatVnd(doc.grossOnline || 0),
     onlineFeeLabel: formatVnd(doc.onlineFee || 0),
+    cashDebt: Number(doc.cashDebt || 0),
     cashDebtLabel: formatVnd(doc.cashDebt || 0),
     netPayout: doc.netPayout || 0,
     netPayoutLabel: formatVnd(doc.netPayout || 0),
     ownerOwes: doc.ownerOwes || 0,
     ownerOwesLabel: formatVnd(doc.ownerOwes || 0),
     bookingCount: (doc.bookingIds || []).length,
+    bankName,
+    accountNumber,
+    accountName,
     bankText: bankText || "Chưa cập nhật STK",
     status: doc.status,
     statusLabel: PAYOUT_STATUS_LABELS[doc.status] || doc.status,
     transferRef: doc.transferRef || "",
     note: doc.note || "",
     createdAtLabel: doc.createdAt
-      ? new Date(doc.createdAt).toLocaleString("vi-VN")
+      ? new Date(doc.createdAt).toLocaleString("vi-VN", {
+          hour: "2-digit",
+          minute: "2-digit",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        })
       : "—",
     paidAtLabel: doc.paidAt
-      ? new Date(doc.paidAt).toLocaleString("vi-VN")
+      ? new Date(doc.paidAt).toLocaleString("vi-VN", {
+          hour: "2-digit",
+          minute: "2-digit",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        })
       : "—",
   };
 }
@@ -316,7 +367,7 @@ async function listPayouts(filter = {}) {
   const rows = await Payout.find(filter)
     .populate("ownerId", "fullName")
     .sort({ createdAt: -1 })
-    .limit(30)
+    .limit(100)
     .lean();
   return rows.map(presentPayout);
 }
@@ -493,6 +544,10 @@ async function updatePayoutStatus(actorId, payoutId, body) {
   payout.processedBy = actorId;
   if (status === "paid") payout.paidAt = new Date();
   await payout.save();
+
+  if (status === "failed") {
+    await Ledger.deleteMany({ payout_id: payout._id });
+  }
   huyCache();
 
   if (status === "paid" || status === "failed") {
@@ -579,6 +634,131 @@ async function completeTransactionRefund(actorId, txId, body = {}) {
   return tx;
 }
 
+async function requestOwnerPayout(ownerId, body = {}) {
+  const owner = await User.findOne({ _id: ownerId, role: "OWNER" }).lean();
+  if (!owner) throw new ServiceError("Không tìm thấy tài khoản chủ sân");
+
+  const bank = owner.bankAccount || {};
+  if (!bank.bankName || !bank.accountNumber || !bank.accountName) {
+    throw new ServiceError(
+      "Vui lòng thiết lập Tài khoản ngân hàng nhận tiền trước khi gửi yêu cầu rút tiền",
+    );
+  }
+
+  const position = await ledger.ownerPosition(ownerId);
+  if (position.netPayout <= 0) {
+    if (position.pendingBalance > 0) {
+      throw new ServiceError(
+        `Bạn đang có ${position.pendingLabel} tiền tạm giữ từ các đơn chưa hoàn thành trận. Tiền sẽ chuyển sang khả dụng để rút ngay sau khi đơn hoàn thành.`,
+      );
+    }
+    throw new ServiceError("Hiện tại bạn chưa có số dư khả dụng để rút");
+  }
+
+  const rawAmount = String(body.amount || "").replace(/[^\d]/g, "");
+  const requestedAmount =
+    body.withdrawAll === "1" || !rawAmount
+      ? position.netPayout
+      : Math.round(Number(rawAmount) || 0);
+
+  if (requestedAmount <= 0) {
+    throw new ServiceError("Vui lòng nhập số tiền muốn rút hợp lệ");
+  }
+  const minWithdraw = Math.min(50000, position.netPayout);
+  if (requestedAmount < minWithdraw) {
+    throw new ServiceError(
+      `Số tiền rút tối thiểu là ${formatVnd(minWithdraw)}`,
+    );
+  }
+  if (requestedAmount > position.netPayout) {
+    throw new ServiceError(
+      `Số tiền yêu cầu rút (${formatVnd(requestedAmount)}) vượt quá số dư thực nhận có thể rút (${position.netPayoutLabel})`,
+    );
+  }
+
+  // Offset open cash commission debt if present
+  const lines = await Ledger.find({ owner_id: owner._id }).lean();
+  const marks = await marksFor(lines);
+  const openCashRows = lines.filter(
+    (row) =>
+      row.type === "commission" &&
+      !row.collected &&
+      !ledger.isVoid(row, marks) &&
+      ledger.commissionState(row, marks) === "open" &&
+      ledger.netCommissionAmount(row, marks) > 0,
+  );
+  const settledCashIds = openCashRows
+    .map((row) => row.booking_id)
+    .filter(Boolean);
+  const cashDebt = position.debt;
+
+  const currentRate = rate.resolveRate() || 0.05;
+  const netConsumedOnline = requestedAmount + cashDebt;
+  const grossOnline =
+    currentRate < 1
+      ? Math.round(netConsumedOnline / (1 - currentRate))
+      : netConsumedOnline;
+  const onlineFee = Math.max(grossOnline - netConsumedOnline, 0);
+
+  const todayIso = isoDate(new Date());
+  const payoutCode = `PO${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
+  const customNote = String(body.note || "").trim().slice(0, 200);
+  const defaultNote =
+    cashDebt > 0
+      ? `Chủ sân yêu cầu rút tiền (đã cấn trừ ${formatVnd(cashDebt)} nợ hoa hồng TM)`
+      : "Chủ sân yêu cầu rút tiền theo nhu cầu";
+
+  const payout = await Payout.create({
+    code: payoutCode,
+    ownerId: owner._id,
+    periodFrom: todayIso,
+    periodTo: todayIso,
+    cycle: "on_demand",
+    grossOnline,
+    onlineFee,
+    cashDebt,
+    netPayout: requestedAmount,
+    ownerOwes: 0,
+    bookingIds: settledCashIds,
+    bankSnapshot: {
+      bankName: bank.bankName || "",
+      accountNumber: bank.accountNumber || "",
+      accountName: bank.accountName || "",
+      branch: bank.branch || "",
+    },
+    status: "pending",
+    note: customNote || defaultNote,
+    createdBy: owner._id,
+  });
+
+  if (settledCashIds.length > 0 && cashDebt > 0) {
+    await ledger.appendLine({
+      type: "adjustment",
+      user_id: owner._id,
+      owner_id: owner._id,
+      payout_id: payout._id,
+      amount: cashDebt,
+      effect: 0,
+      settled_booking_ids: settledCashIds,
+      note: `Cấn trừ hoa hồng tiền mặt khi chủ sân rút tiền (${payoutCode})`,
+    });
+  }
+
+  await ledger.appendLine({
+    type: "withdrawal",
+    user_id: owner._id,
+    owner_id: owner._id,
+    payout_id: payout._id,
+    amount: requestedAmount,
+    effect: -requestedAmount,
+    settled_booking_ids: [],
+    note: `Chủ sân yêu cầu rút tiền #${payoutCode}`,
+  });
+
+  huyCache();
+  return payout;
+}
+
 module.exports = {
   page,
   closePeriod,
@@ -587,4 +767,5 @@ module.exports = {
   updatePayoutStatus,
   completeTransactionRefund,
   listPayouts,
+  requestOwnerPayout,
 };
