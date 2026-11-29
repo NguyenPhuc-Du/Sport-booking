@@ -82,6 +82,8 @@ block main
               name="time_end"
               value=voucher.time_end || ""
             )
+        small.sz-muted(style="margin-top:-6px; margin-bottom:12px; display:block; font-size:12px")
+          | Khung giờ tính theo chuẩn 24h trong ngày (VD: 12h đêm là 00:00, 1h sáng là 01:00)
 
         - const selectedProducts = (voucher.product_ids || []).map(String)
         .vc-field#productField(style=(voucher.apply_scope === "drink" ? "" : "display:none"))
@@ -164,7 +166,7 @@ block main
           - const isVoucherExpired = (voucher.end_date && new Date(voucher.end_date) < new Date()) || (voucher.quantity > 0 && voucher.used_count >= voucher.quantity)
           if isVoucherExpired
             small.sz-muted(style="color:#e11d48; display:block; margin-top:6px; font-size:12px")
-              | ℹ️ Voucher này hiện đang hết hạn hoặc hết lượt. Để kích hoạt lại, bạn hãy tăng giới hạn số lượt dùng hoặc gia hạn thời hạn chương trình.
+              | ℹ️ Lưu ý: Voucher này đã hết hạn thời gian hoặc đã hết lượt dùng. Để kích hoạt lại, bạn cần tăng giới hạn lượt dùng hoặc gia hạn thời gian chương trình.
 
         .vc-modal-foot
           a.vc-btn-cancel(
@@ -220,6 +222,24 @@ block main
         if (discountType) {
           discountType.addEventListener("change", syncDiscount);
           syncDiscount();
+        }
+
+        var form = document.getElementById("form-edit-voucher");
+        if (form) {
+          form.addEventListener("submit", function(e) {
+            var start = document.getElementById("timeStart") ? document.getElementById("timeStart").value.trim() : "";
+            var end = document.getElementById("timeEnd") ? document.getElementById("timeEnd").value.trim() : "";
+            if ((start && !end) || (!start && end)) {
+              e.preventDefault();
+              alert("Vui lòng nhập đủ cả giờ bắt đầu và kết thúc, hoặc để trống cả hai");
+              return false;
+            }
+            if (start && end && end <= start) {
+              e.preventDefault();
+              alert("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
+              return false;
+            }
+          });
         }
       })();
     script(src="/js/script.js")

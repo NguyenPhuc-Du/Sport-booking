@@ -26,18 +26,25 @@ module.exports.payouts = async (req, res) => {
 
 module.exports.index = async (req, res) => {
   const userId = res.locals.user.id;
-  const countCampaign = await finance.countCampaignByOwnerId(userId);
+  const { filter } = finance.buildCampaignFilter(req.query);
+  const countCampaign = await finance.countCampaignByOwnerId(userId, req.query);
   const pagination = paginationHelper(
     { currentPage: 1, limitPage: 4 },
     req.query,
     countCampaign,
   );
-  const campaigns = await finance.getCampaignsByOwnerId(userId, pagination);
+  const campaigns = await finance.getCampaignsByOwnerId(
+    userId,
+    pagination,
+    req.query,
+  );
   res.render("owner/pages/finance/index", {
     pageTitle: "Chương trình khuyến mãi",
     activeMenu: "finance",
     campaigns,
     pagination,
+    filter,
+    totalCampaigns: countCampaign,
   });
 };
 

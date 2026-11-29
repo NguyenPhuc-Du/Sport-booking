@@ -16,12 +16,42 @@ const DAY_LABEL = {
 
 function formatDate(dateObj) {
   if (!dateObj) return "";
-  return new Date(dateObj).toISOString().split("T")[0];
+  const d = new Date(dateObj);
+  if (isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const map = {};
+  parts.forEach((p) => {
+    map[p.type] = p.value;
+  });
+  return `${map.hour}:${map.minute} ${map.day}/${map.month}/${map.year}`;
 }
 
 function formatDateTimeLocal(dateObj) {
   if (!dateObj) return "";
-  return new Date(dateObj).toISOString().slice(0, 16);
+  const d = new Date(dateObj);
+  if (isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const map = {};
+  parts.forEach((p) => {
+    map[p.type] = p.value;
+  });
+  return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
 }
 
 function normalizeProductIds(raw) {
@@ -48,8 +78,22 @@ function mapVoucherDisplay(item) {
   const now = new Date();
   const isOutOfUses = item.quantity > 0 && item.used_count >= item.quantity;
   const isExpiredDate = item.end_date && new Date(item.end_date) < now;
-  if (isOutOfUses || isExpiredDate) {
+
+  // Nếu chủ sân chủ động tạm ngưng -> giữ nguyên trạng thái inactive
+  if (item.status === "inactive") {
+    item.status = "inactive";
+    item.status_label = "tạm ngưng";
+  } else if (isOutOfUses) {
+    // Hết số lượt dùng
     item.status = "expired";
+    item.status_label = "hết lượt";
+  } else if (isExpiredDate) {
+    // Hết thời hạn chương trình
+    item.status = "expired";
+    item.status_label = "hết hạn";
+  } else {
+    item.status = "active";
+    item.status_label = "hoạt động";
   }
 
   item.display_value = new Intl.NumberFormat("vi-VN", {
@@ -120,6 +164,7 @@ function buildVoucherFilter(query = {}) {
   } else if (filter.status === "inactive") {
     find.status = "inactive";
   } else if (filter.status === "expired") {
+    find.status = { $ne: "inactive" };
     find.$or = [
       { status: "expired" },
       { end_date: { $lt: now } },
@@ -129,7 +174,10 @@ function buildVoucherFilter(query = {}) {
     filter.status = "";
   }
 
-  if (["court", "drink", "order"].includes(filter.apply_scope)) {
+  if (filter.apply_scope === "court") {
+    // Tiền sân là mặc định của hệ thống, bao gồm cả các voucher cũ chưa có trường apply_scope
+    find.apply_scope = { $in: ["court", null] };
+  } else if (["drink", "order"].includes(filter.apply_scope)) {
     find.apply_scope = filter.apply_scope;
   } else {
     filter.apply_scope = "";
@@ -141,7 +189,9 @@ function buildVoucherFilter(query = {}) {
     filter.discount_type = "";
   }
 
-  if (["all", "weekday", "weekend"].includes(filter.day_type)) {
+  if (filter.day_type === "all") {
+    find.day_type = { $in: ["all", null] };
+  } else if (["weekday", "weekend"].includes(filter.day_type)) {
     find.day_type = filter.day_type;
   } else {
     filter.day_type = "";
@@ -152,17 +202,86 @@ function buildVoucherFilter(query = {}) {
 
 module.exports.buildVoucherFilter = buildVoucherFilter;
 
-module.exports.countCampaignByOwnerId = async (ownerId) => {
-  return Campaign.countDocuments({ deleted: false, owner_id: ownerId });
+function buildCampaignFilter(query = {}) {
+  const find = { deleted: false };
+  const filter = {
+    keyword: String(query.keyword || "").trim(),
+    status: String(query.status || "").trim(),
+    from_date: String(query.from_date || "").trim(),
+    to_date: String(query.to_date || "").trim(),
+  };
+
+  const andConditions = [];
+
+  if (filter.keyword) {
+    const escaped = filter.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "i");
+    andConditions.push({ $or: [{ name: regex }, { description: regex }] });
+  }
+
+  const now = new Date();
+  if (filter.status === "active") {
+    andConditions.push({ status: "active", end_date: { $gte: now } });
+  } else if (filter.status === "inactive") {
+    andConditions.push({ status: "inactive" });
+  } else if (filter.status === "expired") {
+    andConditions.push({
+      status: { $ne: "inactive" },
+      $or: [{ status: "expired" }, { end_date: { $lt: now } }],
+    });
+  } else {
+    filter.status = "";
+  }
+
+  if (filter.from_date) {
+    const fDate = new Date(filter.from_date);
+    if (!isNaN(fDate.getTime())) {
+      andConditions.push({ start_date: { $gte: fDate } });
+    } else {
+      filter.from_date = "";
+    }
+  }
+
+  if (filter.to_date) {
+    const tDate = new Date(filter.to_date);
+    if (!isNaN(tDate.getTime())) {
+      andConditions.push({ start_date: { $lte: tDate } });
+    } else {
+      filter.to_date = "";
+    }
+  }
+
+  if (andConditions.length > 0) {
+    find.$and = andConditions;
+  }
+
+  return { find, filter };
+}
+
+module.exports.buildCampaignFilter = buildCampaignFilter;
+
+module.exports.countCampaignByOwnerId = async (ownerId, query = {}) => {
+  const { find } = buildCampaignFilter(query);
+  find.owner_id = ownerId;
+  return Campaign.countDocuments(find);
 };
 
-module.exports.getCampaignsByOwnerId = async (ownerId, pagination) => {
-  const campaigns = await Campaign.find({ deleted: false, owner_id: ownerId })
+module.exports.getCampaignsByOwnerId = async (
+  ownerId,
+  pagination,
+  query = {},
+) => {
+  const { find } = buildCampaignFilter(query);
+  find.owner_id = ownerId;
+  let q = Campaign.find(find)
     .populate("venue_id", "name")
-    .sort({ createdAt: -1 })
-    .skip(pagination.skipPage)
-    .limit(pagination.limitPage)
-    .lean();
+    .sort({ createdAt: -1 });
+
+  if (pagination) {
+    q = q.skip(pagination.skipPage).limit(pagination.limitPage);
+  }
+
+  const campaigns = await q.lean();
 
   const ids = campaigns.map((c) => c._id);
   const counts = await Voucher.aggregate([
@@ -179,15 +298,34 @@ module.exports.getCampaignsByOwnerId = async (ownerId, pagination) => {
     countMap[String(row._id)] = row.total;
   });
 
-  return campaigns.map((item) => ({
-    ...item,
-    venue_name: item.venue_id ? item.venue_id.name : "—",
-    voucher_count: countMap[String(item._id)] || 0,
-    start_date_display: formatDate(item.start_date),
-    end_date_display: formatDate(item.end_date),
-    start_date_formatted: formatDateTimeLocal(item.start_date),
-    end_date_formatted: formatDateTimeLocal(item.end_date),
-  }));
+  return campaigns.map((item) => {
+    const now = new Date();
+    const isExpired = item.end_date && new Date(item.end_date) < now;
+    let status = item.status;
+    let status_label = "hoạt động";
+    if (item.status === "inactive") {
+      status = "inactive";
+      status_label = "tạm ngưng";
+    } else if (isExpired || item.status === "expired") {
+      status = "expired";
+      status_label = "hết hạn";
+    } else {
+      status = "active";
+      status_label = "hoạt động";
+    }
+
+    return {
+      ...item,
+      status,
+      status_label,
+      venue_name: item.venue_id ? item.venue_id.name : "—",
+      voucher_count: countMap[String(item._id)] || 0,
+      start_date_display: formatDate(item.start_date),
+      end_date_display: formatDate(item.end_date),
+      start_date_formatted: formatDateTimeLocal(item.start_date),
+      end_date_formatted: formatDateTimeLocal(item.end_date),
+    };
+  });
 };
 
 module.exports.findCampaignById = async (id, ownerId) => {
@@ -381,7 +519,7 @@ module.exports.createVoucher = async (body, ownerId) => {
     throw err;
   }
   if (scope.time_start && scope.time_end && scope.time_end <= scope.time_start) {
-    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu");
+    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
     err.status = 400;
     throw err;
   }
@@ -498,7 +636,7 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
     throw err;
   }
   if (scope.time_start && scope.time_end && scope.time_end <= scope.time_start) {
-    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu");
+    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
     err.status = 400;
     throw err;
   }

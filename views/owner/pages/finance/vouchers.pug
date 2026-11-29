@@ -181,8 +181,8 @@ block main
               th Khung giờ / Ngày
               th Mức giảm
               th Đã dùng
-              th Trạng thái
-              th.text-end Hành động
+              th.text-center Trạng thái
+              th Hành động
           tbody
             if voucher && voucher.length
               each item in voucher
@@ -219,14 +219,14 @@ block main
                     span.vc-usage-text #{item.used_count}/#{item.quantity}
                     .vc-bar
                       .vc-bar-fill(style=`width: ${item.percentUsed}%`)
-                  td
-                    if item.status == "active"
-                      span.vc-status hoạt động
+                  td.text-center
+                    if item.status == "inactive"
+                      span.vc-status.vc-status-danger tạm ngưng
                     else if item.status == "expired"
-                      span.vc-status.vc-status-muted hết lượt
+                      span.vc-status.vc-status-muted #{item.status_label || "hết hạn"}
                     else
-                      span.vc-status.vc-status-danger ngưng
-                  td.text-end
+                      span.vc-status hoạt động
+                  td
                     .vc-actions
                       a.vc-btn-edit(href=`${prefixAdmin}/finance/edit/${item._id}`) Sửa
                       button.vc-btn-del(

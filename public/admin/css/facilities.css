@@ -1211,15 +1211,37 @@
   text-align: center;
 }
 
+.fv-list-table th:nth-child(4),
+.fv-list-table td:nth-child(4) {
+  text-align: center;
+  white-space: nowrap;
+}
+
 .fv-list-table th:last-child,
 .fv-list-table td:last-child {
   text-align: right;
   white-space: nowrap;
+  width: 1%;
+  min-width: 140px;
+}
+
+.fv-list-table .sz-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  line-height: 1.2;
 }
 
 .fv-list-table td {
   font-size: 13.5px;
   color: #0f172a;
+  vertical-align: middle;
 }
 
 .fv-list-entity {
@@ -1278,16 +1300,24 @@
 }
 
 .fv-list-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
   gap: 8px;
   align-items: center;
   justify-content: flex-end;
+  white-space: nowrap;
 }
 
 .fv-list-actions .sz-btn {
+  width: 34px;
+  height: 34px;
   min-width: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  border-radius: 10px;
 }
 
 .fv-pagination {

@@ -37,8 +37,8 @@ block main
               th Cơ sở
               th Địa chỉ
               th Giờ mở cửa
-              th Trạng thái
-              th Hành động
+              th.text-center Trạng thái
+              th.text-end Hành động
           tbody
             each item in venues
               - const venueId = item.id || item._id
@@ -61,12 +61,12 @@ block main
                     | #{item.open_time || "—"} - #{item.close_time || "—"}
                   else
                     | —
-                td
+                td.text-center
                   if item.status === "active"
                     span.sz-badge.sz-badge-ok Đang hoạt động
                   else
                     span.sz-badge.sz-badge-danger Ngưng hoạt động
-                td
+                td.text-end
                   .fv-list-actions
                     a.sz-btn.sz-btn-edit.sz-btn-sm(
                       href=`${prefixAdmin}/facilities/venues/edit/${venueId}`
