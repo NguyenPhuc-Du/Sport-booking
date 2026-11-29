@@ -144,12 +144,13 @@ async function finalizePaidBooking({
   }
 
   const user = updated.userId
-    ? await User.findById(updated.userId).select("email").lean()
+    ? await User.findById(updated.userId).select("fullName email").lean()
     : null;
   if (user?.email) {
     try {
       await mailService.sendBookingMail(user.email, {
         code: updated.code,
+        customerName: user.fullName || updated.guestName || "Quý khách",
         vnpTransactionNo: updated.vnpTransactionNo,
         facilityName: updated.facilityName,
         courtName: updated.courtName,
@@ -157,6 +158,7 @@ async function finalizePaidBooking({
         time: updated.time,
         courtPrice: updated.courtPrice,
         discount: updated.discount,
+        voucherCode: updated.voucherCode,
         drinks: updated.drinks,
         drinkTotal: updated.drinkTotal,
         amount: updated.amount,
@@ -486,11 +488,59 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
     await voucherStock.releaseVouchers(booking._id);
   }
 
+  const cancelledAt = new Date();
+  const finalReason = reason || policy.reason;
+
+  // Notify customer by email whenever Owner cancels a booking, or when a paid booking is cancelled
+  if (
+    cancelledBy === "owner" ||
+    policy.eligible ||
+    booking.paidAt ||
+    booking.status === "upcoming"
+  ) {
+    try {
+      const rawUserId =
+        booking.userId && typeof booking.userId === "object" && booking.userId._id
+          ? booking.userId._id
+          : booking.userId;
+      let user = rawUserId
+        ? await User.findById(rawUserId).select("fullName email").lean()
+        : null;
+      if (!user && booking.guestPhone) {
+        user = await User.findOne({
+          phone: booking.guestPhone,
+          deleted_at: null,
+        })
+          .select("fullName email")
+          .lean();
+      }
+      if (user?.email) {
+        await mailService.sendBookingCancelledMail(user.email, {
+          code: booking.code,
+          customerName: user.fullName || booking.guestName || "Quý khách",
+          facilityName: booking.facilityName,
+          courtName: booking.courtName,
+          date: booking.date,
+          time: booking.time || `${booking.timeStart || ""} - ${booking.timeEnd || ""}`.trim(),
+          amount: booking.amount,
+          refundAmount: policy.amount,
+          refundPercent: policy.percent,
+          refundStatus,
+          cancelledBy,
+          cancelledAt,
+          cancelReason: finalReason,
+        });
+      }
+    } catch (error) {
+      console.error("sendBookingCancelledMail error:", error);
+    }
+  }
+
   return {
     amount: policy.amount,
     percent: policy.percent,
     status: refundStatus,
-    reason: reason || policy.reason,
+    reason: finalReason,
   };
 }
 
