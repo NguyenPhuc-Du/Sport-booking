@@ -317,8 +317,6 @@ module.exports.getVouchersByCampaignId = async (
   const vouchers = await q.lean();
   return vouchers.map(mapVoucherDisplay);
 };
-  return vouchers.map(mapVoucherDisplay);
-};
 
 module.exports.createVoucher = async (body, ownerId) => {
   const campaign = await getOwnedCampaign(body.campaign_id, ownerId);
