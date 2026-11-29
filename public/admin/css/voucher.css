@@ -134,6 +134,16 @@
 .vc-table thead th:last-child {
   border-radius: 0 12px 12px 0;
 }
+.vc-table th.text-center,
+.vc-table td.text-center {
+  text-align: center !important;
+}
+.vc-count {
+  font-weight: 700;
+  color: #1e293b;
+  display: inline-block;
+  text-align: center;
+}
 .vc-table tbody td {
   padding: 18px 16px;
   border-bottom: 1px solid #f1f5f9;
@@ -183,6 +193,8 @@
 .vc-status {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
   padding: 6px 12px;
   border-radius: 999px;
   background: #d1fae5;
@@ -317,6 +329,7 @@
   margin-left: 3px;
 }
 .vc-input {
+  line-height: 44px;
   width: 100%;
   height: 46px;
   padding: 0 14px;
@@ -328,6 +341,12 @@
   font-weight: 500;
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
+}
+textarea.vc-input {
+  height: auto;
+  min-height: 46px;
+  padding: 12px 14px;
+  line-height: 1.4;
 }
 .vc-input::placeholder {
   color: #94a3b8;
@@ -484,5 +503,285 @@
   }
   .vc-modal-title {
     font-size: 19px;
+  }
+}
+
+
+/* ===== FILTER CARD & FORM ===== */
+.vc-filter-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 20px 22px;
+  margin-bottom: 22px;
+}
+.vc-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.vc-filter-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #1e293b;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.vc-filter-title i {
+  color: #059669;
+  font-size: 15px;
+}
+.vc-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 12px;
+  align-items: end;
+}
+.vc-filter-span-2 {
+  grid-column: span 2;
+}
+.vc-filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.vc-filter-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.vc-filter-label i {
+  font-size: 13px;
+  color: #94a3b8;
+}
+.vc-search-wrap {
+  position: relative;
+  width: 100%;
+}
+.vc-search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  font-size: 15px;
+  pointer-events: none;
+}
+.vc-search-input {
+  padding-left: 40px !important;
+  padding-right: 36px !important;
+}
+.vc-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: #e2e8f0;
+  color: #64748b;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+.vc-search-clear:hover {
+  background: #cbd5e1;
+  color: #0f172a;
+}
+.vc-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vc-btn-filter {
+  height: 46px;
+  padding: 0 18px;
+  font-size: 13.5px;
+  font-weight: 700;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+  flex: 1;
+}
+.vc-btn-filter:hover {
+  filter: brightness(1.05);
+  color: #fff;
+}
+.vc-btn-reset {
+  height: 46px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vc-btn-reset:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+/* ===== RESULTS SUMMARY BAR ===== */
+.vc-results-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background: #f0fdf4;
+  border: 1px solid #d1fae5;
+  border-radius: 12px;
+}
+.vc-results-count {
+  font-size: 13.5px;
+  color: #065f46;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vc-results-count strong {
+  color: #047857;
+  font-weight: 800;
+}
+.vc-tag-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vc-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 700;
+}
+.vc-tag-remove {
+  color: #059669;
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+}
+.vc-tag-remove:hover {
+  color: #dc2626;
+}
+
+/* ===== SCOPE & TYPE BADGES ===== */
+.vc-badge-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.vc-badge-scope.court {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.vc-badge-scope.drink {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+.vc-badge-scope.order {
+  background: #f3e8ff;
+  color: #7e22ce;
+  border: 1px solid #e9d5ff;
+}
+
+/* ===== EMPTY STATE ===== */
+.vc-empty-box {
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.vc-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #64748b;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+.vc-empty-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #1e293b;
+  margin: 0;
+}
+.vc-empty-desc {
+  font-size: 13.5px;
+  color: #64748b;
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .vc-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .vc-filter-grid {
+    grid-template-columns: 1fr;
+  }
+  .vc-filter-span-2 {
+    grid-column: span 1;
+  }
+  .vc-filter-actions {
+    grid-column: span 1;
   }
 }

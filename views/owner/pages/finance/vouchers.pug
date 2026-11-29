@@ -2,10 +2,19 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 include ../../../mixins/pagination.pug
 
+block head
+  link(rel="stylesheet" href="/admin/css/voucher.css")
+
 block main
   +alert-success(5000)
   +alert-error(5000)
+
+  - const f = typeof filter !== "undefined" ? filter : {}
+  - const hasFilter = Boolean(f.keyword || f.status || f.apply_scope || f.discount_type || f.day_type)
+  - const removeFilterUrl = (key) => { const p = Object.assign({}, f); delete p[key]; delete p.page; const q = Object.keys(p).filter(k => p[k]).map(k => k + "=" + encodeURIComponent(p[k])).join("&"); return q ? "?" + q : ""; }
+
   .vc-page
+    //- ===== HEADER =====
     .vc-head
       div
         h1.vc-title Voucher · #{campaign.name}
@@ -18,13 +27,149 @@ block main
           | Chương trình
         a.vc-btn.vc-btn-sm(href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers/create`)
           i.bi.bi-plus-lg
-          | Tạo voucher
+          | Tạo voucher mới
 
+    //- ===== BỘ LỌC & TÌM KIẾM VOUCHER =====
+    form.vc-filter-card(method="GET" action=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers`)
+      .vc-filter-head
+        h3.vc-filter-title
+          i.bi.bi-funnel-fill
+          | Bộ lọc & Tìm kiếm Voucher
+        if hasFilter
+          a.sz-muted.text-decoration-none(href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers` style="font-size: 13px; font-weight: 700; color: #ef4444")
+            i.bi.bi-x-circle.me-1
+            | Đặt lại bộ lọc
+
+      .vc-filter-grid
+        //- Tìm kiếm theo mã code hoặc tiêu đề (chiếm 2 cột)
+        .vc-filter-item.vc-filter-span-2
+          label.vc-filter-label
+            i.bi.bi-search
+            | Từ khóa tìm kiếm
+          .vc-search-wrap
+            i.bi.bi-search.vc-search-icon
+            input.vc-input.vc-search-input(
+              type="search"
+              name="keyword"
+              placeholder="Nhập mã voucher (VD: HE2026), tiêu đề..."
+              value=f.keyword
+              autocomplete="off"
+            )
+            if f.keyword
+              button.vc-search-clear(
+                type="button"
+                onclick="this.previousElementSibling.value=''; this.form.submit();"
+                title="Xóa từ khóa"
+              )
+                i.bi.bi-x
+
+        //- Lọc trạng thái
+        .vc-filter-item
+          label.vc-filter-label
+            i.bi.bi-check2-circle
+            | Trạng thái
+          .vc-select-wrap
+            select.vc-input.vc-select(name="status")
+              option(value="" selected=(!f.status)) Tất cả trạng thái
+              option(value="active" selected=(f.status === "active")) Đang hoạt động
+              option(value="expired" selected=(f.status === "expired")) Hết lượt / Hết hạn
+              option(value="inactive" selected=(f.status === "inactive")) Tạm ngưng
+
+        //- Phạm vi áp dụng
+        .vc-filter-item
+          label.vc-filter-label
+            i.bi.bi-tag
+            | Phạm vi áp dụng
+          .vc-select-wrap
+            select.vc-input.vc-select(name="apply_scope")
+              option(value="" selected=(!f.apply_scope)) Tất cả phạm vi
+              option(value="court" selected=(f.apply_scope === "court")) Tiền sân
+              option(value="drink" selected=(f.apply_scope === "drink")) Đồ uống
+              option(value="order" selected=(f.apply_scope === "order")) Hoá đơn
+
+        //- Hình thức giảm giá
+        .vc-filter-item
+          label.vc-filter-label
+            i.bi.bi-percent
+            | Hình thức giảm
+          .vc-select-wrap
+            select.vc-input.vc-select(name="discount_type")
+              option(value="" selected=(!f.discount_type)) Tất cả hình thức
+              option(value="percent" selected=(f.discount_type === "percent")) Giảm theo %
+              option(value="fixed" selected=(f.discount_type === "fixed")) Số tiền cố định (đ)
+
+        //- Ngày áp dụng
+        .vc-filter-item
+          label.vc-filter-label
+            i.bi.bi-calendar-event
+            | Ngày áp dụng
+          .vc-select-wrap
+            select.vc-input.vc-select(name="day_type")
+              option(value="" selected=(!f.day_type)) Tất cả các ngày
+              option(value="weekday" selected=(f.day_type === "weekday")) Ngày thường (T2–T6)
+              option(value="weekend" selected=(f.day_type === "weekend")) Cuối tuần (T7–CN)
+
+        //- Nút hành động
+        .vc-filter-actions.vc-filter-span-2
+          button.vc-btn-filter(type="submit")
+            i.bi.bi-search
+            | Lọc kết quả
+          a.vc-btn-reset(
+            href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers`
+            title="Xóa toàn bộ bộ lọc"
+          )
+            i.bi.bi-arrow-counterclockwise
+            | Đặt lại
+
+    //- ===== THANH TỔNG HỢP KẾT QUẢ =====
+    if hasFilter
+      .vc-results-bar
+        .vc-results-count
+          i.bi.bi-check2-all
+          span
+            | Tìm thấy 
+            strong #{totalVouchers || 0}
+            |  voucher phù hợp với bộ lọc:
+        .vc-tag-list
+          if f.keyword
+            span.vc-tag
+              | Từ khóa: "#{f.keyword}"
+              a.vc-tag-remove(href=removeFilterUrl("keyword") title="Xóa từ khóa")
+                i.bi.bi-x
+          if f.status
+            span.vc-tag
+              | Trạng thái: #{f.status === "active" ? "Đang hoạt động" : (f.status === "expired" ? "Hết lượt/hạn" : "Tạm ngưng")}
+              a.vc-tag-remove(href=removeFilterUrl("status") title="Xóa lọc trạng thái")
+                i.bi.bi-x
+          if f.apply_scope
+            span.vc-tag
+              | Phạm vi: #{f.apply_scope === "court" ? "Tiền sân" : (f.apply_scope === "drink" ? "Đồ uống" : "Hoá đơn")}
+              a.vc-tag-remove(href=removeFilterUrl("apply_scope") title="Xóa lọc phạm vi")
+                i.bi.bi-x
+          if f.discount_type
+            span.vc-tag
+              | Hình thức: #{f.discount_type === "percent" ? "Theo %" : "Tiền cố định"}
+              a.vc-tag-remove(href=removeFilterUrl("discount_type") title="Xóa lọc hình thức")
+                i.bi.bi-x
+          if f.day_type
+            span.vc-tag
+              | Ngày: #{f.day_type === "weekday" ? "Ngày thường" : "Cuối tuần"}
+              a.vc-tag-remove(href=removeFilterUrl("day_type") title="Xóa lọc ngày")
+                i.bi.bi-x
+
+    //- ===== DANH SÁCH BẢNG VOUCHER =====
     .vc-card
       .vc-card-head
         div
-          h2.vc-card-title Mã giảm giá trong chương trình
-          p.vc-card-sub Thời hạn voucher lấy theo chương trình (không nhập riêng)
+          h2.vc-card-title Danh sách mã giảm giá
+          p.vc-card-sub
+            if voucher && voucher.length
+              | Hiển thị #{voucher.length} voucher trên tổng số #{totalVouchers || voucher.length} mã trong chiến dịch
+            else
+              | Chưa có voucher nào hiển thị
+        a.vc-btn.vc-btn-sm(href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers/create`)
+          i.bi.bi-plus-lg
+          | Thêm voucher
 
       .vc-table-wrap
         table.vc-table
@@ -32,11 +177,11 @@ block main
             tr
               th Mã code
               th Tiêu đề
-              th Loại
-              th Khung giờ
+              th Loại áp dụng
+              th Khung giờ / Ngày
               th Mức giảm
               th Đã dùng
-              th Trạng thái
+              th.text-center Trạng thái
               th Hành động
           tbody
             if voucher && voucher.length
@@ -44,25 +189,43 @@ block main
                 tr
                   td
                     span.vc-code #{item.code}
-                  td #{item.name}
-                  td #{item.scope_label || "Tiền sân"}
-                  td #{item.time_label || "Mọi ngày"}
+                  td
+                    strong #{item.name}
+                    if item.min_order_amount > 0
+                      .sz-muted(style="font-size: 12px") Đơn từ #{item.display_minorder}
+                  td
+                    if item.apply_scope === "court"
+                      span.vc-badge-scope.court
+                        i.bi.bi-grid-fill
+                        | Tiền sân
+                    else if item.apply_scope === "drink"
+                      span.vc-badge-scope.drink
+                        i.bi.bi-cup-straw
+                        | Đồ uống
+                    else
+                      span.vc-badge-scope.order
+                        i.bi.bi-receipt
+                        | Hoá đơn
+                  td
+                    span.vc-date #{item.time_label || "Mọi ngày"}
                   td
                     if item.discount_type === "fixed"
                       span.vc-discount #{item.display_value}
                     else
                       span.vc-discount #{item.discount_value}%
+                      if item.max_discount > 0
+                        .sz-muted(style="font-size: 11px") Tối đa #{Number(item.max_discount).toLocaleString('vi-VN')}đ
                   td.vc-usage
                     span.vc-usage-text #{item.used_count}/#{item.quantity}
                     .vc-bar
                       .vc-bar-fill(style=`width: ${item.percentUsed}%`)
-                  td
-                    if item.status == "active"
-                      span.vc-status hoạt động
+                  td.text-center
+                    if item.status == "inactive"
+                      span.vc-status.vc-status-danger tạm ngưng
                     else if item.status == "expired"
-                      span.vc-status.vc-status-muted hết lượt
+                      span.vc-status.vc-status-muted #{item.status_label || "hết hạn"}
                     else
-                      span.vc-status.vc-status-danger ngưng
+                      span.vc-status hoạt động
                   td
                     .vc-actions
                       a.vc-btn-edit(href=`${prefixAdmin}/finance/edit/${item._id}`) Sửa
@@ -73,10 +236,26 @@ block main
                       ) Xóa
             else
               tr
-                td.vc-empty(colspan="8") Không có voucher trong chương trình này
+                td(colspan="8")
+                  .vc-empty-box
+                    .vc-empty-icon
+                      i.bi.bi-ticket-detailed
+                    if hasFilter
+                      h4.vc-empty-title Không tìm thấy voucher phù hợp
+                      p.vc-empty-desc Hãy thử thay đổi từ khóa hoặc xóa các tiêu chí bộ lọc để xem các voucher khác.
+                      a.vc-btn.vc-btn-sm(href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers`)
+                        i.bi.bi-arrow-counterclockwise
+                        | Xóa bộ lọc
+                    else
+                      h4.vc-empty-title Chưa có voucher nào trong chương trình này
+                      p.vc-empty-desc Hãy bắt đầu tạo mã giảm giá đầu tiên cho chương trình của bạn.
+                      a.vc-btn.vc-btn-sm(href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers/create`)
+                        i.bi.bi-plus-lg
+                        | Tạo voucher ngay
 
-      nav.vc-pagination(aria-label="Phân trang voucher")
-        +pagination(pagination)
+      if pagination && pagination.totalPage > 1
+        nav.vc-pagination(aria-label="Phân trang voucher")
+          +pagination(pagination)
 
     form(
       method="POST"
