@@ -494,6 +494,29 @@ async function updatePayoutStatus(actorId, payoutId, body) {
   if (status === "paid") payout.paidAt = new Date();
   await payout.save();
   huyCache();
+
+  if (status === "paid" || status === "failed") {
+    try {
+      const owner = await User.findById(payout.ownerId).select("fullName email").lean();
+      if (owner?.email) {
+        const mailService = require("../app/mail.service");
+        await mailService.sendPayoutStatusMail(owner.email, {
+          code: payout.code,
+          ownerName: owner.fullName,
+          periodFrom: payout.periodFrom,
+          periodTo: payout.periodTo,
+          netPayout: payout.netPayout,
+          bankSnapshot: payout.bankSnapshot,
+          transferRef: payout.transferRef,
+          status: payout.status,
+          note: payout.note,
+        });
+      }
+    } catch (error) {
+      console.error("sendPayoutStatusMail error:", error);
+    }
+  }
+
   return payout;
 }
 
@@ -516,11 +539,43 @@ async function completeTransactionRefund(actorId, txId, body = {}) {
   }
   await tx.save();
 
-  await Booking.updateOne(
-    { _id: tx.bookingId },
+  const booking = await Booking.findByIdAndUpdate(
+    tx.bookingId,
     { $set: { refundStatus: "completed" } },
-  );
+    { returnDocument: "after" },
+  ).lean();
   huyCache();
+
+  if (booking) {
+    try {
+      const userId = booking.userId || tx.userId;
+      const user = userId
+        ? await User.findById(userId).select("fullName email").lean()
+        : null;
+      if (user?.email) {
+        const mailService = require("../app/mail.service");
+        await mailService.sendBookingCancelledMail(user.email, {
+          code: booking.code,
+          customerName: user.fullName || booking.guestName || "Quý khách",
+          facilityName: booking.facilityName,
+          courtName: booking.courtName,
+          date: booking.date,
+          time: booking.time || `${booking.timeStart || ""} - ${booking.timeEnd || ""}`.trim(),
+          amount: booking.amount,
+          refundAmount: tx.refundAmount || booking.refundAmount || booking.amount,
+          refundPercent: booking.refundPercent || 100,
+          refundStatus: "completed",
+          refundCompleted: true,
+          cancelledBy: booking.cancelledBy || "user",
+          cancelledAt: tx.refundedAt,
+          cancelReason: tx.refundReason || booking.cancelReason,
+        });
+      }
+    } catch (error) {
+      console.error("sendBookingCancelledMail on refund complete error:", error);
+    }
+  }
+
   return tx;
 }
 
