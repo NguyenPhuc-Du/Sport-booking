@@ -163,10 +163,10 @@ block main
                   td.text-center
                     strong.vc-count #{item.voucher_count}
                   td.text-center
-                    if item.status == "inactive"
-                      span.vc-status.vc-status-danger tạm ngưng
-                    else if item.status == "expired"
+                    if item.status == "expired"
                       span.vc-status.vc-status-muted hết hạn
+                    else if item.status == "inactive"
+                      span.vc-status.vc-status-danger tạm ngưng
                     else
                       span.vc-status hoạt động
                   td
