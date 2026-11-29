@@ -5,23 +5,84 @@ const ledger = require("../../services/admin/ledger.service");
 const commission = require("../../services/admin/commission.service");
 const paginationHelper = require("../../helpers/pagination");
 const systemConfig = require("../../config/system");
+const { VIETNAM_BANKS, findBank } = require("../../helpers/vietnam-banks");
 
 const PREFIX = systemConfig.prefixOwner;
 
 module.exports.payouts = async (req, res) => {
   const userId = res.locals.user.id;
+  try {
+    const slotService = require("../../services/app/slot.service");
+    await slotService.completePastBookings();
+  } catch (_) {}
   const [owner, position, payouts] = await Promise.all([
     ownerProfile.getOwnerById(userId),
     ledger.ownerPosition(userId),
     commission.listPayouts({ ownerId: userId }),
   ]);
+  const bankInfo = findBank(owner?.bankAccount?.bankName);
   res.render("owner/pages/finance/payouts", {
-    pageTitle: "Ví & Đối soát giải ngân",
+    pageTitle: "Ví & Giải ngân",
     activeMenu: "payouts",
     owner,
     position,
     payouts,
+    banks: VIETNAM_BANKS,
+    bankInfo,
   });
+};
+
+module.exports.requestWithdrawPost = async (req, res) => {
+  try {
+    const payout = await commission.requestOwnerPayout(
+      res.locals.user.id,
+      req.body,
+    );
+    const amountText = `${Number(payout.netPayout || 0).toLocaleString("vi-VN")} ₫`;
+    req.flash(
+      "success",
+      `Đã tạo yêu cầu rút tiền #${payout.code} (${amountText}). Bộ phận đối soát sẽ chuyển khoản về ngân hàng của bạn sớm nhất.`,
+    );
+  } catch (error) {
+    req.flash("error", error.message || "Không thể tạo yêu cầu rút tiền");
+  }
+  res.redirect(`${PREFIX}/finance/payouts`);
+};
+
+module.exports.bankAccount = async (req, res) => {
+  const userId = res.locals.user.id;
+  const [owner, position] = await Promise.all([
+    ownerProfile.getOwnerById(userId),
+    ledger.ownerPosition(userId),
+  ]);
+  const bankInfo = findBank(owner?.bankAccount?.bankName);
+  res.render("owner/pages/finance/bank-account", {
+    pageTitle: "Tài khoản ngân hàng",
+    activeMenu: "bank-account",
+    owner,
+    position,
+    banks: VIETNAM_BANKS,
+    bankInfo,
+  });
+};
+
+module.exports.bankAccountPost = async (req, res) => {
+  try {
+    const { bankAccount } = await ownerProfile.updateOwnerBankAccount(
+      res.locals.user.id,
+      req.body,
+    );
+    req.flash(
+      "success",
+      `Đã lưu tài khoản ${bankAccount.bankName} · ${bankAccount.accountNumber} (${bankAccount.accountName})`,
+    );
+    if (req.body.returnTo === "payouts") {
+      return res.redirect(`${PREFIX}/finance/payouts`);
+    }
+  } catch (error) {
+    req.flash("error", error.message || "Lưu tài khoản ngân hàng thất bại");
+  }
+  res.redirect(`${PREFIX}/finance/bank-account`);
 };
 
 module.exports.index = async (req, res) => {

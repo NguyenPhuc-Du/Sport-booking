@@ -3,6 +3,7 @@ const facilityService = require("../../services/owner/facility.service");
 
 function resolveActiveMenu(path) {
   if (path.startsWith("/facilities")) return "facilities";
+  if (path.startsWith("/finance/bank-account")) return "bank-account";
   if (path.startsWith("/finance/payouts")) return "payouts";
   if (path.startsWith("/finance")) return "finance";
   if (path.startsWith("/bookings/list")) return "booking-list";

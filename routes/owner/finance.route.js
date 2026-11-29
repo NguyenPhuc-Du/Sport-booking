@@ -6,6 +6,9 @@ const campaignValidate = require("../../validates/owner/campaign.validate");
 
 router.get("/", controller.index);
 router.get("/payouts", controller.payouts);
+router.post("/payouts/withdraw", controller.requestWithdrawPost);
+router.get("/bank-account", controller.bankAccount);
+router.post("/bank-account", controller.bankAccountPost);
 
 router.get("/campaigns/create", controller.createCampaign);
 router.post(

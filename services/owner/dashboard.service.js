@@ -157,6 +157,9 @@ function isPaid(booking) {
 function sumPaid(bookings) {
   return bookings.filter(isPaid).reduce((total, booking) => total + Number(booking.amount || 0), 0);
 }
+function sumSales(sales) {
+  return (sales || []).reduce((total, sale) => total + Number(sale.amount || 0), 0);
+}
 function changeNote(current, previous, suffix) {
   if (previous === 0 && current === 0) {
     return { note: "Chưa có dữ liệu kỳ trước", noteClass: "note-orange" };
@@ -278,9 +281,20 @@ async function loadDrinkSales(venueIds, from, to) {
     .select("amount paidAt")
     .lean();
 }
-function buildStats({ bookings, previous, todayBookings, fillPct, goldenPct, newCustomers, returnRate, statLabel }) {
-    const revenue = sumPaid(bookings);
-    const previousRevenue = sumPaid(previous);
+function buildStats({
+  bookings,
+  previous,
+  drinkSales,
+  previousDrinkSales,
+  todayBookings,
+  fillPct,
+  goldenPct,
+  newCustomers,
+  returnRate,
+  statLabel,
+}) {
+    const revenue = sumPaid(bookings) + sumSales(drinkSales);
+    const previousRevenue = sumPaid(previous) + sumSales(previousDrinkSales);
     const revenueNote = changeNote(revenue, previousRevenue, "");
     const bookingNote = changeNote(bookings.length, previous.length, "");
     const todayNote =
@@ -405,10 +419,15 @@ function buildAmountSeries(entries, from, to, range) {
       const key = String(entry.date || "").slice(0, 7);
       if (paid.has(key)) paid.set(key, paid.get(key) + Number(entry.amount || 0));
     }
-    return months.map((month) => ({
-      day: `T${Number(month.slice(5, 7))}`,
-      value: Number((paid.get(month) / 1_000_000).toFixed(2)),
-    }));
+    return months.map((month) => {
+      const raw = Math.round(paid.get(month) || 0);
+      return {
+        day: `Tháng ${Number(month.slice(5, 7))}`,
+        dateLabel: month,
+        raw,
+        value: Number((raw / 1_000_000).toFixed(2)),
+      };
+    });
   }
 
   const dates = eachDate(from, to);
@@ -417,11 +436,16 @@ function buildAmountSeries(entries, from, to, range) {
     if (!paidByDate.has(entry.date)) continue;
     paidByDate.set(entry.date, paidByDate.get(entry.date) + Number(entry.amount || 0));
   }
-  return dates.map((date) => ({
-    day: range === "month" ? String(Number(date.slice(8, 10))) : weekdayLabel(date),
-    month: range === "month" ? Number(date.slice(5, 7)) : 0,
-    value: Number((paidByDate.get(date) / 1_000_000).toFixed(2)),
-  }));
+  return dates.map((date) => {
+    const raw = Math.round(paidByDate.get(date) || 0);
+    return {
+      day: range === "month" ? String(Number(date.slice(8, 10))) : weekdayLabel(date),
+      dateLabel: `${date.slice(8, 10)}/${date.slice(5, 7)}`,
+      month: range === "month" ? Number(date.slice(5, 7)) : 0,
+      raw,
+      value: Number((raw / 1_000_000).toFixed(2)),
+    };
+  });
 }
 function bookingEffectiveDate(booking, from, to) {
   if (booking.date && booking.date >= from && booking.date <= to) {
@@ -434,26 +458,38 @@ function bookingEffectiveDate(booking, from, to) {
   }
   return booking.date || "";
 }
-function buildChartData(bookings, from, to, range) {
+function buildChartData(bookings, sales, from, to, range) {
+  const bookingEntries = (bookings || []).filter(isPaid).map((booking) => ({
+    date: bookingEffectiveDate(booking, from, to),
+    amount: Number(booking.amount || 0),
+  }));
+  const saleEntries = (sales || []).map((sale) => ({
+    date: vietnamDateKey(sale.paidAt),
+    amount: Number(sale.amount || 0),
+  }));
   return buildAmountSeries(
-    bookings.filter(isPaid).map((booking) => ({
-      date: bookingEffectiveDate(booking, from, to),
-      amount: Number(booking.amount || 0),
-    })),
+    [...bookingEntries, ...saleEntries],
     from,
     to,
     range,
   );
 }
-function buildDrinkChart(sales, from, to, range) {
-  const entries = sales.map((sale) => ({
+function buildDrinkChart(sales, bookings, from, to, range) {
+  const saleEntries = (sales || []).map((sale) => ({
     date: vietnamDateKey(sale.paidAt),
     amount: Number(sale.amount || 0),
   }));
+  const bookingDrinkEntries = (bookings || [])
+    .filter((b) => isPaid(b) && Number(b.drinkTotal || 0) > 0)
+    .map((b) => ({
+      date: bookingEffectiveDate(b, from, to),
+      amount: Number(b.drinkTotal || 0),
+    }));
+  const entries = [...saleEntries, ...bookingDrinkEntries];
   const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
   return {
     total: formatMoney(total),
-    orders: sales.length,
+    orders: saleEntries.length + bookingDrinkEntries.length,
     chartData: buildAmountSeries(entries, from, to, range),
   };
 }
@@ -506,10 +542,11 @@ async function computeOverview(ownerId, rangeKey) {
   const venueIds = asObjectIds(venues.map((venue) => venue._id));
   const courts = await loadCourtsForVenues(venueIds, venues);
   const activeCourts = courts.filter((court) => court.status === "active").length;
-  const [bookings, previous, drinkSales] = await Promise.all([
+  const [bookings, previous, drinkSales, previousDrinkSales] = await Promise.all([
     loadBookings(venueIds, from, to),
     loadBookings(venueIds, prev.from, prev.to),
     loadDrinkSales(venueIds, from, to),
+    loadDrinkSales(venueIds, prev.from, prev.to),
   ]);
   const fillPct = peakFill(bookings, { start: 6, end: 22 }, activeCourts, dayCount);
   const goldenPct = peakFill(bookings, { start: 17, end: 22 }, activeCourts, dayCount);
@@ -528,6 +565,8 @@ async function computeOverview(ownerId, rangeKey) {
       stats: buildStats({
         bookings,
         previous,
+        drinkSales,
+        previousDrinkSales,
         todayBookings,
         fillPct,
         goldenPct,
@@ -537,8 +576,8 @@ async function computeOverview(ownerId, rangeKey) {
       }),
       topCourts,
       latestBookings: buildLatestBookings(bookings),
-      chartData: buildChartData(bookings, from, to, range),
-      drinkChart: buildDrinkChart(drinkSales, from, to, range),
+      chartData: buildChartData(bookings, drinkSales, from, to, range),
+      drinkChart: buildDrinkChart(drinkSales, bookings, from, to, range),
     };
   }
 

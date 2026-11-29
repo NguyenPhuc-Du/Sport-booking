@@ -470,27 +470,52 @@
     return paintVoucherQuote();
   }
 
+  function formatViDate(iso) {
+    var parts = String(iso || "").split("-");
+    return parts.length === 3 ? parts[2] + "/" + parts[1] + "/" + parts[0] : (iso || "");
+  }
+
   function canCheckInNow(date, timeStart) {
     if (!date || !timeStart) return false;
     var now = vietnamNow();
     if (date > now.date) return false;
     if (date < now.date) return true;
-    return timeStart <= now.time;
+    return String(timeStart).slice(0, 5) <= now.time;
   }
 
   function syncCheckIn(slot) {
     if (!slot || !checkInForm) return;
     var done = slot.dataset.status === "completed";
     var ready = canCheckInNow(slot.dataset.date, slot.dataset.start);
-    checkInForm.hidden = done || !ready;
+    var hideForm = done || !ready;
+    checkInForm.hidden = hideForm;
+    checkInForm.style.display = hideForm ? "none" : "";
+    var btn = checkInForm.querySelector("button[type=submit]");
+    if (btn) btn.disabled = hideForm;
     if (!checkInHint) return;
     if (!done && !ready) {
       checkInHint.hidden = false;
-      checkInHint.textContent = "Chưa tới giờ. Check-in từ " + (slot.dataset.start || "") + ".";
+      checkInHint.style.display = "block";
+      checkInHint.textContent =
+        "Chưa tới thời gian của lịch đặt. Chỉ được Check-in từ " +
+        (slot.dataset.start || "") +
+        " ngày " +
+        formatViDate(slot.dataset.date) +
+        ".";
     } else {
       checkInHint.hidden = true;
+      checkInHint.style.display = "none";
       checkInHint.textContent = "";
     }
+  }
+
+  if (checkInForm) {
+    checkInForm.addEventListener("submit", function (event) {
+      if (openSlot && !canCheckInNow(openSlot.dataset.date, openSlot.dataset.start)) {
+        event.preventDefault();
+        syncCheckIn(openSlot);
+      }
+    });
   }
 
   function openModal(slot) {

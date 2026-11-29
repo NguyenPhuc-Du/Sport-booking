@@ -223,14 +223,38 @@ block script
           minus.type = "button";
           minus.textContent = "−";
           minus.addEventListener("click", function () { changeQty(row.id, -1); });
-          var count = document.createElement("span");
-          count.textContent = String(row.qty);
+
+          var countInput = document.createElement("input");
+          countInput.type = "number";
+          countInput.className = "sl-qty-input";
+          countInput.min = "1";
+          countInput.max = "99999";
+          countInput.step = "1";
+          countInput.inputMode = "numeric";
+          countInput.value = String(row.qty);
+          countInput.setAttribute("aria-label", "Số lượng nhập " + product.name);
+          countInput.addEventListener("input", function () {
+            var raw = countInput.value.replace(/[^\d]/g, "");
+            if (!raw) return;
+            var num = Math.max(1, Math.min(99999, parseInt(raw, 10) || 1));
+            row.qty = num;
+            lineTotal.textContent = fmt(row.costPrice * row.qty);
+            syncItems();
+          });
+          countInput.addEventListener("blur", function () {
+            var num = Math.max(1, Math.min(99999, parseInt(countInput.value, 10) || 1));
+            row.qty = num;
+            countInput.value = String(num);
+            lineTotal.textContent = fmt(row.costPrice * row.qty);
+            syncItems();
+          });
+
           var plus = document.createElement("button");
           plus.type = "button";
           plus.textContent = "+";
           plus.addEventListener("click", function () { changeQty(row.id, 1); });
           qty.appendChild(minus);
-          qty.appendChild(count);
+          qty.appendChild(countInput);
           qty.appendChild(plus);
           side.appendChild(lineTotal);
           side.appendChild(qty);

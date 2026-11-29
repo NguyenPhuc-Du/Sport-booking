@@ -56,6 +56,12 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       note: body.note || "",
     });
     try {
+      const ledger = require("../admin/ledger.service");
+      await ledger.recordPaidSale(sale, ownerId);
+    } catch (err) {
+      console.error("recordPaidSale error:", err);
+    }
+    try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
     } catch (_) {}
     return sale;

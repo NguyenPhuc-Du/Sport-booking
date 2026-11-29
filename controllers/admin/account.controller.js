@@ -154,12 +154,12 @@ const admins = boBatLoi(async (req, res) => {
     userService.rolesActorMayAssign(req.user._id),
   ]);
   res.render("admin/pages/platform/accounts", {
-    pageTitle: "Quản lý quản trị viên",
-    title: "Quản lý quản trị viên",
+    pageTitle: "Quản trị viên & Phân quyền",
+    title: "Quản trị viên & Phân quyền",
     basePath: "/admin/admins",
     showCreate: true,
-    consoleRoles: roles.filter((item) =>
-      ["SUPER_ADMIN", "ACCOUNT_ADMIN", "COMMISSION_ADMIN"].includes(item.code),
+    consoleRoles: roles.filter(
+      (item) => !["OWNER", "USER"].includes(item.code),
     ),
     ...data,
   });
@@ -168,10 +168,64 @@ const admins = boBatLoi(async (req, res) => {
 const createAdmin = boBatLoi(async (req, res) => {
   try {
     await userService.create(req.user._id, req.body, { ip: req.ip });
-    req.flash("success", "Đã tạo quản trị viên");
+    req.flash("success", "Đã tạo tài khoản quản trị viên mới");
   } catch (error) {
     const message = error instanceof ServiceError ? error.message : "Không tạo được quản trị viên";
     req.flash("error", message);
+  }
+  return res.redirect("/admin/admins");
+});
+
+const updateAdmin = boBatLoi(async (req, res) => {
+  try {
+    await userService.updateProfile(req.user._id, req.params.id, req.body, { ip: req.ip });
+    const nextRole = String(req.body.role || "").trim().toUpperCase();
+    const currentRole = String(req.body.currentRole || "").trim().toUpperCase();
+    if (
+      nextRole &&
+      nextRole !== currentRole &&
+      String(req.user._id) !== String(req.params.id) &&
+      req.access?.permissions?.includes("user:change_role")
+    ) {
+      await userService.changeRole(req.user._id, req.params.id, nextRole, { ip: req.ip });
+    }
+    req.flash("success", "Đã cập nhật thông tin quản trị viên");
+  } catch (error) {
+    req.flash("error", loi(error));
+  }
+  return res.redirect("/admin/admins");
+});
+
+const changeAdminRole = boBatLoi(async (req, res) => {
+  try {
+    const nextRole = String(req.body.role || "").trim().toUpperCase();
+    await userService.changeRole(req.user._id, req.params.id, nextRole, { ip: req.ip });
+    req.flash("success", "Đã cập nhật vai trò phân quyền cho quản trị viên");
+  } catch (error) {
+    req.flash("error", loi(error));
+  }
+  return res.redirect("/admin/admins");
+});
+
+const toggleAdminStatus = boBatLoi(async (req, res) => {
+  try {
+    await userService.changeStatus(req.user._id, req.params.id, req.body.status, { ip: req.ip });
+    req.flash(
+      "success",
+      req.body.status === "inactive" ? "Đã khóa tài khoản quản trị viên" : "Đã mở khóa tài khoản quản trị viên",
+    );
+  } catch (error) {
+    req.flash("error", loi(error));
+  }
+  return res.redirect("/admin/admins");
+});
+
+const resetAdminPassword = boBatLoi(async (req, res) => {
+  try {
+    await userService.resetPassword(req.user._id, req.params.id, req.body.password, { ip: req.ip });
+    req.flash("success", "Đã đặt lại mật khẩu cho quản trị viên");
+  } catch (error) {
+    req.flash("error", loi(error));
   }
   return res.redirect("/admin/admins");
 });
@@ -398,6 +452,10 @@ module.exports = {
   xoa,
   admins,
   createAdmin,
+  updateAdmin,
+  changeAdminRole,
+  toggleAdminStatus,
+  resetAdminPassword,
   removeAdmin,
   profile,
   saveProfile,

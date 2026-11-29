@@ -246,12 +246,54 @@ async function mot(id) {
       email: khach.email || "—",
       phone: khach.phone || "—",
       amount: formatVnd(item.amount),
+      amountNumber: Number(item.amount || 0),
       note: item.note || "—",
       when: luc.day,
+      createdAt: item.created_at,
       hinh: hinh.ma,
       hinhNhan: hinh.nhan,
     };
   });
 }
 
-module.exports = { danhSach, mot, filterOf, timQuery };
+async function xuatDanhSach(query = {}) {
+  const q = String(query.q || "").trim();
+  const nguoi = q
+    ? await User.find({ fullName: new RegExp(escapeRegex(q), "i"), deleted_at: null })
+        .select("_id")
+        .limit(40)
+        .lean()
+    : [];
+  const filter = filterOf(query, nguoi.map((item) => item._id));
+  const cot = query.sort === "amount" ? "amount" : "created_at";
+  const chieu = query.dir === "asc" ? 1 : -1;
+  const rows = await Ledger.find(filter)
+    .sort({ [cot]: chieu })
+    .limit(2000)
+    .populate([
+      { path: "user_id", select: "fullName email phone" },
+      { path: "owner_id", select: "fullName email" },
+    ])
+    .select("code booking_code amount effect note created_at user_id owner_id")
+    .lean();
+
+  return rows.map((item) => {
+    const luc = formatNgayGio(item.created_at);
+    const hinh = hinhThucCua(item.effect);
+    const khach = item.user_id || {};
+    const chu = item.owner_id || {};
+    return {
+      code: item.code || "",
+      bookingCode: item.booking_code || "—",
+      time: `${luc.ngay} ${luc.gio}`,
+      ownerName: chu.fullName || "—",
+      customerName: khach.fullName || "—",
+      phone: khach.phone || "—",
+      method: hinh.nhan,
+      amount: Number(item.amount || 0),
+      note: item.note || "",
+    };
+  });
+}
+
+module.exports = { danhSach, mot, xuatDanhSach, filterOf, timQuery };

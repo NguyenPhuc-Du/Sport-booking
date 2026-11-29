@@ -318,92 +318,185 @@ block main
             button.ad-btn.is-ghost(type="button" data-close-modal) Hủy
             button.ad-btn(type="submit") Nhập vào danh sách
   else
+    -
+      const MAU_AD = ["#047857", "#0f766e", "#1d4ed8", "#7c3aed", "#b45309", "#be123c"]
+      function mauAdmin(ten) {
+        const chu = String(ten || "?")
+        let n = 0
+        for (let i = 0; i < chu.length; i += 1) n = (n + chu.charCodeAt(i)) % MAU_AD.length
+        return MAU_AD[n]
+      }
+      const st = adminStats || { totalAdmins: users.length, activeAdmins: users.length, lockedAdmins: 0, roleCount: (consoleRoles || []).length }
     header.ad-page
       div
-        p.ad-crumb Hệ thống
+        p.ad-crumb Hệ thống / Phân quyền &amp; Nhân sự
         h1= title
-      if showCreate && can("user:create")
-        a.ad-btn(href="#tao-admin") Thêm quản trị viên
-    nav.ad-tabs
-      a.is-on(href="/admin/admins") Quản trị viên
-      a(href="/admin/roles") Vai trò
-    if showCreate && can("user:create")
-      form.ad-form#tao-admin(method="post" action="/admin/admins")
-        h2 Thêm quản trị viên
-        label Họ và tên
-          input(type="text" name="fullName" required maxlength="80")
-        label Email
-          input(type="email" name="email" required maxlength="120")
-        label Số điện thoại
-          input(type="tel" name="phone" required placeholder="0912345678")
-        label Mật khẩu
-          input(type="password" name="password" required minlength="6" autocomplete="new-password")
-        label Vai trò
-          select(name="role" required)
-            each item in consoleRoles
-              option(value=item.code)= item.label
-        button.ad-btn(type="submit") Tạo quản trị viên
-    form.ad-filters(method="get" action=basePath)
-      input(type="search" name="q" value=q placeholder="Tên, email hoặc số điện thoại" aria-label="Tìm tài khoản")
-      select(name="status" aria-label="Trạng thái")
+        p.ad-lead Quản lý đội ngũ quản trị viên vận hành sàn, gán vai trò phân quyền và kiểm soát trạng thái truy cập.
+      .ad-page-actions(style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;")
+        a.ad-btn.is-ghost(href="/admin/roles")
+          i.bi.bi-shield-lock(style="margin-right:6px;")
+          | Cấu hình Vai trò &amp; Quyền
+        if showCreate && can("user:create")
+          button.ad-btn(type="button" data-open="modal-create-admin")
+            i.bi.bi-person-plus(style="margin-right:6px;")
+            | Thêm quản trị viên
+
+    nav.ad-tabs.hh-tabs
+      a.is-on(href="/admin/admins") Quản trị viên (#{st.totalAdmins})
+      a(href="/admin/roles") Vai trò &amp; Phân quyền (#{st.roleCount})
+
+    .gd-stats(style="margin-bottom:16px;")
+      article.gd-tong
+        span Tổng quản trị viên
+        strong= st.totalAdmins
+        small Tài khoản quản trị hệ thống
+      article
+        span Đang hoạt động
+        strong(style="color:#047857;")= st.activeAdmins
+        small Được phép đăng nhập Console
+      article
+        span Đang tạm khóa
+        strong(style=st.lockedAdmins > 0 ? "color:#b91c1c;" : "color:#64748b;")= st.lockedAdmins
+        small Đã thu hồi phiên đăng nhập
+      article
+        span Nhóm vai trò quản trị
+        strong(style="color:#1d4ed8;")= st.roleCount
+        small Hệ thống &amp; tùy chỉnh
+
+    form.ad-toolbar(method="get" action=basePath style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;")
+      label.ad-search(style="flex:1;min-width:220px;")
+        i.bi.bi-search(aria-hidden="true")
+        input(type="search" name="q" value=q placeholder="Tìm theo họ tên, email hoặc số điện thoại..." aria-label="Tìm quản trị viên" autocomplete="off")
+      select.ad-status(name="roleFilter" aria-label="Lọc theo vai trò" onchange="this.form.requestSubmit()" style="min-width:190px;")
+        option(value="" selected=!roleFilter) Tất cả vai trò quản trị
+        each r in consoleRoles || []
+          option(value=r.code selected=roleFilter === r.code) #{r.label} (#{r.code})
+      select.ad-status(name="status" aria-label="Trạng thái" onchange="this.form.requestSubmit()")
         option(value="") Tất cả trạng thái
         option(value="active" selected=status === "active") Hoạt động
         option(value="inactive" selected=status === "inactive") Đã khóa
       button.ad-btn(type="submit") Lọc
-      a.ad-btn.is-ghost(href=basePath) Xóa lọc
+      if q || status || roleFilter
+        a.ad-btn.is-ghost(href=basePath) Xóa lọc
+
     if users.length
-      .ad-table-wrap
+      .ad-table-wrap.ad-list
         table.ad-table
           thead
             tr
-              th Tài khoản
+              th Quản trị viên
               th Số điện thoại
-              th Vai trò
+              th Vai trò phân quyền
               th Trạng thái
-              th Ngày tạo
-              th
+              th Ngày tham gia
+              th(style="text-align:right;") Thao tác
           tbody
             each item in users
-              - const href = `/admin/users/${item._id}`
-              - const passAction = `/admin/users/${item._id}/password`
-              - const statusAction = `/admin/users/${item._id}/status`
-              - const deleteAction = showCreate ? `/admin/admins/${item._id}/delete` : `/admin/users/${item._id}/delete`
+              - const isSelf = user && String(user._id) === String(item._id)
+              - const chu = item.fullName ? item.fullName.trim().charAt(0).toUpperCase() : "?"
+              - const roleBadgeBg = item.roleCode === "SUPER_ADMIN" ? "#fef3c7" : (item.roleCode === "COMMISSION_ADMIN" ? "#e0f2fe" : (item.roleCode === "ACCOUNT_ADMIN" ? "#ede9fe" : "#ecfdf5"))
+              - const roleBadgeColor = item.roleCode === "SUPER_ADMIN" ? "#b45309" : (item.roleCode === "COMMISSION_ADMIN" ? "#0369a1" : (item.roleCode === "ACCOUNT_ADMIN" ? "#6d28d9" : "#047857"))
               tr
                 td
-                  a.ad-person(href=href)
-                    span.ad-avatar= item.fullName ? item.fullName.trim().charAt(0).toUpperCase() : "?"
+                  .ad-person
+                    span.ad-avatar(style=`background:${mauAdmin(item.fullName)};color:#fff;`)= chu
                     span
-                      strong= item.fullName
+                      strong
+                        = item.fullName
+                        if isSelf
+                          span.ad-badge.is-ok(style="margin-left:6px;font-size:11px;") Bạn
                       small= item.email
-                td= item.phone
                 td
-                  span.ad-pill
-                    i
+                  span.ad-phone
+                    = item.phone
+                    button.ad-copy(type="button" data-copy=item.phone aria-label=`Sao chép số ${item.phone}`)
+                      i.bi.bi-copy
+                td
+                  span.ad-pill(style=`background:${roleBadgeBg};color:${roleBadgeColor};`)
+                    i(style=`background:${roleBadgeColor};`)
                     = item.roleName || nhanVaiTro(item.roleCode || item.role)
                 td
                   span.ad-pill(class=item.status === "active" ? "is-ok" : "is-off")
                     i
                     = nhanTrangThai(item.status)
-                td= item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : ""
-                td.ad-actions
-                  a.ad-btn.is-ghost(href=href) Xem
-                  details.ad-more
-                    summary(aria-label="Thêm thao tác") ⋯
-                    .ad-menu
-                      if can("user:lock")
-                        form(method="post" action=statusAction)
-                          input(type="hidden" name="status" value=(item.status === "active" ? "inactive" : "active"))
-                          button(type="submit")= item.status === "active" ? "Khóa" : "Mở khóa"
-                      if can("user:reset_password")
-                        button(type="button" data-open-pass data-action=passAction data-name=item.fullName) Đặt lại mật khẩu
-                      if showCreate && can("system:override")
-                        form(method="post" action=deleteAction data-confirm=`Xóa ${item.fullName}?`)
-                          button.ad-danger(type="submit") Xóa
-      +phanTrang(pagination)
+                td= item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"
+                td(style="text-align:right;white-space:nowrap;")
+                  .ad-actions(style="justify-content:flex-end;flex-wrap:nowrap;")
+                    if can("user:update") || can("user:change_role")
+                      button.ad-btn.is-ghost(type="button" data-open=`edit-admin-${item._id}` style="padding:6px 10px;font-size:13px;")
+                        i.bi.bi-sliders(style="margin-right:5px;")
+                        | Sửa &amp; Phân quyền
+                    if can("user:reset_password")
+                      button.ad-btn.is-ghost(type="button" data-open-pass data-action=`/admin/admins/${item._id}/password` data-name=item.fullName style="padding:6px 10px;font-size:13px;" title="Đặt lại mật khẩu")
+                        i.bi.bi-key
+                    if can("user:lock") && !isSelf
+                      form(method="post" action=`/admin/admins/${item._id}/status` style="margin:0;display:inline;")
+                        input(type="hidden" name="status" value=(item.status === "active" ? "inactive" : "active"))
+                        button.ad-btn.is-ghost(type="submit" style="padding:6px 10px;font-size:13px;" title=(item.status === "active" ? "Khóa tài khoản" : "Mở khóa tài khoản"))
+                          i.bi(class=item.status === "active" ? "bi-lock" : "bi-unlock")
+                    if showCreate && can("system:override") && !isSelf
+                      button.ad-btn.is-danger(type="button" data-open-delete data-action=`/admin/admins/${item._id}/delete` data-name=item.fullName style="padding:6px 10px;font-size:13px;" title="Xóa quản trị viên")
+                        i.bi.bi-trash
+      .ad-pager-row
+        +phanTrang(pagination)
     else
       .ad-empty
-        i.bi.bi-people
-        strong Không có dữ liệu phù hợp
+        i.bi.bi-shield-check
+        strong Không tìm thấy quản trị viên phù hợp
+        p Thử đổi từ khóa tìm kiếm, chọn lại vai trò hoặc bấm Thêm quản trị viên mới.
+        if q || status || roleFilter
+          a.ad-btn.is-ghost(href=basePath) Xóa bộ lọc
+
+    if showCreate && can("user:create")
+      dialog.ad-modal#modal-create-admin(style="width:min(520px,94vw);")
+        form(method="post" action="/admin/admins")
+          .pf-dialog-head(style="margin-bottom:8px;")
+            h2(style="margin:0;font-size:20px;") Thêm quản trị viên mới
+            button.ad-icon-btn(type="button" data-close style="display:inline-grid;") ×
+          p.ad-lead(style="margin:0 0 12px;") Tạo tài khoản nhân sự mới và gán vai trò phân quyền truy cập hệ thống quản trị.
+          label Họ và tên *
+            input(type="text" name="fullName" required maxlength="80" placeholder="VD: Nguyễn Minh Quân")
+          label Địa chỉ Email đăng nhập *
+            input(type="email" name="email" required maxlength="120" placeholder="quan.nm@sportzone.vn")
+          .ad-split
+            label Số điện thoại *
+              input(type="tel" name="phone" required placeholder="0912345678" pattern="0[35789][0-9]{8}" title="10 số, đầu 03, 05, 07, 08 hoặc 09")
+            label Mật khẩu khởi tạo *
+              input(type="password" name="password" required minlength="6" placeholder="Tối thiểu 6 ký tự" autocomplete="new-password")
+          label Vai trò phân quyền *
+            select(name="role" required)
+              each item in consoleRoles || []
+                option(value=item.code)= `${item.label} (${item.code})`
+          .ad-modal-actions
+            button.ad-btn.is-ghost(type="button" data-close) Hủy
+            button.ad-btn(type="submit") Tạo quản trị viên
+
+    each item in users
+      - const isSelf = user && String(user._id) === String(item._id)
+      dialog.ad-modal(id=`edit-admin-${item._id}` style="width:min(500px,94vw);")
+        form(method="post" action=`/admin/admins/${item._id}/edit`)
+          input(type="hidden" name="currentRole" value=item.roleCode)
+          .pf-dialog-head(style="margin-bottom:8px;")
+            h2(style="margin:0;font-size:20px;") Cập nhật &amp; Phân quyền quản trị viên
+            button.ad-icon-btn(type="button" data-close style="display:inline-grid;") ×
+          p.ad-lead(style="margin:0 0 12px;") Chỉnh sửa thông tin liên hệ hoặc thay đổi vai trò quyền hạn của <strong>#{item.fullName}</strong>.
+          label Họ và tên *
+            input(type="text" name="fullName" value=item.fullName required maxlength="80")
+          label Email đăng nhập *
+            input(type="email" name="email" value=item.email required maxlength="120")
+          label Số điện thoại *
+            input(type="tel" name="phone" value=item.phone required pattern="0[35789][0-9]{8}")
+          label Vai trò phân quyền
+            if isSelf
+              input(type="text" value=`${item.roleName} (Không tự đổi vai trò của chính mình)` disabled)
+              input(type="hidden" name="role" value=item.roleCode)
+            else
+              select(name="role" required disabled=!can("user:change_role"))
+                each r in consoleRoles || []
+                  option(value=r.code selected=item.roleCode === r.code)= `${r.label} (${r.code})`
+          .ad-modal-actions
+            button.ad-btn.is-ghost(type="button" data-close) Hủy
+            button.ad-btn(type="submit") Lưu thay đổi
 
   dialog.ad-modal#modal-pass
     form(method="post" action="")

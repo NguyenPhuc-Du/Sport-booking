@@ -223,6 +223,31 @@ async function loadInvoices(venueIds, filter) {
       scopeLabel: "Tiền sân",
       name: "",
     });
+    const rawDrink =
+      Number(b.drinkTotal || 0) ||
+      (b.drinks || []).reduce(
+        (sum, d) => sum + Number(d.price || 0) * Number(d.qty || 0),
+        0,
+      );
+    const totalAmount = Number(b.amount || 0);
+    const discountAmount = Number(b.discount || 0);
+    const isDrinkOnlyVoucher =
+      vouchers.length > 0 && vouchers.every((v) => v.scope === "drink");
+    let courtAmount = 0;
+    let drinkAmount = 0;
+    if (rawDrink <= 0) {
+      courtAmount = totalAmount;
+      drinkAmount = 0;
+    } else if (isDrinkOnlyVoucher) {
+      drinkAmount = Math.max(0, Math.min(totalAmount, rawDrink - discountAmount));
+      courtAmount = Math.max(0, totalAmount - drinkAmount);
+    } else {
+      courtAmount = Math.max(
+        0,
+        Math.min(totalAmount, Number(b.courtPrice || 0) - discountAmount),
+      );
+      drinkAmount = Math.max(0, totalAmount - courtAmount);
+    }
     return {
       code: b.code,
       type: "booking",
@@ -231,10 +256,12 @@ async function loadInvoices(venueIds, filter) {
       customer: customerLabel,
       phone: String(b.guestPhone || user.phone || "").trim(),
       venue: b.facilityName || "",
-      amount: Number(b.amount || 0),
-      amountText: formatMoney(b.amount),
-      discount: Number(b.discount || 0),
-      discountText: formatMoney(b.discount || 0),
+      amount: totalAmount,
+      amountText: formatMoney(totalAmount),
+      courtAmount,
+      drinkAmount,
+      discount: discountAmount,
+      discountText: formatMoney(discountAmount),
       voucherCode: codes.join(", ") || "",
       vouchers,
       voucherScopes: [...new Set(vouchers.map((v) => v.scope))],
@@ -269,6 +296,8 @@ async function loadInvoices(venueIds, filter) {
     venue: s.venueName || "",
     amount: Number(s.amount || 0),
     amountText: formatMoney(s.amount),
+    courtAmount: 0,
+    drinkAmount: Number(s.amount || 0),
     discount: 0,
     discountText: formatMoney(0),
     voucherCode: "",
@@ -305,7 +334,7 @@ async function loadInvoices(venueIds, filter) {
 }
 
 async function loadExpense(venueIds, filter) {
-  if (!venueIds.length) return 0;
+  if (!venueIds.length) return { total: 0, receiptCount: 0 };
   const from = parseDateInput(filter.dateFrom, false);
   const to = parseDateInput(filter.dateTo, true);
   const find = {
@@ -314,7 +343,55 @@ async function loadExpense(venueIds, filter) {
   };
   if (from && to) find.receivedAt = { $gte: from, $lte: to };
   const rows = await StockReceipt.find(find).select("amount receivedAt").lean();
-  return rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  return {
+    total: rows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
+    receiptCount: rows.length,
+  };
+}
+
+function summarizeInvoiceBreakdown(invoices, year = null) {
+  const courtByQ = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const drinkByQ = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  let courtTotal = 0;
+  let drinkTotal = 0;
+  let courtBookingCount = 0;
+  let drinkSaleCount = 0;
+  let drinkBookingCount = 0;
+
+  (invoices || []).forEach((inv) => {
+    const d = inv.paidAt ? new Date(inv.paidAt) : parseDateInput(inv.date);
+    if (year !== null && (!d || d.getUTCFullYear() !== Number(year))) return;
+    const q = d ? quarterOf(d) : 1;
+    const cAmt = Number(inv.courtAmount || 0);
+    const dAmt = Number(inv.drinkAmount || 0);
+    courtByQ[q] = (courtByQ[q] || 0) + cAmt;
+    drinkByQ[q] = (drinkByQ[q] || 0) + dAmt;
+    courtTotal += cAmt;
+    drinkTotal += dAmt;
+    if (inv.type === "booking") {
+      courtBookingCount += 1;
+      if (dAmt > 0) drinkBookingCount += 1;
+    } else if (inv.type === "sale") {
+      drinkSaleCount += 1;
+    }
+  });
+
+  const drinkNote =
+    drinkBookingCount > 0
+      ? `${drinkSaleCount} phiếu bán lẻ · ${drinkBookingCount} đơn đặt kèm sân`
+      : `${drinkSaleCount} phiếu bán nước`;
+
+  return {
+    courtByQ,
+    drinkByQ,
+    courtTotal,
+    drinkTotal,
+    courtBookingCount,
+    drinkSaleCount,
+    drinkBookingCount,
+    courtNote: `${courtBookingCount} đơn đặt sân`,
+    drinkNote,
+  };
 }
 
 function buildQuarterMatrix(year, invoices, expensesByQuarter) {
@@ -324,7 +401,8 @@ function buildQuarterMatrix(year, invoices, expensesByQuarter) {
     if (!d || d.getUTCFullYear() !== Number(year)) return;
     revenue[quarterOf(d)] += Number(inv.amount || 0);
   });
-  const expense = { 1: 0, 2: 0, 3: 0, 4: 0, ...expensesByQuarter };
+  const br = summarizeInvoiceBreakdown(invoices, year);
+  const expense = { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: 0, ...expensesByQuarter };
   const thu = {
     label: "Tổng thu (hóa đơn)",
     q1: revenue[1],
@@ -332,6 +410,28 @@ function buildQuarterMatrix(year, invoices, expensesByQuarter) {
     q3: revenue[3],
     q4: revenue[4],
     total: revenue[1] + revenue[2] + revenue[3] + revenue[4],
+    details: [
+      {
+        key: "court",
+        label: "Tiền sân",
+        note: br.courtNote,
+        q1: br.courtByQ[1],
+        q2: br.courtByQ[2],
+        q3: br.courtByQ[3],
+        q4: br.courtByQ[4],
+        total: br.courtTotal,
+      },
+      {
+        key: "drink",
+        label: "Tiền nước",
+        note: br.drinkNote,
+        q1: br.drinkByQ[1],
+        q2: br.drinkByQ[2],
+        q3: br.drinkByQ[3],
+        q4: br.drinkByQ[4],
+        total: br.drinkTotal,
+      },
+    ],
   };
   const chi = {
     label: "Tổng chi (nhập hàng)",
@@ -340,6 +440,28 @@ function buildQuarterMatrix(year, invoices, expensesByQuarter) {
     q3: expense[3],
     q4: expense[4],
     total: expense[1] + expense[2] + expense[3] + expense[4],
+    details: [
+      {
+        key: "court",
+        label: "Tiền sân",
+        note: "Chi phí nhập sân (0đ)",
+        q1: 0,
+        q2: 0,
+        q3: 0,
+        q4: 0,
+        total: 0,
+      },
+      {
+        key: "drink",
+        label: "Tiền nước",
+        note: `${Number(expense.receiptCount || 0)} phiếu nhập kho nước`,
+        q1: expense[1],
+        q2: expense[2],
+        q3: expense[3],
+        q4: expense[4],
+        total: expense[1] + expense[2] + expense[3] + expense[4],
+      },
+    ],
   };
   const profit = {
     label: "Lợi nhuận",
@@ -353,14 +475,76 @@ function buildQuarterMatrix(year, invoices, expensesByQuarter) {
 }
 
 /** Ma trận chỉ 1 quý (hoặc 1 kỳ ngày) — không đổ cả năm. */
-function buildFocusedMatrix(filter, invoices, expenseTotal) {
+function buildFocusedMatrix(filter, invoices, expenseTotal, receiptCount = 0) {
   const revenue = invoices.reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
   const expense = Number(expenseTotal || 0);
   const profit = revenue - expense;
+  const br = summarizeInvoiceBreakdown(invoices, null);
   if (filter.periodType === "quarter") {
     const q = Number(filter.quarter) || 1;
-    const thu = { label: "Tổng thu (hóa đơn)", q1: 0, q2: 0, q3: 0, q4: 0, total: revenue };
-    const chi = { label: "Tổng chi (nhập hàng)", q1: 0, q2: 0, q3: 0, q4: 0, total: expense };
+    const courtDetail = {
+      key: "court",
+      label: "Tiền sân",
+      note: br.courtNote,
+      q1: 0,
+      q2: 0,
+      q3: 0,
+      q4: 0,
+      total: br.courtTotal,
+    };
+    const drinkDetail = {
+      key: "drink",
+      label: "Tiền nước",
+      note: br.drinkNote,
+      q1: 0,
+      q2: 0,
+      q3: 0,
+      q4: 0,
+      total: br.drinkTotal,
+    };
+    courtDetail[`q${q}`] = br.courtTotal;
+    drinkDetail[`q${q}`] = br.drinkTotal;
+
+    const expCourtDetail = {
+      key: "court",
+      label: "Tiền sân",
+      note: "Chi phí nhập sân (0đ)",
+      q1: 0,
+      q2: 0,
+      q3: 0,
+      q4: 0,
+      total: 0,
+    };
+    const expDrinkDetail = {
+      key: "drink",
+      label: "Tiền nước",
+      note: `${Number(receiptCount || 0)} phiếu nhập kho nước`,
+      q1: 0,
+      q2: 0,
+      q3: 0,
+      q4: 0,
+      total: expense,
+    };
+    expDrinkDetail[`q${q}`] = expense;
+
+    const thu = {
+      label: "Tổng thu (hóa đơn)",
+      q1: 0,
+      q2: 0,
+      q3: 0,
+      q4: 0,
+      total: revenue,
+      details: [courtDetail, drinkDetail],
+    };
+    const chi = {
+      label: "Tổng chi (nhập hàng)",
+      q1: 0,
+      q2: 0,
+      q3: 0,
+      q4: 0,
+      total: expense,
+      details: [expCourtDetail, expDrinkDetail],
+    };
     const ln = { label: "Lợi nhuận", q1: 0, q2: 0, q3: 0, q4: 0, total: profit };
     thu[`q${q}`] = revenue;
     chi[`q${q}`] = expense;
@@ -379,8 +563,42 @@ function buildFocusedMatrix(filter, invoices, expenseTotal) {
     year: Number(filter.year),
     focusQuarter: null,
     periodLabel: `${filter.dateFrom} → ${filter.dateTo}`,
-    thu: { label: "Tổng thu (hóa đơn)", total: revenue },
-    chi: { label: "Tổng chi (nhập hàng)", total: expense },
+    thu: {
+      label: "Tổng thu (hóa đơn)",
+      total: revenue,
+      details: [
+        {
+          key: "court",
+          label: "Tiền sân",
+          note: br.courtNote,
+          total: br.courtTotal,
+        },
+        {
+          key: "drink",
+          label: "Tiền nước",
+          note: br.drinkNote,
+          total: br.drinkTotal,
+        },
+      ],
+    },
+    chi: {
+      label: "Tổng chi (nhập hàng)",
+      total: expense,
+      details: [
+        {
+          key: "court",
+          label: "Tiền sân",
+          note: "Chi phí nhập sân (0đ)",
+          total: 0,
+        },
+        {
+          key: "drink",
+          label: "Tiền nước",
+          note: `${Number(receiptCount || 0)} phiếu nhập kho nước`,
+          total: expense,
+        },
+      ],
+    },
     profit: { label: "Lợi nhuận", total: profit },
   };
 }
@@ -395,7 +613,7 @@ async function expensesByQuarter(venueIds, year) {
   })
     .select("amount receivedAt")
     .lean();
-  const map = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const map = { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: rows.length };
   rows.forEach((row) => {
     const d = new Date(row.receivedAt);
     map[quarterOf(d)] += Number(row.amount || 0);
@@ -527,7 +745,7 @@ async function buildReport(ownerId, query) {
 
   if (!filter.run) return base;
 
-  const cacheKey = `owner:report:v3:${ownerId}:${JSON.stringify(filter)}`;
+  const cacheKey = `owner:report:v4:${ownerId}:${JSON.stringify(filter)}`;
   return cache.remember(cacheKey, CACHE_TTL, async () => {
     const yearNum = Number(filter.year);
     const isYearMode = filter.periodType === "year";
@@ -539,22 +757,29 @@ async function buildReport(ownerId, query) {
     ]);
     const quarterExpense = isYearMode
       ? expenseResult
-      : { 1: 0, 2: 0, 3: 0, 4: 0 };
+      : { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: Number(expenseResult?.receiptCount || 0) };
     const rangeExpense = isYearMode
       ? (quarterExpense[1] || 0) +
         (quarterExpense[2] || 0) +
         (quarterExpense[3] || 0) +
         (quarterExpense[4] || 0)
-      : expenseResult;
+      : Number(expenseResult?.total ?? expenseResult ?? 0);
+    const rangeReceiptCount = Number(
+      (isYearMode ? quarterExpense.receiptCount : expenseResult?.receiptCount) || 0,
+    );
 
     const invoices = applyAmountFilter(rawInvoices, filter);
     const rangeRevenue = invoices.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const br = summarizeInvoiceBreakdown(
+      invoices,
+      isYearMode ? yearNum : null,
+    );
 
     let quarterMatrix;
     if (filter.periodType === "year") {
       quarterMatrix = buildQuarterMatrix(yearNum, invoices, quarterExpense);
     } else {
-      quarterMatrix = buildFocusedMatrix(filter, invoices, rangeExpense);
+      quarterMatrix = buildFocusedMatrix(filter, invoices, rangeExpense, rangeReceiptCount);
     }
 
     const productStats =
@@ -578,8 +803,19 @@ async function buildReport(ownerId, query) {
         invoiceCount: invoices.length,
         revenue: rangeRevenue,
         revenueText: formatMoney(rangeRevenue),
+        courtRevenue: br.courtTotal,
+        courtRevenueText: formatMoney(br.courtTotal),
+        courtNote: br.courtNote,
+        drinkRevenue: br.drinkTotal,
+        drinkRevenueText: formatMoney(br.drinkTotal),
+        drinkNote: br.drinkNote,
         expense: rangeExpense,
         expenseText: formatMoney(rangeExpense),
+        courtExpense: 0,
+        courtExpenseText: formatMoney(0),
+        drinkExpense: rangeExpense,
+        drinkExpenseText: formatMoney(rangeExpense),
+        receiptCount: rangeReceiptCount,
         profit: rangeRevenue - rangeExpense,
         profitText: formatMoney(rangeRevenue - rangeExpense),
       },
@@ -764,11 +1000,18 @@ async function exportExcel(ownerId, query) {
       const row = overview.getRow(rowIdx);
       row.getCell(1).value = item.label;
       paintExcelMoney(row.getCell(2), item.total, {
-        bold: item === qm.profit,
+        bold: true,
         profit: item === qm.profit,
       });
       paintExcelStripe(row, 2, index);
       if (item === qm.profit) paintExcelTotal(row, 2);
+      (item.details || []).forEach((d) => {
+        rowIdx += 1;
+        const subRow = overview.getRow(rowIdx);
+        subRow.getCell(1).value = `   • ${d.label}${d.note ? ` (${d.note})` : ""}`;
+        subRow.getCell(1).font = { color: { argb: `FF${THEME.muted}` }, size: 10 };
+        paintExcelMoney(subRow.getCell(2), d.total);
+      });
     });
   } else if (qm.mode === "quarter") {
     const qKey = `q${qm.focusQuarter || 1}`;
@@ -782,10 +1025,18 @@ async function exportExcel(ownerId, query) {
       rowIdx += 1;
       const row = overview.getRow(rowIdx);
       row.getCell(1).value = item.label;
-      paintExcelMoney(row.getCell(2), item[qKey] || 0, { bold: item === qm.profit, profit: item === qm.profit });
+      paintExcelMoney(row.getCell(2), item[qKey] || 0, { bold: true, profit: item === qm.profit });
       paintExcelMoney(row.getCell(3), item.total, { bold: true, profit: item === qm.profit });
       paintExcelStripe(row, 3, index);
       if (item === qm.profit) paintExcelTotal(row, 3);
+      (item.details || []).forEach((d) => {
+        rowIdx += 1;
+        const subRow = overview.getRow(rowIdx);
+        subRow.getCell(1).value = `   • ${d.label}${d.note ? ` (${d.note})` : ""}`;
+        subRow.getCell(1).font = { color: { argb: `FF${THEME.muted}` }, size: 10 };
+        paintExcelMoney(subRow.getCell(2), d[qKey] || 0);
+        paintExcelMoney(subRow.getCell(3), d.total);
+      });
     });
   } else {
     rowIdx += 1;
@@ -799,7 +1050,7 @@ async function exportExcel(ownerId, query) {
       const row = overview.getRow(rowIdx);
       row.getCell(1).value = item.label;
       row.getCell(1).font = {
-        bold: item === qm.profit,
+        bold: true,
         color: { argb: `FF${item === qm.profit ? THEME.profit : THEME.ink}` },
       };
       [item.q1, item.q2, item.q3, item.q4, item.total].forEach((val, i) => {
@@ -810,6 +1061,15 @@ async function exportExcel(ownerId, query) {
       });
       paintExcelStripe(row, 6, index);
       if (item === qm.profit) paintExcelTotal(row, 6);
+      (item.details || []).forEach((d) => {
+        rowIdx += 1;
+        const subRow = overview.getRow(rowIdx);
+        subRow.getCell(1).value = `   • ${d.label}${d.note ? ` (${d.note})` : ""}`;
+        subRow.getCell(1).font = { color: { argb: `FF${THEME.muted}` }, size: 10 };
+        [d.q1, d.q2, d.q3, d.q4, d.total].forEach((val, i) => {
+          paintExcelMoney(subRow.getCell(i + 2), val);
+        });
+      });
     });
   }
 
@@ -1072,44 +1332,68 @@ async function exportPdf(ownerId, query) {
   const qm = data.quarterMatrix || {};
   if (qm.mode === "period") {
     pdfSectionTitle(doc, left, width, `Tổng hợp · ${qm.periodLabel || data.periodLabel}`);
-    pdfTable(
-      doc,
-      left,
-      width,
-      ["Khoản mục", "Số tiền"],
-      [qm.thu, qm.chi, qm.profit].map((row) => [row.label, formatMoney(row.total)]),
-      ["left", "right"],
-    );
+    const pdfRows = [];
+    [qm.thu, qm.chi, qm.profit].forEach((row) => {
+      pdfRows.push([row.label, formatMoney(row.total)]);
+      (row.details || []).forEach((d) => {
+        pdfRows.push([
+          `   • ${d.label}${d.note ? ` (${d.note})` : ""}`,
+          formatMoney(d.total),
+        ]);
+      });
+    });
+    pdfTable(doc, left, width, ["Khoản mục", "Số tiền"], pdfRows, ["left", "right"]);
   } else if (qm.mode === "quarter") {
     const qKey = `q${qm.focusQuarter || 1}`;
     pdfSectionTitle(doc, left, width, `Tổng hợp · quý ${qm.focusQuarter}/${qm.year}`);
+    const pdfRows = [];
+    [qm.thu, qm.chi, qm.profit].forEach((row) => {
+      pdfRows.push([row.label, formatMoney(row[qKey] || 0), formatMoney(row.total)]);
+      (row.details || []).forEach((d) => {
+        pdfRows.push([
+          `   • ${d.label}${d.note ? ` (${d.note})` : ""}`,
+          formatMoney(d[qKey] || 0),
+          formatMoney(d.total),
+        ]);
+      });
+    });
     pdfTable(
       doc,
       left,
       width,
       [`${qm.year}`, `Quý ${qm.focusQuarter}`, "Tổng"],
-      [qm.thu, qm.chi, qm.profit].map((row) => [
-        row.label,
-        formatMoney(row[qKey] || 0),
-        formatMoney(row.total),
-      ]),
+      pdfRows,
       ["left", "right", "right"],
     );
   } else {
     pdfSectionTitle(doc, left, width, `Tổng hợp thu / chi / lợi nhuận · năm ${qm.year}`);
-    pdfTable(
-      doc,
-      left,
-      width,
-      [`${qm.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"],
-      [qm.thu, qm.chi, qm.profit].map((row) => [
+    const pdfRows = [];
+    [qm.thu, qm.chi, qm.profit].forEach((row) => {
+      pdfRows.push([
         row.label,
         formatMoney(row.q1),
         formatMoney(row.q2),
         formatMoney(row.q3),
         formatMoney(row.q4),
         formatMoney(row.total),
-      ]),
+      ]);
+      (row.details || []).forEach((d) => {
+        pdfRows.push([
+          `   • ${d.label}${d.note ? ` (${d.note})` : ""}`,
+          formatMoney(d.q1),
+          formatMoney(d.q2),
+          formatMoney(d.q3),
+          formatMoney(d.q4),
+          formatMoney(d.total),
+        ]);
+      });
+    });
+    pdfTable(
+      doc,
+      left,
+      width,
+      [`${qm.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"],
+      pdfRows,
       ["left", "right", "right", "right", "right", "right"],
     );
   }

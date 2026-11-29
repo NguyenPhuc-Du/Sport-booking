@@ -428,17 +428,32 @@ async function createWalkIn(ownerId, body) {
 
 async function checkIn(ownerId, code) {
   const ids = venueIds(await venuesOf(ownerId));
+  const booking = await Booking.findOne({
+    code,
+    facilityId: { $in: ids },
+    status: { $in: ["pending_payment", "upcoming"] },
+  }).lean();
+  if (!booking) return { matchedCount: 0, modifiedCount: 0 };
+
+  const now = nowInVietnam();
+  const startTime = String(booking.timeStart || "00:00").slice(0, 5);
+  if (
+    booking.date > now.date ||
+    (booking.date === now.date && startTime > now.time)
+  ) {
+    throw fail(
+      `Chưa tới thời gian của lịch đặt (${startTime} ngày ${labelDate(booking.date)}), chưa thể Check-in`,
+    );
+  }
+
   const result = await Booking.updateOne(
-    {
-      code,
-      facilityId: { $in: ids },
-      status: { $in: ["pending_payment", "upcoming"] },
-    },
+    { _id: booking._id, status: { $in: ["pending_payment", "upcoming"] } },
     { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } },
   );
   if (result.modifiedCount > 0) {
     try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+      require("../admin/bo-nho").huyCache();
     } catch (_) { }
   }
   return result;

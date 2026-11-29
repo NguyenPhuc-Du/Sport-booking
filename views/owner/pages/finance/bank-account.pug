@@ -1,0 +1,357 @@
+extends ../../layouts/default.pug
+include ../../../mixins/alert.pug
+
+block head
+  style.
+    .sz-bank-card {
+      position: relative;
+      border-radius: 20px;
+      padding: 26px 26px 24px;
+      color: #ffffff;
+      background: linear-gradient(135deg, var(--bank-color, #065f46) 0%, #0f172a 100%);
+      box-shadow: 0 18px 36px -10px rgba(15, 23, 42, 0.28);
+      overflow: hidden;
+      min-height: 215px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: background 0.25s ease;
+    }
+    .sz-bank-card::before {
+      content: "";
+      position: absolute;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.07);
+      top: -90px;
+      right: -60px;
+      pointer-events: none;
+    }
+    .sz-bank-card::after {
+      content: "";
+      position: absolute;
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.05);
+      bottom: -70px;
+      left: -40px;
+      pointer-events: none;
+    }
+    .sz-bank-chip {
+      width: 44px;
+      height: 32px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #fde68a 0%, #f59e0b 100%);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      position: relative;
+    }
+    .sz-bank-number {
+      font-family: "JetBrains Mono", "Courier New", monospace;
+      font-size: 1.4rem;
+      font-weight: 800;
+      letter-spacing: 2.5px;
+      color: #ffffff;
+      margin: 18px 0 14px;
+      word-break: break-all;
+    }
+    .sz-bank-meta-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: rgba(255, 255, 255, 0.68);
+      margin-bottom: 2px;
+      font-weight: 600;
+    }
+    .sz-bank-meta-value {
+      font-size: 0.98rem;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+    .sz-bank-pill {
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #1e293b;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sz-bank-pill:hover {
+      border-color: #10b981;
+      background: #ecfdf5;
+      color: #065f46;
+    }
+    .sz-bank-pill.is-active {
+      border-color: #059669;
+      background: #059669;
+      color: #ffffff;
+    }
+    .sz-rule-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .sz-rule-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px dashed #e2e8f0;
+      font-size: 0.88rem;
+      color: #334155;
+    }
+    .sz-rule-list li:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .sz-input-upper {
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    .sz-input-digits {
+      font-family: "JetBrains Mono", "Courier New", monospace;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      font-size: 1.02rem;
+    }
+
+block main
+  +alert-success(4000)
+  +alert-error(5000)
+
+  - const bank = (owner && owner.bankAccount) || {}
+  - const hasBank = Boolean(bank.bankName && bank.accountNumber && bank.accountName)
+  - const activeColor = (bankInfo && bankInfo.color) || "#065f46"
+  - const popularBanks = ["Vietcombank", "MB Bank", "Techcombank", "ACB", "BIDV", "VietinBank", "Agribank", "VPBank", "TPBank", "Sacombank"]
+
+  .d-flex.justify-content-between.align-items-start.flex-wrap.gap-3.mb-4
+    div
+      h1.sz-title Tài khoản ngân hàng thụ hưởng
+      p.sz-subtitle Thiết lập tài khoản ngân hàng chính chủ để nhận tiền rút từ Ví Chủ sân bất cứ lúc nào.
+    a.sz-btn.sz-btn-outline(href=`${prefixOwner}/finance/payouts`)
+      i.bi.bi-wallet2
+      | Về trang Ví &amp; Giải ngân
+
+  .row.g-4
+    .col-12.col-lg-5
+      .sz-bank-card#bankPreviewCard(style=`--bank-color: ${activeColor}`)
+        .d-flex.justify-content-between.align-items-start.gap-2
+          div
+            .sz-bank-meta-label NGÂN HÀNG THỤ HƯỞNG
+            .fs-5.fw-extrabold#previewBankName= bank.bankName || "Chưa chọn ngân hàng"
+            small.text-white-50#previewBankFull= (bankInfo && bankInfo.fullName) || "Napas 247 · Giải ngân tự động"
+          span.badge.rounded-pill(class=hasBank ? "text-bg-success" : "text-bg-warning")#previewStatusBadge
+            = hasBank ? "ĐÃ LIÊN KẾT" : "CHƯA LIÊN KẾT"
+
+        div
+          .d-flex.align-items-center.justify-content-between
+            .sz-bank-chip
+            small.text-white-50.fw-semibold#previewBankBin= bankInfo ? `BIN ${bankInfo.bin}` : "NAPAS 247"
+          .sz-bank-number#previewAccountNumber= bank.accountNumber || "•••• •••• ••••"
+
+        .d-flex.justify-content-between.align-items-end.gap-3
+          div
+            .sz-bank-meta-label CHỦ TÀI KHOẢN (IN HOA KHÔNG DẤU)
+            .sz-bank-meta-value#previewAccountName= bank.accountName || "NGUYEN VAN A"
+          .text-end
+            .sz-bank-meta-label CHI NHÁNH
+            .small.fw-bold.text-white#previewBranch= bank.branch || "Toàn quốc"
+
+      .sz-card.sz-panel.mt-3
+        h2.sz-panel-title.mb-2 Quy chuẩn tài khoản ngân hàng
+        p.sz-panel-sub.mb-3 Để lệnh rút tiền được duyệt nhanh và không bị ngân hàng trả lệnh, hệ thống áp dụng chuẩn định dạng Napas:
+        ul.sz-rule-list
+          li
+            span.badge.text-bg-success.rounded-pill 1
+            div
+              strong Chọn đúng Ngân hàng từ danh sách
+              .text-muted.small Hỗ trợ 30 ngân hàng nội địa liên thông chuyển khoản nhanh 24/7.
+          li
+            span.badge.text-bg-success.rounded-pill 2
+            div
+              strong Số tài khoản chỉ chứa chữ số (0–9)
+              .text-muted.small Độ dài từ 6 đến 25 chữ số, hệ thống tự động loại bỏ khoảng trắng và ký tự lạ.
+          li
+            span.badge.text-bg-success.rounded-pill 3
+            div
+              strong Tên chủ tài khoản IN HOA KHÔNG DẤU
+              .text-muted.small Khi bạn gõ tiếng Việt có dấu (VD: <em>Nguyễn Văn Ánh</em>), hệ thống tự động chuyển thành <strong>NGUYEN VAN ANH</strong>.
+
+    .col-12.col-lg-7
+      .sz-card.sz-panel
+        .d-flex.justify-content-between.align-items-center.flex-wrap.gap-2.mb-3
+          div
+            h2.sz-panel-title Thông tin tài khoản nhận giải ngân
+            p.sz-panel-sub Bạn có thể thay đổi tài khoản nhận tiền bất kỳ lúc nào trước khi tạo lệnh rút tiền.
+          if position && position.netPayout > 0
+            span.sz-badge.sz-badge-ok Có thể rút ngay: #{position.netPayoutLabel}
+
+        .mb-3
+          label.sz-label.mb-2 Chọn nhanh ngân hàng phổ biến
+          .d-flex.flex-wrap.gap-2#popularBankPills
+            each pName in popularBanks
+              button.sz-bank-pill(
+                type="button"
+                data-pick-bank=pName
+                class=bank.bankName === pName ? "is-active" : ""
+              )= pName
+
+        form#bankAccountForm(action=`${prefixOwner}/finance/bank-account` method="POST" novalidate)
+          .row.g-3
+            .col-12
+              label.sz-label(for="bankNameSelect") Ngân hàng thụ hưởng *
+              select.sz-input#bankNameSelect(name="bankName" required)
+                option(value="" disabled selected=!bank.bankName) -- Chọn ngân hàng của bạn --
+                each b in banks
+                  option(
+                    value=b.shortName
+                    selected=bank.bankName === b.shortName
+                    data-full=b.fullName
+                    data-bin=b.bin
+                    data-color=b.color
+                  ) #{b.shortName} (#{b.code}) — #{b.fullName}
+
+            .col-12.col-md-6
+              label.sz-label(for="accountNumberInput") Số tài khoản ngân hàng (Chỉ nhập số) *
+              input.sz-input.sz-input-digits#accountNumberInput(
+                type="text"
+                name="accountNumber"
+                inputmode="numeric"
+                pattern="[0-9]{6,25}"
+                minlength="6"
+                maxlength="25"
+                placeholder="VD: 0123456789"
+                value=bank.accountNumber || ""
+                autocomplete="off"
+                required
+              )
+              small.text-muted.d-block.mt-1#accountNumberHint Chỉ cho phép nhập số từ 0-9 (6 đến 25 chữ số).
+
+            .col-12.col-md-6
+              label.sz-label(for="accountNameInput") Tên chủ tài khoản (IN HOA KHÔNG DẤU) *
+              input.sz-input.sz-input-upper#accountNameInput(
+                type="text"
+                name="accountName"
+                maxlength="80"
+                placeholder="VD: NGUYEN VAN A"
+                value=bank.accountName || ""
+                autocomplete="off"
+                required
+              )
+              small.text-muted.d-block.mt-1#accountNameHint Tự động chuyển chữ in hoa không dấu theo chuẩn ngân hàng.
+
+            .col-12
+              label.sz-label(for="branchInput") Chi nhánh / Phòng giao dịch (Tuỳ chọn)
+              input.sz-input#branchInput(
+                type="text"
+                name="branch"
+                maxlength="120"
+                placeholder="VD: Chi nhánh TP.HCM"
+                value=bank.branch || ""
+              )
+
+            .col-12.pt-2
+              .d-flex.flex-wrap.gap-2
+                button.sz-btn.sz-btn-green(type="submit" name="returnTo" value="bank")
+                  i.bi.bi-check2-circle
+                  | Lưu tài khoản ngân hàng
+                button.sz-btn.sz-btn-outline(type="submit" name="returnTo" value="payouts")
+                  i.bi.bi-cash-stack
+                  | Lưu &amp; Sang trang Rút tiền
+
+block script
+  script.
+    (function () {
+      const select = document.getElementById("bankNameSelect");
+      const numInput = document.getElementById("accountNumberInput");
+      const nameInput = document.getElementById("accountNameInput");
+      const branchInput = document.getElementById("branchInput");
+      const pills = document.querySelectorAll("[data-pick-bank]");
+
+      const card = document.getElementById("bankPreviewCard");
+      const previewBankName = document.getElementById("previewBankName");
+      const previewBankFull = document.getElementById("previewBankFull");
+      const previewBankBin = document.getElementById("previewBankBin");
+      const previewAccountNumber = document.getElementById("previewAccountNumber");
+      const previewAccountName = document.getElementById("previewAccountName");
+      const previewBranch = document.getElementById("previewBranch");
+      const numHint = document.getElementById("accountNumberHint");
+
+      function toUpperNoAccent(str) {
+        return String(str || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[đĐ]/g, "D")
+          .toUpperCase()
+          .replace(/[^A-Z\s]/g, "")
+          .replace(/\s{2,}/g, " ");
+      }
+
+      function syncBankSelect() {
+        const opt = select.options[select.selectedIndex];
+        const val = select.value;
+        if (opt && val) {
+          previewBankName.textContent = val;
+          previewBankFull.textContent = opt.getAttribute("data-full") || "";
+          previewBankBin.textContent = "BIN " + (opt.getAttribute("data-bin") || "NAPAS");
+          card.style.setProperty("--bank-color", opt.getAttribute("data-color") || "#065f46");
+        }
+        pills.forEach((btn) => {
+          btn.classList.toggle("is-active", btn.getAttribute("data-pick-bank") === val);
+        });
+      }
+
+      pills.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetBank = btn.getAttribute("data-pick-bank");
+          select.value = targetBank;
+          syncBankSelect();
+        });
+      });
+
+      select.addEventListener("change", syncBankSelect);
+
+      numInput.addEventListener("input", () => {
+        const digitsOnly = numInput.value.replace(/\D/g, "").slice(0, 25);
+        if (numInput.value !== digitsOnly) {
+          numInput.value = digitsOnly;
+        }
+        previewAccountNumber.textContent = digitsOnly || "•••• •••• ••••";
+        if (digitsOnly.length > 0 && digitsOnly.length < 6) {
+          numHint.textContent = `Đã nhập ${digitsOnly.length} số (cần tối thiểu 6 chữ số).`;
+          numHint.className = "text-danger d-block mt-1 small";
+        } else if (digitsOnly.length >= 6) {
+          numHint.textContent = `Hợp lệ (${digitsOnly.length} chữ số).`;
+          numHint.className = "text-success d-block mt-1 small";
+        } else {
+          numHint.textContent = "Chỉ cho phép nhập số từ 0-9 (6 đến 25 chữ số).";
+          numHint.className = "text-muted d-block mt-1 small";
+        }
+      });
+
+      nameInput.addEventListener("input", () => {
+        const pos = nameInput.selectionStart;
+        const cleaned = toUpperNoAccent(nameInput.value);
+        if (nameInput.value !== cleaned) {
+          nameInput.value = cleaned;
+          try { nameInput.setSelectionRange(pos, pos); } catch (_) {}
+        }
+        previewAccountName.textContent = cleaned.trim() || "NGUYEN VAN A";
+      });
+
+      nameInput.addEventListener("blur", () => {
+        nameInput.value = toUpperNoAccent(nameInput.value).trim();
+        previewAccountName.textContent = nameInput.value || "NGUYEN VAN A";
+      });
+
+      branchInput.addEventListener("input", () => {
+        previewBranch.textContent = branchInput.value.trim() || "Toàn quốc";
+      });
+    })();

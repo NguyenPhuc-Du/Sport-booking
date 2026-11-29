@@ -1,6 +1,7 @@
 const ROLES = [
-  { code: "SUPER_ADMIN", label: "Quản trị cao nhất" },
-  { code: "ADMIN", label: "Quản trị" },
+  { code: "SUPER_ADMIN", label: "Super Admin" },
+  { code: "ACCOUNT_ADMIN", label: "Quản trị tài khoản" },
+  { code: "COMMISSION_ADMIN", label: "Quản trị hoa hồng" },
   { code: "OWNER", label: "Chủ sân" },
   { code: "USER", label: "Khách hàng" },
 ];
