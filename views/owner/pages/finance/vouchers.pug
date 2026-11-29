@@ -181,7 +181,7 @@ block main
               th Khung giờ / Ngày
               th Mức giảm
               th Đã dùng
-              th Trạng thái
+              th.text-center Trạng thái
               th.text-end Hành động
           tbody
             if voucher && voucher.length
@@ -219,7 +219,7 @@ block main
                     span.vc-usage-text #{item.used_count}/#{item.quantity}
                     .vc-bar
                       .vc-bar-fill(style=`width: ${item.percentUsed}%`)
-                  td
+                  td.text-center
                     if item.status == "inactive"
                       span.vc-status.vc-status-danger tạm ngưng
                     else if item.status == "expired"

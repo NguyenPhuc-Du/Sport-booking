@@ -134,6 +134,20 @@
 .vc-table thead th:last-child {
   border-radius: 0 12px 12px 0;
 }
+.vc-table th.text-center,
+.vc-table td.text-center {
+  text-align: center !important;
+}
+.vc-table th.text-end,
+.vc-table td.text-end {
+  text-align: right !important;
+}
+.vc-count {
+  font-weight: 700;
+  color: #1e293b;
+  display: inline-block;
+  text-align: center;
+}
 .vc-table tbody td {
   padding: 18px 16px;
   border-bottom: 1px solid #f1f5f9;
@@ -183,6 +197,8 @@
 .vc-status {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
   padding: 6px 12px;
   border-radius: 999px;
   background: #d1fae5;

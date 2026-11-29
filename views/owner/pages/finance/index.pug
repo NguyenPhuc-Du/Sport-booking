@@ -146,9 +146,9 @@ block main
               th Tên chương trình
               th Cơ sở
               th Thời hạn
-              th Số voucher
-              th Trạng thái
-              th Hành động
+              th.text-center Số voucher
+              th.text-center Trạng thái
+              th.text-end Hành động
           tbody
             if campaigns && campaigns.length
               each item in campaigns
@@ -160,15 +160,16 @@ block main
                   td #{item.venue_name}
                   td
                     span.vc-date #{item.start_date_display} → #{item.end_date_display}
-                  td #{item.voucher_count}
-                  td
+                  td.text-center
+                    strong.vc-count #{item.voucher_count}
+                  td.text-center
                     if item.status == "inactive"
                       span.vc-status.vc-status-danger tạm ngưng
                     else if item.status == "expired"
                       span.vc-status.vc-status-muted hết hạn
                     else
                       span.vc-status hoạt động
-                  td
+                  td.text-end
                     .vc-actions
                       a.vc-btn-edit(
                         href=`${prefixAdmin}/finance/campaigns/${item._id}/vouchers`
