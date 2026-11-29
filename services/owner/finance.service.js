@@ -258,9 +258,42 @@ function buildCampaignFilter(query = {}) {
   return { find, filter };
 }
 
+async function autoSyncExpiredStatus(ownerId) {
+  try {
+    const now = new Date();
+    // 1. Tự động đồng bộ các Campaign đã quá hạn sang "expired" trong DB
+    await Campaign.updateMany(
+      {
+        owner_id: ownerId,
+        deleted: false,
+        status: { $ne: "expired" },
+        end_date: { $lt: now },
+      },
+      { $set: { status: "expired" } },
+    );
+
+    // 2. Tự động đồng bộ các Voucher đã quá hạn hoặc hết lượt dùng sang "expired" trong DB
+    await Voucher.updateMany(
+      {
+        owner_id: ownerId,
+        deleted: false,
+        status: { $ne: "expired" },
+        $or: [
+          { end_date: { $lt: now } },
+          { $expr: { $gte: ["$used_count", "$quantity"] } },
+        ],
+      },
+      { $set: { status: "expired" } },
+    );
+  } catch (err) {
+    console.error("autoSyncExpiredStatus error:", err.message);
+  }
+}
+
 module.exports.buildCampaignFilter = buildCampaignFilter;
 
 module.exports.countCampaignByOwnerId = async (ownerId, query = {}) => {
+  await autoSyncExpiredStatus(ownerId);
   const { find } = buildCampaignFilter(query);
   find.owner_id = ownerId;
   return Campaign.countDocuments(find);
@@ -433,6 +466,7 @@ module.exports.countVoucherByCampaignId = async (
   ownerId,
   query = {},
 ) => {
+  await autoSyncExpiredStatus(ownerId);
   const { find } = buildVoucherFilter(query);
   find.campaign_id = campaignId;
   find.owner_id = ownerId;
