@@ -4,13 +4,10 @@ include ../../../mixins/alert.pug
 block main
   +alert-success(5000)
   +alert-error(5000)
-  - const scope = voucher.apply_scope || "court"
-  - const dayType = voucher.day_type || "all"
-  - const selectedProducts = (voucher.product_ids || []).map(String)
   .vc-modal-page
     .vc-modal
       .vc-modal-head
-        h1.vc-modal-title Sửa mã Voucher
+        h1.vc-modal-title Sửa Voucher
         a.vc-modal-close(
           href=campaign ? `${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers` : `${prefixAdmin}/finance`
           aria-label="Đóng"
@@ -59,16 +56,16 @@ block main
               span.vc-req *
             .vc-select-wrap
               select#applyScope.vc-input.vc-select(name="apply_scope" required)
-                option(value="court" selected=(scope === "court")) Tiền sân
-                option(value="drink" selected=(scope === "drink")) Đồ uống
-                option(value="order" selected=(scope === "order")) Hoá đơn (sân + nước)
+                option(value="court" selected=(voucher.apply_scope === "court")) Tiền sân
+                option(value="drink" selected=(voucher.apply_scope === "drink")) Đồ uống
+                option(value="order" selected=(voucher.apply_scope === "order")) Hoá đơn (sân + nước)
           .vc-field
             label.vc-label(for="dayType") Ngày áp dụng
             .vc-select-wrap
               select#dayType.vc-input.vc-select(name="day_type")
-                option(value="all" selected=(dayType === "all")) Mọi ngày
-                option(value="weekday" selected=(dayType === "weekday")) Thứ 2 – Thứ 6
-                option(value="weekend" selected=(dayType === "weekend")) Thứ 7 & Chủ nhật
+                option(value="all" selected=(voucher.day_type === "all")) Mọi ngày
+                option(value="weekday" selected=(voucher.day_type === "weekday")) Thứ 2 – Thứ 6
+                option(value="weekend" selected=(voucher.day_type === "weekend")) Thứ 7 & Chủ nhật
 
         .vc-field-row
           .vc-field
@@ -86,7 +83,8 @@ block main
               value=voucher.time_end || ""
             )
 
-        .vc-field#productField(style=(scope === "drink" ? "" : "display:none"))
+        - const selectedProducts = (voucher.product_ids || []).map(String)
+        .vc-field#productField(style=(voucher.apply_scope === "drink" ? "" : "display:none"))
           label.vc-label(for="productIds")
             | Sản phẩm đồ uống
             span.vc-req *
@@ -116,13 +114,13 @@ block main
                 option(value="percent" selected=(voucher.discount_type === "percent")) Theo phần trăm (%)
                 option(value="fixed" selected=(voucher.discount_type === "fixed")) Số tiền cố định (VNĐ)
           .vc-field
-            label.vc-label(for="discountValue")
+            label.vc-label#discountValueLabel(for="discountValue")
               | Giá trị giảm
               span.vc-req *
             input#discountValue.vc-input(
               type="number"
               name="discount_value"
-              min="0"
+              min="1"
               required
               value=voucher.discount_value
             )
@@ -136,8 +134,8 @@ block main
               min="0"
               value=voucher.min_order_amount
             )
-          .vc-field
-            label.vc-label(for="maxDiscount") Giảm tối đa (VNĐ)
+          .vc-field#maxDiscountField
+            label.vc-label#maxDiscountLabel(for="maxDiscount") Giảm tối đa (VNĐ)
             input#maxDiscount.vc-input(
               type="number"
               name="max_discount"
@@ -162,8 +160,11 @@ block main
           .vc-select-wrap
             select#status.vc-input.vc-select(name="status")
               option(value="active" selected=(voucher.status === "active")) Đang hoạt động
-              option(value="inactive" selected=(voucher.status === "inactive")) Ngưng hoạt động
-              option(value="expired" selected=(voucher.status === "expired")) Hết hạn
+              option(value="inactive" selected=(voucher.status === "inactive")) Tạm ngưng
+          - const isVoucherExpired = (voucher.end_date && new Date(voucher.end_date) < new Date()) || (voucher.quantity > 0 && voucher.used_count >= voucher.quantity)
+          if isVoucherExpired
+            small.sz-muted(style="color:#e11d48; display:block; margin-top:6px; font-size:12px")
+              | ℹ️ Voucher này hiện đang hết hạn hoặc hết lượt. Để kích hoạt lại, bạn hãy tăng giới hạn số lượt dùng hoặc gia hạn thời hạn chương trình.
 
         .vc-modal-foot
           a.vc-btn-cancel(
@@ -174,11 +175,51 @@ block main
     script.
       (function () {
         var scope = document.getElementById("applyScope");
-        var field = document.getElementById("productField");
-        function sync() {
-          field.style.display = scope.value === "drink" ? "" : "none";
+        var productField = document.getElementById("productField");
+        function syncScope() {
+          if (productField && scope) {
+            productField.style.display = scope.value === "drink" ? "" : "none";
+          }
         }
-        scope.addEventListener("change", sync);
-        sync();
+        if (scope) {
+          scope.addEventListener("change", syncScope);
+          syncScope();
+        }
+
+        var discountType = document.getElementById("discountType");
+        var discountValue = document.getElementById("discountValue");
+        var discountValueLabel = document.getElementById("discountValueLabel");
+        var maxDiscount = document.getElementById("maxDiscount");
+
+        function syncDiscount() {
+          if (!discountType || !discountValue || !maxDiscount) return;
+          if (discountType.value === "fixed") {
+            if (discountValueLabel) {
+              discountValueLabel.innerHTML = 'Số tiền giảm (VNĐ) <span class="vc-req">*</span>';
+            }
+            discountValue.placeholder = "VD: 20000";
+            discountValue.removeAttribute("max");
+            maxDiscount.disabled = true;
+            maxDiscount.value = "0";
+            maxDiscount.style.backgroundColor = "#f1f5f9";
+            maxDiscount.style.cursor = "not-allowed";
+          } else {
+            if (discountValueLabel) {
+              discountValueLabel.innerHTML = 'Tỷ lệ giảm (%) <span class="vc-req">*</span>';
+            }
+            discountValue.placeholder = "VD: 15";
+            discountValue.setAttribute("max", "100");
+            maxDiscount.disabled = false;
+            maxDiscount.style.backgroundColor = "";
+            maxDiscount.style.cursor = "";
+            if (maxDiscount.value === "0" || !maxDiscount.value) {
+              maxDiscount.value = "50000";
+            }
+          }
+        }
+        if (discountType) {
+          discountType.addEventListener("change", syncDiscount);
+          syncDiscount();
+        }
       })();
     script(src="/js/script.js")
