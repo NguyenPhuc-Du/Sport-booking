@@ -1,9 +1,28 @@
 const finance = require("../../services/owner/finance.service");
 const facilities = require("../../services/owner/facility.service");
+const ownerProfile = require("../../services/owner/owner-profile.service");
+const ledger = require("../../services/admin/ledger.service");
+const commission = require("../../services/admin/commission.service");
 const paginationHelper = require("../../helpers/pagination");
 const systemConfig = require("../../config/system");
 
 const PREFIX = systemConfig.prefixOwner;
+
+module.exports.payouts = async (req, res) => {
+  const userId = res.locals.user.id;
+  const [owner, position, payouts] = await Promise.all([
+    ownerProfile.getOwnerById(userId),
+    ledger.ownerPosition(userId),
+    commission.listPayouts({ ownerId: userId }),
+  ]);
+  res.render("owner/pages/finance/payouts", {
+    pageTitle: "Ví & Đối soát giải ngân",
+    activeMenu: "payouts",
+    owner,
+    position,
+    payouts,
+  });
+};
 
 module.exports.index = async (req, res) => {
   const userId = res.locals.user.id;
@@ -49,12 +68,14 @@ module.exports.createCampaignPost = async (req, res) => {
 
 module.exports.editCampaign = async (req, res) => {
   const userId = res.locals.user.id;
-  const campaign = await finance.findCampaignById(req.params.id, userId);
+  const [campaign, venues] = await Promise.all([
+    finance.findCampaignById(req.params.id, userId),
+    facilities.getAllVenueByOwnerId(userId),
+  ]);
   if (!campaign) {
     req.flash("error", "Không tìm thấy chương trình");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const venues = await facilities.getAllVenueByOwnerId(userId);
   res.render("owner/pages/finance/campaign-edit", {
     pageTitle: "Sửa chương trình",
     activeMenu: "finance",
@@ -120,12 +141,14 @@ module.exports.vouchersIndex = async (req, res) => {
     req.query,
     countVoucher,
   );
-  const vouchers = await finance.getVouchersByCampaignId(
-    campaignId,
-    userId,
-    pagination,
-    req.query,
-  );
+  const vouchers = countVoucher
+    ? await finance.getVouchersByCampaignId(
+        campaignId,
+        userId,
+        pagination,
+        req.query,
+      )
+    : [];
 
   res.render("owner/pages/finance/vouchers", {
     pageTitle: `Voucher · ${campaign.name}`,

@@ -88,6 +88,10 @@ fun VoucherDto.toDomain() = Voucher(
     minOrderAmount = minOrderAmount ?: 0,
     valueText = valueText.orEmpty(),
     remaining = remaining ?: 0,
+    dayType = dayType ?: "all",
+    timeStart = timeStart.orEmpty(),
+    timeEnd = timeEnd.orEmpty(),
+    productIds = productIds.orEmpty(),
 )
 
 fun CheckoutOptionsDto.toDomain() = CheckoutOptions(
@@ -112,6 +116,11 @@ fun BookingDto.toDomain() = Booking(
     date, time, courtPrice, discount, amount, voucherCode, paymentMethod, bookedAt,
     drinks = drinks.orEmpty().map { it.toDomain() },
     drinkTotal = drinkTotal ?: 0,
+    expiresAt = expiresAt,
+    canRetryPayment = canRetryPayment ?: false,
+    refundAmount = refundAmount ?: 0,
+    refundPercent = refundPercent ?: 0,
+    refundStatus = refundStatus ?: "none",
     review = review?.let { BookingReviewSummary(it.id, it.rating, it.text) },
 )
 
@@ -135,6 +144,8 @@ fun ProfileDto.toDomain() = Profile(
             rating = it.rating,
             text = it.text,
             createdAt = it.createdAt.orEmpty(),
+            ownerReply = it.ownerReply,
+            ownerReplyAt = it.ownerReplyAt,
         )
     },
 )
@@ -147,4 +158,6 @@ fun ReviewDetailDto.toDomain() = Review(
     rating = rating,
     text = text,
     createdAt = createdAt.orEmpty(),
+    ownerReply = ownerReply,
+    ownerReplyAt = ownerReplyAt,
 )

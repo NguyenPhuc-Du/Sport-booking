@@ -1,11 +1,29 @@
 const mongoose = require("mongoose");
 const Booking = require("../../models/booking.model");
-const Court = require("../../models/court.model");
 const Sale = require("../../models/sale.model");
 const User = require("../../models/user.model");
+const Venue = require("../../models/facilities.model");
 const facilityService = require("./facility.service");
 const paginationHelper = require("../../helpers/pagination");
+const cache = require("../../helpers/memory-cache");
 const { nowInVietnam } = require("../app/slot.service");
+
+const DASH_TTL = 75 * 1000;
+
+const BOOKING_DASH_FIELDS =
+  "code status paymentMethod guestName guestPhone facilityName courtName courtId facilityId date timeStart timeEnd courtPrice discount drinkTotal voucherCode drinks amount paidAt createdAt userId";
+
+function invalidateOwnerDashboard(ownerId) {
+  if (!ownerId) return;
+  cache.forget(`owner:dash:${ownerId}`);
+  cache.forget(`owner:report:${ownerId}`);
+}
+
+async function invalidateByFacilityId(facilityId) {
+  if (!facilityId) return;
+  const venue = await Venue.findById(facilityId).select("owner_id").lean();
+  if (venue?.owner_id) invalidateOwnerDashboard(venue.owner_id);
+}
 
 function asObjectIds(ids) {
   return [...new Set((ids || []).map((id) => String(id || "")).filter((id) => mongoose.Types.ObjectId.isValid(id)))].map(
@@ -17,8 +35,8 @@ function facilityMatch(venueIds) {
   const objectIds = asObjectIds(venueIds);
   return { $in: [...objectIds, ...objectIds.map(String)] };
 }
-const ACTIVE_STATUSES = ["pending_payment", "upcoming", "completed"];
-const PAID_STATUSES = ["upcoming", "completed"];
+const ACTIVE_STATUSES = ["pending_payment", "upcoming", "completed", "confirmed"];
+const PAID_STATUSES = ["upcoming", "completed", "confirmed"];
 const HOURS = ["06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21"];
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const PEAKS = [
@@ -214,14 +232,37 @@ return `${venues.length} cơ sở`;
 async function loadBookings(venueIds, from, to) {
   const ids = asObjectIds(venueIds);
   if (!ids.length) return [];
+  const fromDate = new Date(`${from}T00:00:00+07:00`);
+  const toDate = new Date(`${to}T23:59:59.999+07:00`);
   return Booking.find({
     facilityId: facilityMatch(ids),
-    date: { $gte: from, $lte: to },
     status: { $in: ACTIVE_STATUSES },
+    $or: [
+      { date: { $gte: from, $lte: to } },
+      { paidAt: { $gte: fromDate, $lte: toDate } },
+      { createdAt: { $gte: fromDate, $lte: toDate } },
+    ],
   })
+    .select(BOOKING_DASH_FIELDS)
     .populate("userId", "fullName role phone")
     .sort({ createdAt: -1 })
     .lean();
+}
+
+async function loadCourtsForVenues(venueIds, venues) {
+  const ids = asObjectIds(venueIds);
+  if (!ids.length) return [];
+  const [courts, types] = await Promise.all([
+    facilityService.getCourtsByVenueIds(ids),
+    facilityService.getAllCourtTypes(),
+  ]);
+  const typeMap = new Map(types.map((type) => [String(type._id), type.name]));
+  const venueMap = new Map(venues.map((venue) => [String(venue._id), venue.name]));
+  return courts.map((court) => ({
+    ...court,
+    court_type_id: { name: typeMap.get(String(court.court_type_id)) || "Khác" },
+    venue_id: { name: venueMap.get(String(court.venue_id)) || "Cơ sở" },
+  }));
 }
 async function loadDrinkSales(venueIds, from, to) {
   const ids = asObjectIds(venueIds);
@@ -237,41 +278,6 @@ async function loadDrinkSales(venueIds, from, to) {
     .select("amount paidAt")
     .lean();
 }
-function buildStats({ bookings, previous, todayBookings, fillPct, goldenPct, newCustomers, returnRate, statLabel }) {
-const revenue = sumPaid(bookings);
-const previousRevenue = sumPaid(previous);
-const revenueNote = changeNote(revenue, previousRevenue, "");
-const bookingNote = changeNote(bookings.length, previous.length, "");
-const todayNote =
-  todayBookings > 0 ? `+${todayBookings} đơn mới hôm nay` : "Chưa có đơn mới hôm nay";
-return [
-  {
-    label: `DOANH THU ${statLabel}`,
-    value: formatMoney(revenue),
-    note: revenueNote.note,
-    noteClass: revenueNote.noteClass,
-  },
-  {
-    label: "TỔNG LƯỢT ĐẶT",
-    value: `${bookings.length} lượt`,
-    note: todayBookings > 0 ? todayNote : bookingNote.note,
-    noteClass: todayBookings > 0 ? "note-orange" : bookingNote.noteClass,
-  },
-  {
-    label: "TỶ LỆ LẤP ĐẦY SÂN",
-    value: `${fillPct}%`,
-    note: `Giờ vàng (17h-22h) đạt ${goldenPct}%`,
-    noteClass: "note-orange",
-  },
-  {
-    label: "KHÁCH HÀNG MỚI",
-    value: `${newCustomers} người`,
-    note: `Tỷ lệ quay lại ${returnRate}%`,
-    noteClass: "note-green",
-  },
-];
-}
-
 function buildStats({ bookings, previous, todayBookings, fillPct, goldenPct, newCustomers, returnRate, statLabel }) {
     const revenue = sumPaid(bookings);
     const previousRevenue = sumPaid(previous);
@@ -370,6 +376,7 @@ function buildStats({ bookings, previous, todayBookings, fillPct, goldenPct, new
       .slice(0, 4)
       .map((row, index) => ({
         rank: index + 1,
+        id: row.id,
         name: row.name,
         sport: row.sport,
         bookings: row.bookings,
@@ -416,10 +423,21 @@ function buildAmountSeries(entries, from, to, range) {
     value: Number((paidByDate.get(date) / 1_000_000).toFixed(2)),
   }));
 }
+function bookingEffectiveDate(booking, from, to) {
+  if (booking.date && booking.date >= from && booking.date <= to) {
+    return booking.date;
+  }
+  const ts = booking.paidAt || booking.createdAt;
+  if (ts) {
+    const key = vietnamDateKey(ts);
+    if (key >= from && key <= to) return key;
+  }
+  return booking.date || "";
+}
 function buildChartData(bookings, from, to, range) {
   return buildAmountSeries(
     bookings.filter(isPaid).map((booking) => ({
-      date: booking.date,
+      date: bookingEffectiveDate(booking, from, to),
       amount: Number(booking.amount || 0),
     })),
     from,
@@ -479,41 +497,29 @@ function peakFill(bookings, peak, activeCourts, dayCount) {
       returnRate: Math.round((returning / currentIds.length) * 100),
     };
   }
-  async function getOverview(ownerId, rangeKey) {
-    const { range, from, to, label, statLabel, chartSub } = resolveRange(rangeKey);
-    const prev = previousRange(range, from);
-    const today = nowInVietnam().date;
-    const dayCount = eachDate(from, to).length;
-    const venues = await facilityService.getAllVenueByOwnerId(ownerId);
-    const venueIds = asObjectIds(venues.map((venue) => venue._id));
-    const courts = venueIds.length
-      ? await Court.find({
-          venue_id: facilityMatch(venueIds),
-          deleted: { $ne: true },
-        })
-          .populate("court_type_id", "name")
-          .lean()
-      : [];
-    const activeCourts = courts.filter((court) => court.status === "active").length;
-    const [bookings, previous, drinkSales] = await Promise.all([
-      loadBookings(venueIds, from, to),
-      loadBookings(venueIds, prev.from, prev.to),
-      loadDrinkSales(venueIds, from, to),
-    ]);
-    const fillPct = peakFill(
-      bookings,
-      { start: 6, end: 22 },
-      activeCourts,
-      dayCount,
-    );
-    const goldenPct = peakFill(
-      bookings,
-      { start: 17, end: 22 },
-      activeCourts,
-      dayCount,
-    );
-    const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
-    const todayBookings = bookings.filter((booking) => booking.date === today).length;
+async function computeOverview(ownerId, rangeKey) {
+  const { range, from, to, label, statLabel, chartSub } = resolveRange(rangeKey);
+  const prev = previousRange(range, from);
+  const today = nowInVietnam().date;
+  const dayCount = eachDate(from, to).length;
+  const venues = await facilityService.getAllVenueByOwnerId(ownerId);
+  const venueIds = asObjectIds(venues.map((venue) => venue._id));
+  const courts = await loadCourtsForVenues(venueIds, venues);
+  const activeCourts = courts.filter((court) => court.status === "active").length;
+  const [bookings, previous, drinkSales] = await Promise.all([
+    loadBookings(venueIds, from, to),
+    loadBookings(venueIds, prev.from, prev.to),
+    loadDrinkSales(venueIds, from, to),
+  ]);
+  const fillPct = peakFill(bookings, { start: 6, end: 22 }, activeCourts, dayCount);
+  const goldenPct = peakFill(bookings, { start: 17, end: 22 }, activeCourts, dayCount);
+  const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
+  const todayBookings = bookings.filter(
+    (booking) =>
+      booking.date === today ||
+      (booking.createdAt && vietnamDateKey(booking.createdAt) === today),
+  ).length;
+  const topCourts = buildTopCourts(courts, bookings, dayCount);
     return {
       range,
       rangeLabel: label,
@@ -529,7 +535,7 @@ function peakFill(bookings, peak, activeCourts, dayCount) {
         returnRate,
         statLabel,
       }),
-      topCourts: buildTopCourts(courts, bookings, dayCount),
+      topCourts,
       latestBookings: buildLatestBookings(bookings),
       chartData: buildChartData(bookings, from, to, range),
       drinkChart: buildDrinkChart(drinkSales, from, to, range),
@@ -567,6 +573,7 @@ async function listAllBookings(ownerId, query = {}) {
   const pagination = paginationHelper({ limitPage: 12 }, query, count);
   const docs = venueIds.length
     ? await Booking.find(filter)
+        .select(BOOKING_DASH_FIELDS)
         .populate("userId", "fullName role phone")
         .sort({ date: -1, createdAt: -1 })
         .skip(pagination.skipPage)
@@ -597,7 +604,7 @@ async function listAllBookings(ownerId, query = {}) {
   };
 }
 
-async function listCourtRevenue(ownerId, query = {}) {
+async function computeCourtRevenue(ownerId, query = {}) {
   const { range, from, to, label } = resolveRange(query.range);
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);
   const venueIds = asObjectIds(venues.map((venue) => venue._id));
@@ -605,18 +612,13 @@ async function listCourtRevenue(ownerId, query = {}) {
   const selectedVenue = venueId && venueIds.some((id) => String(id) === venueId) ? venueId : "";
   const keyword = String(query.q || "").trim();
   const scopedIds = selectedVenue ? asObjectIds([selectedVenue]) : venueIds;
+  const scopedVenues = selectedVenue
+    ? venues.filter((venue) => String(venue._id) === selectedVenue)
+    : venues;
   const dayCount = eachDate(from, to).length;
 
   const [courts, bookings] = await Promise.all([
-    scopedIds.length
-      ? Court.find({
-          venue_id: facilityMatch(scopedIds),
-          deleted: { $ne: true },
-        })
-          .populate("court_type_id", "name")
-          .populate("venue_id", "name")
-          .lean()
-      : [],
+    loadCourtsForVenues(scopedIds, scopedVenues),
     loadBookings(scopedIds, from, to),
   ]);
 
@@ -654,4 +656,25 @@ async function listCourtRevenue(ownerId, query = {}) {
   };
 }
 
-module.exports = { getOverview, listAllBookings, listCourtRevenue };
+async function listCourtRevenue(ownerId, query = {}) {
+  const range = ["7d", "month", "quarter"].includes(query.range) ? query.range : "7d";
+  const venueId = String(query.venueId || "");
+  const keyword = String(query.q || "").trim().toLowerCase();
+  const page = String(query.page || "1");
+  const cacheKey = `owner:dash:${ownerId}:courts:${range}:${venueId}:${keyword}:${page}`;
+  return cache.remember(cacheKey, DASH_TTL, () => computeCourtRevenue(ownerId, query));
+}
+
+async function getOverview(ownerId, rangeKey) {
+  const range = ["7d", "month", "quarter"].includes(rangeKey) ? rangeKey : "7d";
+  const cacheKey = `owner:dash:${ownerId}:overview:${range}`;
+  return cache.remember(cacheKey, DASH_TTL, () => computeOverview(ownerId, range));
+}
+
+module.exports = {
+  getOverview,
+  listAllBookings,
+  listCourtRevenue,
+  invalidateOwnerDashboard,
+  invalidateByFacilityId,
+};

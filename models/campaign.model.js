@@ -46,4 +46,7 @@ const campaignSchema = new mongoose.Schema(
   },
 );
 
+campaignSchema.index({ owner_id: 1, deleted: 1, createdAt: -1 });
+campaignSchema.index({ venue_id: 1, deleted: 1 });
+
 module.exports = mongoose.model("Campaign", campaignSchema, "campaigns");

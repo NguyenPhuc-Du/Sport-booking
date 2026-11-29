@@ -17,6 +17,11 @@ const schema = new mongoose.Schema(
     },
     booking_id: { type: mongoose.Schema.Types.ObjectId, default: null },
     booking_code: { type: String, default: "" },
+    payout_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Payout",
+      default: null,
+    },
     amount: { type: Number, required: true },
     effect: { type: Number, required: true, default: 0 },
     balance_after: { type: Number, required: true },

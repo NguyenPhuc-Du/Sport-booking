@@ -1,12 +1,15 @@
 module.exports = (query) => {
-    let objectSearch = {
-        keyword: ""
-    };
+  const objectSearch = {
+    keyword: "",
+  };
 
-    if(query.keyword){
-        objectSearch.keyword = query.keyword;
-        const regex = new RegExp(objectSearch.keyword,"i");
-        objectSearch.regex = regex;
+  if (query && query.keyword) {
+    const keyword = String(query.keyword).trim();
+    if (keyword) {
+      objectSearch.keyword = keyword;
+      const safe = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      objectSearch.regex = new RegExp(safe, "i");
     }
-    return objectSearch;
-}
+  }
+  return objectSearch;
+};

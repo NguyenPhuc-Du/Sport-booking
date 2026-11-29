@@ -97,6 +97,10 @@ data class Voucher(
     val minOrderAmount: Long = 0,
     val valueText: String = "",
     val remaining: Int = 0,
+    val dayType: String = "all",
+    val timeStart: String = "",
+    val timeEnd: String = "",
+    val productIds: List<String> = emptyList(),
 )
 
 data class VoucherDiscount(
@@ -158,6 +162,7 @@ data class BookingDraft(
     val voucherCodes: List<String> = emptyList(),
     val paymentMethod: String? = null,
     val drinks: List<DrinkSelection> = emptyList(),
+    val idempotencyKey: String? = null,
 )
 
 data class BookingReviewSummary(
@@ -184,6 +189,11 @@ data class Booking(
     val bookedAt: String,
     val drinks: List<DrinkLine> = emptyList(),
     val drinkTotal: Long = 0,
+    val expiresAt: String? = null,
+    val canRetryPayment: Boolean = false,
+    val refundAmount: Long = 0,
+    val refundPercent: Int = 0,
+    val refundStatus: String = "none",
     val review: BookingReviewSummary? = null,
 )
 
@@ -221,6 +231,8 @@ data class Review(
     val rating: Int,
     val text: String,
     val createdAt: String = "",
+    val ownerReply: String? = null,
+    val ownerReplyAt: String? = null,
 )
 
 data class Profile(

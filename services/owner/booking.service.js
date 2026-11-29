@@ -410,7 +410,14 @@ async function createWalkIn(ownerId, body) {
       paidAt: new Date(),
       bookedAt: new Intl.DateTimeFormat("vi-VN").format(new Date()),
     });
-    try { await ledger.recordPaidBooking(booking); } catch (error) { console.error(error); }
+    try {
+      await ledger.recordPaidBooking(booking);
+    } catch (error) {
+      console.error(error);
+    }
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) { }
     return booking;
   } catch (error) {
     await releaseVoucherUses(consumed);
@@ -419,36 +426,61 @@ async function createWalkIn(ownerId, body) {
   }
 }
 
-async function ownedBooking(ownerId, code, statuses) {
-  return Booking.findOne({
-    code,
-    facilityId: { $in: venueIds(await venuesOf(ownerId)) },
-    status: { $in: statuses },
-  });
-}
-
 async function checkIn(ownerId, code) {
-  const booking = await ownedBooking(ownerId, code, ["pending_payment", "upcoming"]);
-  if (!booking) return { matchedCount: 0 };
-  const now = nowInVietnam();
-  if (booking.date > now.date || (booking.date === now.date && booking.timeStart > now.time)) {
-    throw fail(`Chưa tới giờ check-in. Chỉ check-in từ ${booking.timeStart} ngày ${labelDate(booking.date)}`);
-  }
-  return Booking.updateOne(
-    { _id: booking._id, status: { $in: ["pending_payment", "upcoming"] } },
+  const ids = venueIds(await venuesOf(ownerId));
+  const result = await Booking.updateOne(
+    {
+      code,
+      facilityId: { $in: ids },
+      status: { $in: ["pending_payment", "upcoming"] },
+    },
     { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } },
   );
+  if (result.modifiedCount > 0) {
+    try {
+      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+    } catch (_) { }
+  }
+  return result;
 }
 
 async function cancel(ownerId, code) {
-  const booking = await ownedBooking(ownerId, code, ACTIVE);
-  if (!booking) return { matchedCount: 0 };
-  const result = await Booking.updateOne(
-    { _id: booking._id },
+  const ids = venueIds(await venuesOf(ownerId));
+  const booking = await Booking.findOneAndUpdate(
+    { code, facilityId: { $in: ids }, status: { $in: ACTIVE } },
     { $set: { status: "cancelled", statusLabel: "ĐÃ HỦY" } },
+    { returnDocument: "before" },
   );
-  try { await ledger.recordRefund(booking); } catch (error) { console.error(error); }
-  return result;
+  if (!booking) return { matchedCount: 0 };
+
+  try {
+    const drinkService = require("../app/drink.service");
+    await drinkService.releaseDrinks(booking._id);
+  } catch (error) {
+    console.error(error);
+  }
+  try {
+    if (!booking.voucherReserved && booking.voucherCode) {
+      await releaseVoucherUses(
+        String(booking.voucherCode)
+          .split(",")
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean),
+      );
+    }
+    const paymentService = require("../app/payment.service");
+    await paymentService.processRefund({
+      booking,
+      cancelledBy: "owner",
+      reason: "Hoàn 100% — cơ sở hủy đơn",
+    });
+  } catch (error) {
+    console.error(error);
+  }
+  try {
+    require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+  } catch (_) { }
+  return { matchedCount: 1, modifiedCount: 1 };
 }
 
 module.exports = {

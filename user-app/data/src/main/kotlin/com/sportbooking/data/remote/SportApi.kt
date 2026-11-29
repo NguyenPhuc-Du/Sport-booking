@@ -79,6 +79,9 @@ interface SportApi {
     @POST("bookings")
     suspend fun createBooking(@Body body: BookingRequest): BookingReceiptDto
 
+    @POST("bookings/{code}/pay")
+    suspend fun retryPayment(@Path("code") code: String): BookingReceiptDto
+
     @GET("bookings")
     suspend fun bookings(@Query("filter") filter: String): BookingPageDto
 

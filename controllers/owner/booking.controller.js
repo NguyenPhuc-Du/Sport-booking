@@ -128,6 +128,15 @@ module.exports.checkIn = async (req, res) => {
 };
 
 module.exports.cancel = async (req, res) => {
-  await bookingService.cancel(res.locals.user.id, String(req.body.code || "").trim());
+  try {
+    const result = await bookingService.cancel(res.locals.user.id, String(req.body.code || "").trim());
+    if (result && result.matchedCount) {
+      req.flash("success", "Đã hủy đơn đặt sân và gửi email thông báo cho khách hàng");
+    } else {
+      req.flash("error", "Không thể hủy đơn đặt sân này");
+    }
+  } catch (error) {
+    req.flash("error", error.message || "Hủy đơn thất bại");
+  }
   res.redirect(timelineUrl(formDate(req.body)));
 };

@@ -2,9 +2,9 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/drinks.css")
-  link(rel="stylesheet" href="/admin/css/drink-index.css")
-  link(rel="stylesheet" href="/admin/css/sale.css")
+  link(rel="stylesheet" href="/admin/css/drinks.css?v=20261129b")
+  link(rel="stylesheet" href="/admin/css/drink-index.css?v=20261129b")
+  link(rel="stylesheet" href="/admin/css/sale.css?v=20261129b")
 
 block main
   +alert-success(3000)
@@ -223,7 +223,7 @@ block script
       }
 
       function render(receipt) {
-        const root = el("div", "sl-side-bill");
+        const root = el("div", "sl-side-bill sl-sale-bill");
         const head = el("div", "sl-side-bill-head");
         const total = el("div", "sl-total");
         total.append(el("span", null, "Tổng nhập"), el("strong", null, money(receipt.amount)));
@@ -238,15 +238,7 @@ block script
         head.append(total, close);
         root.appendChild(head);
 
-        meta(root, "Mã phiếu", receipt.code);
-        meta(root, "Thời gian", when(receipt.receivedAt));
-        meta(root, "Nhà cung cấp", receipt.supplierName);
-        meta(root, "Cơ sở", receipt.venueName);
-        meta(root, "Trạng thái", statusLabel(receipt.status));
-        if (receipt.status === "cancelled") meta(root, "Hủy lúc", when(receipt.cancelledAt));
-        if (receipt.note) meta(root, "Ghi chú", receipt.note);
-
-        const lines = el("div", "sl-side-lines");
+        const lines = el("div", "sl-sale-lines");
         (receipt.items || []).forEach((line) => {
           const row = el("div", "sl-side-line");
           const left = el("div");
@@ -258,6 +250,14 @@ block script
           lines.appendChild(row);
         });
         root.appendChild(lines);
+
+        meta(root, "Mã phiếu", receipt.code);
+        meta(root, "Thời gian", when(receipt.receivedAt));
+        meta(root, "Nhà cung cấp", receipt.supplierName);
+        meta(root, "Cơ sở", receipt.venueName);
+        meta(root, "Trạng thái", statusLabel(receipt.status));
+        if (receipt.status === "cancelled") meta(root, "Hủy lúc", when(receipt.cancelledAt));
+        if (receipt.note) meta(root, "Ghi chú", receipt.note);
 
         if (receipt.status === "received") {
           const form = el("form", "sz-form-actions");

@@ -1,7 +1,9 @@
 const PriceRule = require("../../models/price-rule.model");
 const Booking = require("../../models/booking.model");
 const Voucher = require("../../models/finance.model");
+const PaymentTransaction = require("../../models/payment-transaction.model");
 const drinkService = require("./drink.service");
+const voucherStock = require("./voucher-stock.service");
 const cache = require("../../helpers/memory-cache");
 
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
@@ -44,15 +46,43 @@ async function expireStablePending() {
   const expired = await Booking.find({
     status: "pending_payment",
     expiresAt: { $lte: new Date() },
-  }).select("_id");
+  });
   if (!expired.length) return;
 
-  await Booking.updateMany(
-    { _id: { $in: expired.map((item) => item._id) }, status: "pending_payment" },
-    { $set: { status: "cancelled", statusLabel: "HẾT HẠN THANH TOÁN" } },
-  );
+  let paymentService = null;
+  const toCancelIds = [];
+
   for (const item of expired) {
-    await drinkService.releaseDrinks(item._id);
+    // Reconcile against VNPay QueryDR before expiring, in case IPN dropped
+    try {
+      if (!paymentService) paymentService = require("./payment.service");
+      const recovered = await paymentService.reconcileBeforeExpire(item);
+      if (recovered) continue;
+    } catch (_) {}
+    toCancelIds.push(item._id);
+  }
+
+  if (!toCancelIds.length) return;
+
+  await Booking.updateMany(
+    { _id: { $in: toCancelIds }, status: "pending_payment" },
+    {
+      $set: {
+        status: "cancelled",
+        statusLabel: "HẾT HẠN THANH TOÁN",
+        cancelledAt: new Date(),
+        cancelledBy: "system",
+        cancelReason: "Hết thời gian giữ chỗ 15 phút",
+      },
+    },
+  );
+  await PaymentTransaction.updateMany(
+    { bookingId: { $in: toCancelIds }, status: "pending" },
+    { $set: { status: "expired" } },
+  );
+  for (const id of toCancelIds) {
+    await drinkService.releaseDrinks(id);
+    await voucherStock.releaseVouchers(id);
   }
 }
 
@@ -189,7 +219,8 @@ function httpError(status, message) {
 }
 
 /**
- * Hỗ trợ nhiều voucher cộng dồn, mỗi apply_scope (court/drink/order) tối đa 1 mã.
+ * Voucher: sân + nước có thể cộng dồn (mỗi scope tối đa 1 mã).
+ * Voucher hoá đơn (order) dùng riêng — không ghép với sân/nước.
  * @param {object} input
  */
 async function quotePrice(input) {
@@ -264,6 +295,16 @@ async function quotePrice(input) {
     byScope.set(scope, voucher);
   }
 
+  // Voucher hoá đơn độc lập — không cộng với voucher sân / đồ uống
+  const hasOrder = byScope.has("order");
+  const hasCourtOrDrink = byScope.has("court") || byScope.has("drink");
+  if (hasOrder && hasCourtOrDrink) {
+    throw httpError(
+      400,
+      "Voucher hoá đơn phải dùng riêng, không cộng với voucher sân hoặc đồ uống",
+    );
+  }
+
   let courtDiscount = 0;
   let drinkDiscount = 0;
   let orderDiscount = 0;
@@ -304,8 +345,7 @@ async function quotePrice(input) {
     if (orderTotal < (orderVoucher.min_order_amount || 0)) {
       throw httpError(400, `Đơn chưa đủ điều kiện áp dụng mã ${orderVoucher.code}`);
     }
-    const remaining = Math.max(orderTotal - courtDiscount - drinkDiscount, 0);
-    orderDiscount = computeDiscount(orderVoucher, remaining);
+    orderDiscount = computeDiscount(orderVoucher, orderTotal);
     voucherDiscounts.push({
       code: orderVoucher.code,
       applyScope: "order",

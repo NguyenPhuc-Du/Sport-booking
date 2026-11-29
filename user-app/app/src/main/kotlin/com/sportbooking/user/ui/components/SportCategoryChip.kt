@@ -36,6 +36,8 @@ import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.PreviewData
+import com.sportbooking.user.ui.util.localizedSportLabel
+import com.sportbooking.user.ui.util.sportLabelRes
 
 @Composable
 fun SportCategoryChip(
@@ -72,7 +74,12 @@ fun SportCategoryChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
         ) {
-            SportIcon(sportId = sport.id, contentDescription = null, modifier = Modifier.size(18.dp))
+            SportIcon(
+                sportId = sport.id,
+                labelHint = sport.label,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
             Text(
                 text = sport.label,
                 style = MaterialTheme.typography.labelMedium,
@@ -86,67 +93,66 @@ fun SportIcon(
     sportId: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    labelHint: String = "",
 ) {
-    when (sportId.lowercase()) {
-        "badminton", "caulong" -> {
+    val kind = sportLabelRes(sportId, labelHint)
+    when (kind) {
+        R.string.sport_badminton -> {
             Icon(
                 painter = painterResource(R.drawable.ic_badminton),
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
         }
-        "pickleball" -> {
+        R.string.sport_pickleball -> {
             Icon(
                 painter = painterResource(R.drawable.ic_pickleball),
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
         }
-        "table_tennis", "bongban" -> {
+        R.string.sport_table_tennis -> {
             Icon(
                 painter = painterResource(R.drawable.ic_table_tennis),
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
         }
-        "football", "soccer", "bongda" -> {
+        R.string.sport_football, R.string.sport_football_mini -> {
             Icon(
                 imageVector = Icons.Rounded.SportsSoccer,
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
         }
-        "tennis", "quavot" -> {
+        R.string.sport_tennis -> {
             Icon(
                 imageVector = Icons.Rounded.SportsTennis,
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
         }
-        "basketball", "bongro" -> {
+        R.string.sport_basketball -> {
             Icon(
                 imageVector = Icons.Rounded.SportsBasketball,
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
         }
-        "volleyball", "bongchuyen" -> {
+        R.string.sport_volleyball -> {
             Icon(
                 imageVector = Icons.Rounded.SportsVolleyball,
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
         }
-        "baseball" -> {
-            Icon(
-                imageVector = Icons.Rounded.SportsBaseball,
-                contentDescription = contentDescription,
-                modifier = modifier,
-            )
-        }
         else -> {
             Icon(
-                imageVector = Icons.Rounded.AllInclusive,
+                imageVector = if (sportId.equals("all", ignoreCase = true) || kind == R.string.sport_all) {
+                    Icons.Rounded.AllInclusive
+                } else {
+                    Icons.Rounded.SportsBaseball
+                },
                 contentDescription = contentDescription,
                 modifier = modifier,
             )
@@ -168,8 +174,9 @@ fun FilterChipRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
         items(sports, key = { it.id }) { sport ->
+            val label = localizedSportLabel(sport.id, sport.label)
             SportCategoryChip(
-                sport = sport,
+                sport = sport.copy(label = label),
                 selected = sport.id == selectedSportId,
                 onClick = { onSportSelected(sport.id) },
             )

@@ -1,8 +1,8 @@
 //- Phân trang dùng chung. pagination đã có href giữ bộ lọc.
-mixin phanTrang(pagination)
+mixin phanTrang(pagination, donVi)
   if pagination && pagination.total
     nav.ad-pager(aria-label="Phân trang")
-      p.ad-pager-meta Hiển thị #{pagination.from}-#{pagination.to} / #{pagination.total} dòng
+      p.ad-pager-meta Hiển thị #{pagination.from}-#{pagination.to} / #{pagination.total} #{donVi || "dòng"}
       .ad-pager-nav
         if pagination.hasPrev
           a.ad-page-btn(href=pagination.prevHref) ‹ Trước

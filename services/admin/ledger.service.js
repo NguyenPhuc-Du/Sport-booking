@@ -1,10 +1,13 @@
 const mongoose = require("mongoose");
 const Venue = require("../../models/facilities.model");
 const User = require("../../models/user.model");
+const Booking = require("../../models/booking.model");
 const Ledger = require("../../models/ledger-entry.model");
+const PaymentTransaction = require("../../models/payment-transaction.model");
 const { ServiceError } = require("./auth.service");
 const rate = require("./rate.service");
 const { formatVnd, percentLabel } = require("./present");
+const { huyCache } = require("./bo-nho");
 const {
   ROLES,
   CHARTS,
@@ -39,6 +42,7 @@ async function appendLine(input) {
       owner_id: input.owner_id || null,
       booking_id: input.booking_id || null,
       booking_code: input.booking_code || "",
+      payout_id: input.payout_id || null,
       amount: Number(input.amount) || 0,
       effect: Number(input.effect) || 0,
       balance_after: balance,
@@ -116,70 +120,117 @@ async function recordPaidBooking(booking) {
       if (!(error instanceof ServiceError)) throw error;
     }
   }
+  huyCache();
 }
 
-async function recordRefund(booking) {
+async function recordRefund(booking, options = {}) {
   if (!booking || !booking._id) return;
-  const payment = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "payment",
-  }).lean();
+  const existingLines = await Ledger.find({ booking_id: booking._id }).lean();
+  const payment = existingLines.find((row) => row.type === "payment");
   if (!payment) return;
 
-  const refunded = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "refund",
-  })
-    .select("_id")
-    .lean();
+  const fullAmount = Math.round(Number(payment.amount) || 0);
+  const refundAmount = Math.min(
+    Math.max(
+      Math.round(
+        options.refundAmount != null ? Number(options.refundAmount) : fullAmount,
+      ),
+      0,
+    ),
+    fullAmount,
+  );
+  if (refundAmount <= 0) return;
+
+  const ratio = fullAmount > 0 ? refundAmount / fullAmount : 1;
+  const reason = options.reason || "Hoàn tiền do hủy đơn";
+
+  const refunded = existingLines.find((row) => row.type === "refund");
   if (!refunded) {
+    const effect = payment.effect > 0 ? -refundAmount : 0;
     await appendLine({
       type: "refund",
       user_id: payment.user_id,
       owner_id: payment.owner_id,
       booking_id: booking._id,
       booking_code: booking.code || payment.booking_code,
-      amount: payment.amount,
-      effect: -Number(payment.effect || 0),
-      note: "Hoàn tiền do hủy đơn",
+      amount: refundAmount,
+      effect,
+      note: reason,
     });
   }
 
-  const commission = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "commission",
-  }).lean();
-  const reversed = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "adjustment",
-    amount: { $lt: 0 },
-  })
-    .select("_id")
-    .lean();
+  const commission = existingLines.find((row) => row.type === "commission");
+  const reversed = existingLines.find(
+    (row) => row.type === "adjustment" && Number(row.amount) < 0,
+  );
   if (commission && !reversed) {
-    await appendLine({
-      type: "adjustment",
-      user_id: commission.user_id,
-      owner_id: commission.owner_id,
-      booking_id: booking._id,
-      booking_code: booking.code || commission.booking_code,
-      amount: -Number(commission.amount || 0),
-      effect: 0,
-      note: "Hoàn hoa hồng do hủy đơn",
-    });
+    const commissionReversal = Math.round(Number(commission.amount || 0) * ratio);
+    if (commissionReversal > 0) {
+      await appendLine({
+        type: "adjustment",
+        user_id: commission.user_id,
+        owner_id: commission.owner_id,
+        booking_id: booking._id,
+        booking_code: booking.code || commission.booking_code,
+        amount: -commissionReversal,
+        effect: 0,
+        note:
+          ratio < 1
+            ? `Hoàn ${Math.round(ratio * 100)}% hoa hồng do hủy đơn`
+            : "Hoàn hoa hồng do hủy đơn",
+      });
+    }
   }
+  huyCache();
 }
 
 function marksOf(lines) {
   const voided = new Set();
   const settled = new Set();
+  const refundedByBooking = new Map();
+  const reversedFeeByBooking = new Map();
+  const paymentByBooking = new Map();
+  const seenIds = new Set();
+
   lines.forEach((row) => {
-    if (row.type === "adjustment" && row.booking_id && Number(row.amount) < 0) {
-      voided.add(String(row.booking_id));
+    if (row._id) {
+      const rowId = String(row._id);
+      if (seenIds.has(rowId)) return;
+      seenIds.add(rowId);
+    }
+    const bid = row.booking_id ? String(row.booking_id) : "";
+    if (row.type === "payment" && bid) {
+      paymentByBooking.set(bid, Number(row.amount || 0));
+    }
+    if (row.type === "refund" && bid) {
+      refundedByBooking.set(
+        bid,
+        (refundedByBooking.get(bid) || 0) + Number(row.amount || 0),
+      );
+    }
+    if (row.type === "adjustment" && bid && Number(row.amount) < 0) {
+      reversedFeeByBooking.set(
+        bid,
+        (reversedFeeByBooking.get(bid) || 0) + Math.abs(Number(row.amount || 0)),
+      );
     }
     (row.settled_booking_ids || []).forEach((id) => settled.add(String(id)));
   });
-  return { voided, settled };
+
+  // A booking is fully voided if refunded >= payment (or legacy negative adjustment with no partial refund)
+  refundedByBooking.forEach((refAmt, bid) => {
+    const payAmt = paymentByBooking.get(bid);
+    if (payAmt == null || refAmt >= payAmt) {
+      voided.add(bid);
+    }
+  });
+  reversedFeeByBooking.forEach((revFee, bid) => {
+    if (!refundedByBooking.has(bid) && revFee > 0) {
+      voided.add(bid);
+    }
+  });
+
+  return { voided, settled, refundedByBooking, reversedFeeByBooking };
 }
 
 function isVoid(row, marks) {
@@ -190,41 +241,139 @@ function isSettled(row, marks) {
   return marks.settled.has(String(row.booking_id || ""));
 }
 
+function netPaymentAmount(row, marks) {
+  const bid = String(row.booking_id || "");
+  if (marks.voided.has(bid)) return 0;
+  const refunded = marks.refundedByBooking?.get(bid) || 0;
+  return Math.max(Number(row.amount || 0) - refunded, 0);
+}
+
+function netPaymentEffect(row, marks) {
+  const bid = String(row.booking_id || "");
+  if (marks.voided.has(bid)) return 0;
+  const base = Number(row.effect || 0);
+  if (base <= 0) return 0;
+  const refunded = marks.refundedByBooking?.get(bid) || 0;
+  return Math.max(base - refunded, 0);
+}
+
+function netCommissionAmount(row, marks) {
+  const bid = String(row.booking_id || "");
+  if (marks.voided.has(bid)) return 0;
+  const reversed = marks.reversedFeeByBooking?.get(bid) || 0;
+  return Math.max(Number(row.amount || 0) - reversed, 0);
+}
+
 function commissionState(row, marks) {
-  if (isVoid(row, marks)) return "void";
+  if (isVoid(row, marks) || netCommissionAmount(row, marks) <= 0) return "void";
   if (row.collected || isSettled(row, marks)) return "collected";
   return "open";
+}
+
+async function bookingStatusMap(bookingIds) {
+  const unique = [...new Set(bookingIds.filter(Boolean).map(String))];
+  if (!unique.length) return new Map();
+  const docs = await Booking.find({ _id: { $in: unique } })
+    .select("_id status")
+    .lean();
+  return new Map(docs.map((b) => [String(b._id), b.status]));
 }
 
 async function ownerPosition(ownerId) {
   const lines = await Ledger.find({ owner_id: ownerId }).lean();
   const ids = lines.map((row) => row.booking_id).filter(Boolean);
-  const extra = ids.length
-    ? await Ledger.find({ settled_booking_ids: { $in: ids } })
-        .select("settled_booking_ids type amount booking_id")
-        .lean()
-    : [];
+  const lineIds = lines.map((row) => row._id);
+  const [extra, statuses] = await Promise.all([
+    ids.length
+      ? Ledger.find({
+          _id: { $nin: lineIds },
+          $or: [
+            { settled_booking_ids: { $in: ids } },
+            { booking_id: { $in: ids }, type: { $in: ["refund", "adjustment"] } },
+          ],
+        })
+          .select("settled_booking_ids type amount booking_id")
+          .lean()
+      : [],
+    bookingStatusMap(ids),
+  ]);
+
   const marks = marksOf([...lines, ...extra]);
+  const paymentsByBooking = new Map();
+  lines
+    .filter((row) => row.type === "payment" && row.booking_id)
+    .forEach((row) => paymentsByBooking.set(String(row.booking_id), row));
+
   const commissions = lines.filter((row) => row.type === "commission");
-  const debt = commissions
-    .filter((row) => commissionState(row, marks) === "open")
-    .reduce((sum, row) => sum + row.amount, 0);
-  const heldIn = lines
-    .filter((row) => row.type === "payment")
-    .reduce((sum, row) => sum + Number(row.effect || 0), 0);
-  const kept = commissions
-    .filter((row) => row.collected && !isVoid(row, marks))
-    .reduce((sum, row) => sum + row.amount, 0);
-  const paidOut = lines
-    .filter((row) => row.type === "withdrawal")
-    .reduce((sum, row) => sum + row.amount, 0);
-  const held = heldIn - kept - paidOut;
+  let debt = 0;
+  let pendingBalance = 0;
+  let availableBalance = 0;
+
+  for (const row of commissions) {
+    const netFee = netCommissionAmount(row, marks);
+    if (netFee <= 0 && !row.collected) continue;
+    const bid = String(row.booking_id || "");
+    if (!row.collected) {
+      if (commissionState(row, marks) === "open") {
+        debt += netFee;
+      }
+      continue;
+    }
+    if (isSettled(row, marks) || isVoid(row, marks)) continue;
+    const payRow = paymentsByBooking.get(bid);
+    const held = payRow ? netPaymentEffect(payRow, marks) : 0;
+    const netOwner = Math.max(held - netFee, 0);
+    if (netOwner <= 0) continue;
+
+    const status = statuses.get(bid) || "completed";
+    if (status === "upcoming") {
+      pendingBalance += netOwner;
+    } else {
+      availableBalance += netOwner;
+    }
+  }
+
+  const held = pendingBalance + availableBalance;
+  const netPayout = Math.max(availableBalance - debt, 0);
   return {
     debt,
     debtLabel: formatVnd(debt),
     held,
     heldLabel: formatVnd(held),
+    pendingBalance,
+    pendingLabel: formatVnd(pendingBalance),
+    availableBalance,
+    availableLabel: formatVnd(availableBalance),
+    netPayout,
+    netPayoutLabel: formatVnd(netPayout),
   };
+}
+
+async function paymentAlerts() {
+  const rows = await PaymentTransaction.find({
+    $or: [{ status: "late_paid" }, { status: "refund_pending" }],
+  })
+    .populate("userId", "fullName phone")
+    .populate("ownerId", "fullName")
+    .sort({ createdAt: -1 })
+    .limit(30)
+    .lean();
+
+  return rows.map((tx) => ({
+    id: String(tx._id),
+    txnRef: tx.txnRef,
+    bookingCode: tx.bookingCode,
+    status: tx.status,
+    statusLabel:
+      tx.status === "late_paid" ? "Thanh toán trễ (cần hoàn)" : "Chờ hoàn tiền",
+    amountLabel: formatVnd(tx.refundAmount || tx.amount),
+    userName: tx.userId?.fullName || "—",
+    userPhone: tx.userId?.phone || "",
+    ownerName: tx.ownerId?.fullName || "—",
+    reason: tx.refundReason || "",
+    vnpTransactionNo: tx.vnpTransactionNo || "—",
+    when: tx.createdAt ? new Date(tx.createdAt).toLocaleString("vi-VN") : "—",
+  }));
 }
 
 function presentTopFees(rows) {
@@ -511,19 +660,21 @@ function presentLine(row) {
 }
 
 async function summarize(filter) {
-  const latest = await Ledger.findOne().sort({ created_at: -1, _id: -1 }).select("balance_after").lean();
-  const grouped = filter
-    ? await Ledger.aggregate([
-        { $match: filter },
-        {
-          $group: {
-            _id: null,
-            moneyIn: { $sum: { $cond: [{ $gt: ["$effect", 0] }, "$effect", 0] } },
-            moneyOut: { $sum: { $cond: [{ $lt: ["$effect", 0] }, { $abs: "$effect" }, 0] } },
+  const [latest, grouped] = await Promise.all([
+    Ledger.findOne().sort({ created_at: -1, _id: -1 }).select("balance_after").lean(),
+    filter
+      ? Ledger.aggregate([
+          { $match: filter },
+          {
+            $group: {
+              _id: null,
+              moneyIn: { $sum: { $cond: [{ $gt: ["$effect", 0] }, "$effect", 0] } },
+              moneyOut: { $sum: { $cond: [{ $lt: ["$effect", 0] }, { $abs: "$effect" }, 0] } },
+            },
           },
-        },
-      ])
-    : [];
+        ])
+      : [],
+  ]);
   const row = grouped[0] || { moneyIn: 0, moneyOut: 0 };
   const fund = latest ? latest.balance_after : 0;
   return {
@@ -543,7 +694,12 @@ async function loadLines(filter) {
 
 async function list(query) {
   const input = readQuery(query);
-  const accounts = await User.find().select("fullName").sort({ fullName: 1 }).lean();
+  const filter = buildFilter(input);
+  const [accounts, summary, total] = await Promise.all([
+    User.find().select("fullName").sort({ fullName: 1 }).lean(),
+    summarize(filter),
+    filter ? Ledger.countDocuments(filter) : 0,
+  ]);
   const type = LEDGER_CODES.includes(input.type) ? input.type : "";
   const view = {
     accounts,
@@ -554,21 +710,20 @@ async function list(query) {
     from: input.from,
     to: input.to,
   };
-  const filter = buildFilter(input);
-  const summary = await summarize(filter);
   if (!filter) {
     return { ...view, ...summary, items: [], page: 1, pages: 1, total: 0, pageSize: LEDGER_PAGE_SIZE };
   }
 
-  const total = await Ledger.countDocuments(filter);
   const pages = Math.max(Math.ceil(total / LEDGER_PAGE_SIZE), 1);
   const page = Math.min(input.page, pages);
-  const rows = await Ledger.find(filter)
-    .populate("user_id", "fullName")
-    .sort({ created_at: -1, _id: -1 })
-    .skip((page - 1) * LEDGER_PAGE_SIZE)
-    .limit(LEDGER_PAGE_SIZE)
-    .lean();
+  const rows = total
+    ? await Ledger.find(filter)
+        .populate("user_id", "fullName")
+        .sort({ created_at: -1, _id: -1 })
+        .skip((page - 1) * LEDGER_PAGE_SIZE)
+        .limit(LEDGER_PAGE_SIZE)
+        .lean()
+    : [];
 
   return { ...view, ...summary, items: rows.map(presentLine), page, pages, total, pageSize: LEDGER_PAGE_SIZE };
 }
@@ -614,6 +769,7 @@ async function adjust(actorId, body, ip) {
     effect: amount,
     note,
   });
+  huyCache();
 }
 
 module.exports = {
@@ -623,8 +779,13 @@ module.exports = {
   marksOf,
   isVoid,
   isSettled,
+  netPaymentAmount,
+  netPaymentEffect,
+  netCommissionAmount,
+  bookingStatusMap,
   commissionState,
   ownerPosition,
+  paymentAlerts,
   dashboard,
   linesForOwner,
   list,

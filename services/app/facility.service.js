@@ -59,12 +59,23 @@ async function loadHome({ sport = "all", q = "" } = {}) {
     filter.$or = [{ name: re }, { address: re }, { city: re }, { district: re }];
   }
 
-  const venues = await Venue.find(filter).sort({ is_featured: -1, created_at: -1 }).lean();
-  const courts = await Court.find({
-    ...ACTIVE_COURT,
-    venue_id: { $in: venues.map((v) => v._id) },
-  }).lean();
-  const typeNames = await courtTypeMap();
+  const venues = await Venue.find(filter)
+    .select("name address district city is_featured image_url")
+    .sort({ is_featured: -1, created_at: -1 })
+    .lean();
+  const venueIds = venues.map((v) => v._id);
+  const [courts, typeNames, stats] = await Promise.all([
+    venueIds.length
+      ? Court.find({
+          ...ACTIVE_COURT,
+          venue_id: { $in: venueIds },
+        })
+          .select("venue_id court_type_id")
+          .lean()
+      : [],
+    courtTypeMap(),
+    reviewService.aggregatesForFacilities(venueIds),
+  ]);
 
   const byVenue = new Map();
   for (const c of courts) {
@@ -73,7 +84,6 @@ async function loadHome({ sport = "all", q = "" } = {}) {
     byVenue.get(k).push(c);
   }
 
-  const stats = await reviewService.aggregatesForFacilities(venues.map((v) => v._id));
   let facilities = venues.map((v) => {
     const { sports, sportIds } = sportsOf(byVenue.get(String(v._id)) || [], typeNames);
     const agg = stats.get(String(v._id)) || { count: 0, avg: 0 };
@@ -83,7 +93,7 @@ async function loadHome({ sport = "all", q = "" } = {}) {
       location: locationOf(v),
       rating: agg.avg,
       reviews: agg.count,
-      badge: v.is_featured ? "Nổi bật" : null,
+      badge: v.is_featured ? "featured" : null,
       sports,
       sportIds,
       image: v.image_url || "",
@@ -105,14 +115,22 @@ async function loadDetail(id) {
   const v = await Venue.findOne({ _id: id, ...ACTIVE_VENUE }).lean();
   if (!v) return null;
 
-  const courts = await Court.find({ ...ACTIVE_COURT, venue_id: v._id }).lean();
-  const typeNames = await courtTypeMap();
-  const { sports, sportIds } = sportsOf(courts, typeNames);
-  const [stats, reviewList] = await Promise.all([
-    reviewService.aggregatesForFacilities([v._id]),
+  const [courts, typeNames, reviewList] = await Promise.all([
+    Court.find({ ...ACTIVE_COURT, venue_id: v._id })
+      .select("name surface capacity court_type_id")
+      .lean(),
+    courtTypeMap(),
     reviewService.listForFacility(v._id),
   ]);
-  const agg = stats.get(String(v._id)) || { count: 0, avg: 0 };
+  const { sports, sportIds } = sportsOf(courts, typeNames);
+  const reviewCount = reviewList.length;
+  const ratingAvg = reviewCount
+    ? Math.round(
+        (reviewList.reduce((sum, r) => sum + Number(r.rating || 0), 0) /
+          reviewCount) *
+          10,
+      ) / 10
+    : 0;
 
   return {
     id: String(v._id),
@@ -120,9 +138,9 @@ async function loadDetail(id) {
     location: locationOf(v),
     hours: hoursOf(v),
     phone: v.phone || "",
-    rating: agg.avg,
-    reviews: agg.count,
-    badge: v.is_featured ? "Nổi bật" : null,
+    rating: ratingAvg,
+    reviews: reviewCount,
+    badge: v.is_featured ? "featured" : null,
     description: v.description || "",
     sports,
     sportIds,
@@ -177,17 +195,20 @@ async function listCheckoutOptions(facilityId) {
   }
 
   const now = new Date();
-  const vouchers = await Voucher.find({
-    deleted: false,
-    status: "active",
-    venue_id: facilityId,
-    start_date: { $lte: now },
-    end_date: { $gte: now },
-  })
-    .select(
-      "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count",
-    )
-    .lean();
+  const [vouchers, drinks] = await Promise.all([
+    Voucher.find({
+      deleted: false,
+      status: "active",
+      venue_id: facilityId,
+      start_date: { $lte: now },
+      end_date: { $gte: now },
+    })
+      .select(
+        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids",
+      )
+      .lean(),
+    drinkService.listForVenue(facilityId),
+  ]);
 
   const scopeLabel = {
     court: "tiền sân",
@@ -224,6 +245,7 @@ async function listCheckoutOptions(facilityId) {
         dayType: v.day_type || "all",
         timeStart: v.time_start || "",
         timeEnd: v.time_end || "",
+        productIds: (v.product_ids || []).map(String),
         valueText,
         remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
       };
@@ -231,7 +253,7 @@ async function listCheckoutOptions(facilityId) {
     payments: [
       { id: "vnpay", title: "VNPay", description: "ATM / thẻ / QR ngân hàng" },
     ],
-    drinks: await drinkService.listForVenue(facilityId),
+    drinks,
   };
 }
 

@@ -1,6 +1,56 @@
 (function () {
   const token = document.querySelector('meta[name="csrf-token"]');
   const tim = document.getElementById("tim-khach");
+  const xoaTim = document.querySelector("[data-xoa-tim]");
+  function hienXoa() {
+    if (!tim || !xoaTim) return;
+    const co = tim.value.trim().length > 0;
+    xoaTim.hidden = !co;
+    const phim = tim.parentElement.querySelector("kbd");
+    if (phim) phim.hidden = co;
+  }
+  if (tim && xoaTim) {
+    tim.addEventListener("input", hienXoa);
+    xoaTim.addEventListener("click", () => {
+      clearTimeout(henTim);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("q");
+      url.searchParams.delete("page");
+      window.location.href = url.pathname + url.search;
+    });
+  }
+  let henTim = 0;
+  const formTim = document.querySelector(".ad-toolbar");
+  if (tim && document.querySelector("[data-mo-bo-loc]")) {
+    tim.addEventListener("input", () => {
+      clearTimeout(henTim);
+      henTim = setTimeout(() => {
+        const url = new URL(window.location.href);
+        const q = tim.value.trim();
+        const cu = url.searchParams.get("q") || "";
+        if (q === cu) return;
+        if (q) url.searchParams.set("q", q);
+        else url.searchParams.delete("q");
+        url.searchParams.delete("page");
+        window.location.href = url.pathname + url.search;
+      }, 400);
+    });
+    if (formTim) {
+      formTim.addEventListener("submit", (event) => {
+        event.preventDefault();
+        clearTimeout(henTim);
+        const url = new URL(window.location.href);
+        const q = tim.value.trim();
+        if (q) url.searchParams.set("q", q);
+        else url.searchParams.delete("q");
+        const status = formTim.querySelector("[name=status]");
+        if (status && status.value) url.searchParams.set("status", status.value);
+        else url.searchParams.delete("status");
+        url.searchParams.delete("page");
+        window.location.href = url.pathname + url.search;
+      });
+    }
+  }
   document.addEventListener("keydown", (event) => {
     if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
     const tag = document.activeElement && document.activeElement.tagName;
@@ -17,15 +67,15 @@
     if (exp && !exp.contains(event.target)) exp.open = false;
   });
 
-  const size = document.querySelector("[data-page-size]");
-  if (size) {
+  document.querySelectorAll("[data-page-size]").forEach((size) => {
     size.addEventListener("change", () => {
       const url = new URL(window.location.href);
       url.searchParams.set("pageSize", size.value);
       url.searchParams.delete("page");
+      url.searchParams.delete("logPage");
       window.location.href = url.toString();
     });
-  }
+  });
 
   const boxes = () => [...document.querySelectorAll(".ad-list tbody .ad-check")];
   const bulk = document.getElementById("hang-loat");

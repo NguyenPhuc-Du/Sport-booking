@@ -4,8 +4,9 @@ const Log = require("../../models/commission-setting-log.model");
 const User = require("../../models/user.model");
 const Venue = require("../../models/facilities.model");
 const Ledger = require("../../models/ledger-entry.model");
-const { huyCache } = require("./bo-nho");
+const { huyCache, nho, PHIEN_MS } = require("./bo-nho");
 const { percentLabel } = require("./present");
+const { catMang, ganLink } = require("../../helpers/phanTrang");
 
 const COMMISSION_RATE = 0.05;
 const SCOPE_MAC_DINH = "mac-dinh";
@@ -79,12 +80,7 @@ function chiMucMoiNhat(settings) {
   return { mac, chu, san };
 }
 
-/**
- * Bảng cấu hình: mức sàn, từng chủ sân, sân ghi đè, nhật ký.
- * @param {object} query Có sua và tyLe khi bấm xem trước.
- * @returns {Promise<object>}
- */
-async function bangCauHinh(query) {
+async function docBangCauHinhGoc() {
   const [owners, venues, settings, logs] = await Promise.all([
     User.find({ role: "OWNER", deleted_at: null }).select("fullName email").sort({ fullName: 1 }).lean(),
     Venue.find({ deleted: { $ne: true } }).select("name owner_id").lean(),
@@ -93,9 +89,19 @@ async function bangCauHinh(query) {
   ]);
   const muc = chiMucMoiNhat(settings);
   const mac = muc.mac && muc.mac.rate != null ? muc.mac.rate : COMMISSION_RATE;
-  const editors = await User.find({
-    _id: { $in: settings.map((row) => row.updated_by).filter(Boolean) },
-  }).select("fullName").lean();
+  const nguoiIds = [
+    ...new Set(
+      [
+        ...settings.map((row) => row.updated_by),
+        ...logs.map((row) => row.actor_id),
+      ]
+        .filter(Boolean)
+        .map(String),
+    ),
+  ];
+  const editors = nguoiIds.length
+    ? await User.find({ _id: { $in: nguoiIds } }).select("fullName").lean()
+    : [];
   const tenSua = new Map(editors.map((row) => [String(row._id), row.fullName]));
   const sanTheoChu = new Map();
   venues.forEach((item) => {
@@ -104,8 +110,57 @@ async function bangCauHinh(query) {
     sanTheoChu.get(key).push(item);
   });
   const dong = owners.map((owner) => dongChuSan(owner, muc, mac, tenSua, sanTheoChu));
-  const xem = query.sua && query.tyLe ? await xemTruoc(query.sua, query.tyLe) : null;
-  return { mac: percentLabel(mac), macSo: Math.round(mac * 1000) / 10, dong, logs, xem };
+  const tenChu = new Map(owners.map((row) => [String(row._id), row.fullName]));
+  const tenSan = new Map(venues.map((row) => [String(row._id), row.name]));
+  const ngay = (value) => value
+    ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value))
+    : "";
+  const luc = (value) => new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(value)).replace(",", "");
+  const iso = (value) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value));
+  const nhatKy = logs.map((row) => ({
+    luc: luc(row.created_at),
+    ngayIso: iso(row.created_at),
+    hieuLuc: ngay(row.effective_from),
+    phamVi: row.scope === "san" ? "Sân" : row.scope === "chu" ? "Chủ sân" : "Toàn sàn",
+    doiTuong: row.scope === "san"
+      ? (tenSan.get(String(row.facility_id)) || "Sân")
+      : row.scope === "chu"
+        ? (tenChu.get(String(row.owner_id)) || "Chủ sân")
+        : "Toàn sàn",
+    cu: row.rate_cu == null ? "mức trước" : percentLabel(row.rate_cu),
+    moi: row.rate_moi == null ? "về mặc định" : percentLabel(row.rate_moi),
+    lyDo: row.note || "",
+    nguoi: row.actor_id ? tenSua.get(String(row.actor_id)) || "" : "",
+  }));
+  return {
+    mac: percentLabel(mac),
+    macSo: Math.round(mac * 1000) / 10,
+    macLuc: ngay(muc.mac && muc.mac.effective_from),
+    macNguoi: muc.mac && muc.mac.updated_by ? tenSua.get(String(muc.mac.updated_by)) || "" : "",
+    dong,
+    nhatKy,
+  };
+}
+
+/**
+ * Bảng cấu hình: mức sàn, từng chủ sân, sân ghi đè, nhật ký.
+ * @param {object} query Có sua và tyLe khi bấm xem trước.
+ * @returns {Promise<object>}
+ */
+async function bangCauHinh(query = {}) {
+  const [goc, xem] = await Promise.all([
+    nho("commission:cauhinh", PHIEN_MS, docBangCauHinhGoc),
+    query.sua && query.tyLe ? xemTruoc(query.sua, query.tyLe) : null,
+  ]);
+  return { ...goc, xem };
 }
 
 /**
@@ -131,8 +186,8 @@ function dongChuSan(owner, muc, mac, tenSua, sanTheoChu) {
     email: owner.email,
     tyLe: dungRieng ? percentLabel(rieng.rate) : percentLabel(mac),
     loai: dungRieng ? "Riêng" : "Mặc định",
-    tu: rieng ? new Date(rieng.effective_from).toLocaleDateString("vi-VN") : "—",
-    nguoi: rieng && rieng.updated_by ? tenSua.get(String(rieng.updated_by)) || "—" : "—",
+    tu: dungRieng ? new Date(rieng.effective_from).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "",
+    nguoi: dungRieng && rieng.updated_by ? tenSua.get(String(rieng.updated_by)) || "" : "",
     san,
   };
 }
@@ -206,4 +261,61 @@ async function luu(body, actorId) {
   huyCache();
 }
 
-module.exports = { COMMISSION_RATE, resolveRate, tyLeCho, bangCauHinh, luu };
+/**
+ * Đổi dd/mm/yyyy hoặc yyyy-mm-dd thành yyyy-mm-dd. Sai định dạng thì chuỗi rỗng.
+ * @param {string} text Ngày người dùng gõ.
+ * @returns {string}
+ */
+function isoNgay(text) {
+  const chuoi = String(text || "").trim();
+  const viet = chuoi.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (viet) return `${viet[3]}-${viet[2]}-${viet[1]}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(chuoi)) return chuoi;
+  return "";
+}
+
+/**
+ * Lọc và cắt bảng cấu hình bằng phân trang dùng chung.
+ * @param {object} cauHinh Kết quả bangCauHinh.
+ * @param {object} query q, loai, page, logQ, logTu, logDen, logPage, pageSize.
+ * @returns {object} Trang chủ sân, trang nhật ký, cờ đang lọc.
+ */
+function locBang(cauHinh, query) {
+  const q = String(query.q || "").trim().toLowerCase();
+  const loai = String(query.loai || "");
+  const dong = (cauHinh.dong || []).filter((row) => {
+    if (loai && row.loai !== loai) return false;
+    if (q && !`${row.ten} ${row.email}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const logQ = String(query.logQ || "").trim().toLowerCase();
+  const tu = isoNgay(query.logTu);
+  const den = isoNgay(query.logDen);
+  const nhatKy = (cauHinh.nhatKy || []).filter((row) => {
+    if (logQ && !`${row.doiTuong} ${row.phamVi}`.toLowerCase().includes(logQ)) return false;
+    if (tu && row.ngayIso < tu) return false;
+    if (den && row.ngayIso > den) return false;
+    return true;
+  });
+  const giu = {
+    tab: "cau-hinh",
+    q: query.q || "",
+    loai,
+    logQ: query.logQ || "",
+    logTu: query.logTu || "",
+    logDen: query.logDen || "",
+    page: query.page || "",
+    logPage: query.logPage || "",
+    pageSize: query.pageSize || "",
+    mo: query.mo || "",
+  };
+  return {
+    phanChu: ganLink(catMang(dong, query.page, query.pageSize), "/admin/commissions", giu, "page"),
+    phanLog: ganLink(catMang(nhatKy, query.logPage, query.pageSize), "/admin/commissions", giu, "logPage"),
+    coLocChu: Boolean(q || loai),
+    coLocLog: Boolean(logQ || tu || den),
+    loiLog: tu && den && tu > den ? "Từ ngày phải trước hoặc trùng đến ngày." : "",
+  };
+}
+
+module.exports = { COMMISSION_RATE, resolveRate, tyLeCho, bangCauHinh, xemTruoc, luu, locBang, isoNgay };

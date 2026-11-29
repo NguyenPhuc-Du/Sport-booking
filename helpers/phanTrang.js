@@ -76,20 +76,46 @@ async function phanTrang(input) {
 }
 
 /**
- * Gắn đường link Trước/Sau/số trang, giữ nguyên query đang lọc.
- * @param {object} pagination Kết quả phanTrang.
- * @param {string} path Đường dẫn trang, ví dụ /admin/accounts/owners.
- * @param {object} query Các query được giữ, không gồm page.
- * @returns {object} pagination kèm href.
+ * Cắt một mảng đã lọc thành đúng hình dạng của phanTrang.
+ * @param {Array} items Danh sách đầy đủ, đã lọc.
+ * @param {string|number} page Trang đang xem.
+ * @param {string|number} pageSize Số dòng mỗi trang.
+ * @returns {object} items của trang này, total, from, to, pageList.
+ * Dùng khi dữ liệu đã nằm trong bộ nhớ, không truy vấn Mongo lần nữa.
  */
-function ganLink(pagination, path, query) {
+function catMang(items, page, pageSize) {
+  const danh = Array.isArray(items) ? items : [];
+  const safe = chuanHoaTrang(page, pageSize);
+  const total = danh.length;
+  const totalPages = Math.max(Math.ceil(total / safe.pageSize), 1);
+  const current = Math.min(safe.page, totalPages);
+  const start = (current - 1) * safe.pageSize;
+  const slice = danh.slice(start, start + safe.pageSize);
+  const from = total === 0 ? 0 : start + 1;
+  const to = total === 0 ? 0 : start + slice.length;
+  return {
+    items: slice,
+    total,
+    page: current,
+    pageSize: safe.pageSize,
+    totalPages,
+    from,
+    to,
+    hasPrev: current > 1,
+    hasNext: current < totalPages,
+    pageList: soTrangHien(current, totalPages),
+  };
+}
+
+function ganLink(pagination, path, query, pageKey) {
+  const khoa = pageKey || "page";
   const base = query || {};
   const hrefFor = (page) => {
     const params = new URLSearchParams();
     Object.entries(base).forEach(([key, value]) => {
-      if (value != null && value !== "" && key !== "page") params.set(key, String(value));
+      if (value != null && value !== "" && key !== khoa) params.set(key, String(value));
     });
-    params.set("page", String(page));
+    params.set(khoa, String(page));
     return `${path}?${params.toString()}`;
   };
   return {
@@ -104,4 +130,4 @@ function ganLink(pagination, path, query) {
   };
 }
 
-module.exports = { chuanHoaTrang, soTrangHien, phanTrang, ganLink };
+module.exports = { chuanHoaTrang, soTrangHien, phanTrang, catMang, ganLink };

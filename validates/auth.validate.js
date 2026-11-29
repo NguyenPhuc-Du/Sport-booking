@@ -72,7 +72,8 @@ module.exports.loginPost = async(req, res, next) => {
 
     const isExistUser = await User.findOne({
         email: email,
-        status: "active"
+        status: "active",
+        deleted_at: null,
     }).lean();
 
     if(!isExistUser) {
@@ -89,5 +90,7 @@ module.exports.loginPost = async(req, res, next) => {
         return;
     }
 
+    const { password_hash, ...safeUser } = isExistUser;
+    req.authUser = safeUser;
     next();
 }

@@ -54,8 +54,10 @@ async function mustFind(id) {
 }
 
 async function choices() {
-  const rows = await Role.find().select("code name").sort({ name: 1 }).lean();
-  return rows.map((row) => ({ _id: row._id, code: row.code, label: row.name }));
+  return nho("roles:choices", PHIEN_MS, async () => {
+    const rows = await Role.find().select("code name").sort({ name: 1 }).lean();
+    return rows.map((row) => ({ _id: row._id, code: row.code, label: row.name }));
+  });
 }
 
 async function list() {
@@ -89,10 +91,14 @@ async function docDanhSachVaiTro() {
 }
 
 async function matrix(roleId) {
-  const role = await Role.findById(roleId).lean();
+  const [role, permissions, rolePermissionCodes, userCount] = await Promise.all([
+    Role.findById(roleId).lean(),
+    Permission.find().sort({ code: 1 }).lean(),
+    rbac.permissionsOfRole(roleId),
+    UserRole.countDocuments({ role_id: roleId }),
+  ]);
   if (!role) throw new ServiceError("Không có vai trò này");
-  const permissions = await Permission.find().sort({ code: 1 }).lean();
-  const owned = new Set(await rbac.permissionsOfRole(role._id));
+  const owned = new Set(rolePermissionCodes);
   const buckets = new Map();
 
   permissions.forEach((item) => {
@@ -103,7 +109,6 @@ async function matrix(roleId) {
     buckets.get(key).push(view);
   });
 
-  const userCount = await UserRole.countDocuments({ role_id: role._id });
   const order = Object.keys(PERMISSION_GROUPS);
   const groups = [...buckets.entries()]
     .map(([key, items]) => {

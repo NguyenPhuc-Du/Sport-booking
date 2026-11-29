@@ -252,11 +252,11 @@ fun ReviewFilterBar(
     modifier: Modifier = Modifier,
 ) {
     val filters = listOf(
-        "all" to "Tất cả",
-        "5" to "5 sao",
-        "4" to "4 sao",
-        "3" to "3 sao",
-        "replied" to "Có phản hồi",
+        "all" to stringResource(R.string.review_filter_all),
+        "5" to stringResource(R.string.review_filter_5),
+        "4" to stringResource(R.string.review_filter_4),
+        "3" to stringResource(R.string.review_filter_3),
+        "replied" to stringResource(R.string.review_filter_replied),
     )
 
     LazyRow(
@@ -528,7 +528,7 @@ fun WriteReviewBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Nhận xét",
+                        text = stringResource(R.string.review_comment_label),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )

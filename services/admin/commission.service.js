@@ -1,11 +1,22 @@
+const mongoose = require("mongoose");
 const User = require("../../models/user.model");
+const Booking = require("../../models/booking.model");
 const Ledger = require("../../models/ledger-entry.model");
+const Payout = require("../../models/payout.model");
+const PaymentTransaction = require("../../models/payment-transaction.model");
 const { ServiceError } = require("./auth.service");
 const ledger = require("./ledger.service");
 const rate = require("./rate.service");
 const { formatVnd, percentLabel } = require("./present");
 const { CYCLES, byCode, isoDate } = require("./catalog");
 const { nho, huyCache, PHIEN_MS } = require("./bo-nho");
+
+const PAYOUT_STATUS_LABELS = {
+  pending: "Chờ chuyển",
+  processing: "Đang xử lý",
+  paid: "Đã giải ngân",
+  failed: "Thất bại",
+};
 
 function endOfDay(date) {
   const copy = new Date(date);
@@ -44,12 +55,12 @@ async function marksFor(lines) {
   const extra = await Ledger.find({
     $or: [
       { settled_booking_ids: { $in: ids } },
-      { type: "adjustment", booking_id: { $in: ids }, amount: { $lt: 0 } },
+      { booking_id: { $in: ids }, type: { $in: ["refund", "adjustment"] } },
     ],
   })
     .select("type booking_id amount settled_booking_ids")
     .lean();
-  return ledger.marksOf(extra);
+  return ledger.marksOf([...lines, ...extra]);
 }
 
 function sumBy(rows, pick) {
@@ -64,40 +75,101 @@ function rateLabelOf(rows) {
   return rates.length ? "Nhiều mức" : "—";
 }
 
-function openParts(lines, marks) {
-  const openCash = lines.filter(
-    (row) =>
-      row.type === "commission" &&
-      !row.collected &&
-      ledger.commissionState(row, marks) === "open",
-  );
-  const openPlatform = lines.filter(
-    (row) =>
-      row.type === "commission" &&
-      row.collected &&
-      !ledger.isVoid(row, marks) &&
-      !ledger.isSettled(row, marks),
-  );
-  const platformIds = new Set(openPlatform.map((row) => String(row.booking_id)));
-  const held = lines
-    .filter(
-      (row) =>
-        row.type === "payment" && platformIds.has(String(row.booking_id)),
-    )
-    .reduce((sum, row) => sum + Number(row.effect || 0), 0);
-  const fee = openPlatform.reduce((sum, row) => sum + row.amount, 0);
-  const debt = openCash.reduce((sum, row) => sum + row.amount, 0);
+function bankLabelOf(owner) {
+  const b = owner?.bankAccount || {};
+  if (!b.bankName && !b.accountNumber) return "Chưa cập nhật STK";
+  return [b.bankName, b.accountNumber, b.accountName].filter(Boolean).join(" · ");
+}
+
+/**
+ * Splits open owner balances into:
+ * - pendingBalance: online bookings still `upcoming` (held in escrow, NOT yet payable)
+ * - availableBalance: online bookings `completed` (or cancelled with partial retention) ready to pay out
+ * - debt: open cash commissions owed by owner
+ * - netPayout / ownerOwes: net settlement after offsetting cash debt against available online earnings
+ */
+function openParts(lines, marks, statuses = new Map()) {
+  const paymentsByBooking = new Map();
+  lines
+    .filter((row) => row.type === "payment" && row.booking_id)
+    .forEach((row) => paymentsByBooking.set(String(row.booking_id), row));
+
+  const openCash = [];
+  const pendingPlatform = [];
+  const availablePlatform = [];
+
+  let grossPending = 0;
+  let feePending = 0;
+  let grossAvailable = 0;
+  let feeAvailable = 0;
+  let debt = 0;
+
+  for (const row of lines) {
+    if (row.type !== "commission") continue;
+    const bid = String(row.booking_id || "");
+    const netFee = ledger.netCommissionAmount(row, marks);
+    if (ledger.isVoid(row, marks)) continue;
+
+    if (!row.collected) {
+      if (ledger.commissionState(row, marks) === "open" && netFee > 0) {
+        openCash.push(row);
+        debt += netFee;
+      }
+      continue;
+    }
+
+    if (ledger.isSettled(row, marks)) continue;
+    const payRow = paymentsByBooking.get(bid);
+    const held = payRow ? ledger.netPaymentEffect(payRow, marks) : 0;
+    if (held <= 0 && netFee <= 0) continue;
+
+    const status = statuses.get(bid) || "completed";
+    if (status === "upcoming") {
+      pendingPlatform.push(row);
+      grossPending += held;
+      feePending += netFee;
+    } else {
+      availablePlatform.push(row);
+      grossAvailable += held;
+      feeAvailable += netFee;
+    }
+  }
+
+  const pendingBalance = Math.max(grossPending - feePending, 0);
+  const availableBalance = Math.max(grossAvailable - feeAvailable, 0);
+  const net = availableBalance - debt;
+  const netPayout = Math.max(net, 0);
+  const ownerOwes = Math.max(-net, 0);
+
   return {
     openCash,
-    openPlatform,
+    pendingPlatform,
+    availablePlatform,
+    grossAvailable,
+    feeAvailable,
+    pendingBalance,
+    availableBalance,
     debt,
-    payout: held - fee,
+    netPayout,
+    ownerOwes,
   };
 }
 
-function reportRow(owner, lines, marks) {
+/**
+ * Nhãn trạng thái một dòng đối soát. Chỉ nhìn số đã tính, không tính lại tiền.
+ * @param {{open: number, closed: boolean, collected: number}} row
+ * @returns {{ten: string, lop: string}}
+ */
+function nhanTrangThaiKy(row) {
+  if (row.open > 0) return { ten: "Còn nợ", lop: "is-no" };
+  if (!row.closed) return { ten: "Chưa chốt", lop: "is-cho" };
+  if (row.collected > 0) return { ten: "Đã thu đủ", lop: "is-du" };
+  return { ten: "Đã chốt", lop: "is-chot" };
+}
+
+function reportRow(owner, lines, marks, statuses = new Map()) {
   const payments = lines.filter(
-    (row) => row.type === "payment" && !ledger.isVoid(row, marks),
+    (row) => row.type === "payment" && ledger.netPaymentAmount(row, marks) > 0,
   );
   const alive = lines.filter(
     (row) =>
@@ -105,35 +177,60 @@ function reportRow(owner, lines, marks) {
       ledger.commissionState(row, marks) !== "void",
   );
   if (!payments.length && !alive.length) return null;
+
   const collected = alive.filter(
     (row) => ledger.commissionState(row, marks) === "collected",
   );
   const open = alive.filter(
     (row) => ledger.commissionState(row, marks) === "open",
   );
-  const parts = openParts(lines, marks);
-  const revenue = sumBy(payments, (row) => row.amount);
-  const fee = sumBy(alive, (row) => row.amount);
-  return {
+  const parts = openParts(lines, marks, statuses);
+  const revenue = sumBy(payments, (row) => ledger.netPaymentAmount(row, marks));
+  const fee = sumBy(alive, (row) => ledger.netCommissionAmount(row, marks));
+  const collectedSum = sumBy(collected, (row) =>
+    ledger.netCommissionAmount(row, marks),
+  );
+  const openSum = sumBy(open, (row) => ledger.netCommissionAmount(row, marks));
+
+  const dong = {
     ownerId: owner._id,
     ownerName: owner.fullName,
+    ownerEmail: owner.email || "",
+    bankLabel: bankLabelOf(owner),
+    hasBank: Boolean(owner?.bankAccount?.accountNumber),
     revenue,
     revenueLabel: formatVnd(revenue),
     rateLabel: rateLabelOf(alive),
     fee,
     feeLabel: formatVnd(fee),
-    collected: sumBy(collected, (row) => row.amount),
-    collectedLabel: formatVnd(sumBy(collected, (row) => row.amount)),
-    open: sumBy(open, (row) => row.amount),
-    openLabel: formatVnd(sumBy(open, (row) => row.amount)),
-    closed: parts.debt <= 0 && parts.payout <= 0,
+    collected: collectedSum,
+    collectedLabel: formatVnd(collectedSum),
+    open: openSum,
+    openLabel: formatVnd(openSum),
+    pendingBalance: parts.pendingBalance,
+    pendingLabel: formatVnd(parts.pendingBalance),
+    availableBalance: parts.availableBalance,
+    availableLabel: formatVnd(parts.availableBalance),
+    debt: parts.debt,
+    debtLabel: formatVnd(parts.debt),
+    netPayout: parts.netPayout,
+    netPayoutLabel: formatVnd(parts.netPayout),
+    ownerOwes: parts.ownerOwes,
+    ownerOwesLabel: formatVnd(parts.ownerOwes),
+    canSettle: parts.availablePlatform.length > 0 || parts.openCash.length > 0,
+    closed:
+      parts.availablePlatform.length === 0 &&
+      parts.openCash.length === 0 &&
+      parts.pendingBalance === 0,
   };
+  dong.thai = nhanTrangThaiKy(dong);
+  return dong;
 }
 
 async function report(period) {
   const [owners, lines] = await Promise.all([
     User.find({ role: "OWNER" })
-      .select("fullName")
+      .select("fullName email bankAccount")
       .sort({ fullName: 1 })
       .lean(),
     Ledger.find({
@@ -143,6 +240,7 @@ async function report(period) {
           type: { $in: ["payment", "commission"] },
         },
         { "settled_booking_ids.0": { $exists: true } },
+        { type: "refund", booking_id: { $ne: null } },
         { type: "adjustment", amount: { $lt: 0 }, booking_id: { $ne: null } },
       ],
     })
@@ -159,7 +257,11 @@ async function report(period) {
     const at = row.created_at ? new Date(row.created_at).getTime() : 0;
     return at >= from && at <= to;
   });
+
+  const bookingIds = periodLines.map((row) => row.booking_id).filter(Boolean);
+  const statuses = await ledger.bookingStatusMap(bookingIds);
   const marks = ledger.marksOf(lines);
+
   const byOwner = new Map();
   periodLines.forEach((row) => {
     const key = String(row.owner_id || "");
@@ -168,20 +270,86 @@ async function report(period) {
   });
 
   return owners.flatMap((owner) => {
-    const row = reportRow(owner, byOwner.get(String(owner._id)) || [], marks);
+    const row = reportRow(
+      owner,
+      byOwner.get(String(owner._id)) || [],
+      marks,
+      statuses,
+    );
     return row ? [row] : [];
   });
+}
+
+function presentPayout(doc) {
+  const bank = doc.bankSnapshot || {};
+  const bankText = [bank.bankName, bank.accountNumber, bank.accountName]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    id: String(doc._id),
+    code: doc.code,
+    ownerName: doc.ownerId?.fullName || "—",
+    periodLabel: `${doc.periodFrom} → ${doc.periodTo}`,
+    grossOnlineLabel: formatVnd(doc.grossOnline || 0),
+    onlineFeeLabel: formatVnd(doc.onlineFee || 0),
+    cashDebtLabel: formatVnd(doc.cashDebt || 0),
+    netPayout: doc.netPayout || 0,
+    netPayoutLabel: formatVnd(doc.netPayout || 0),
+    ownerOwes: doc.ownerOwes || 0,
+    ownerOwesLabel: formatVnd(doc.ownerOwes || 0),
+    bookingCount: (doc.bookingIds || []).length,
+    bankText: bankText || "Chưa cập nhật STK",
+    status: doc.status,
+    statusLabel: PAYOUT_STATUS_LABELS[doc.status] || doc.status,
+    transferRef: doc.transferRef || "",
+    note: doc.note || "",
+    createdAtLabel: doc.createdAt
+      ? new Date(doc.createdAt).toLocaleString("vi-VN")
+      : "—",
+    paidAtLabel: doc.paidAt
+      ? new Date(doc.paidAt).toLocaleString("vi-VN")
+      : "—",
+  };
+}
+
+async function listPayouts(filter = {}) {
+  const rows = await Payout.find(filter)
+    .populate("ownerId", "fullName")
+    .sort({ createdAt: -1 })
+    .limit(30)
+    .lean();
+  return rows.map(presentPayout);
 }
 
 async function page(query) {
   const period = periodOf(query, "weekly");
   const key = `hh:${period.fromInput}:${period.toInput}:${period.cycle}`;
-  const rows = await nho(key, PHIEN_MS, () => report(period));
+  const [rows, payouts, alerts] = await Promise.all([
+    nho(key, PHIEN_MS, () => report(period)),
+    nho("hh:payouts", PHIEN_MS, () => listPayouts()),
+    nho("hh:alerts", PHIEN_MS, () => ledger.paymentAlerts()),
+  ]);
+  const totalRevenue = sumBy(rows, (r) => r.revenue);
+  const totalFee = sumBy(rows, (r) => r.fee);
+  const totalPending = sumBy(rows, (r) => r.pendingBalance);
+  const totalAvailable = sumBy(rows, (r) => r.availableBalance);
+  const totalDebt = sumBy(rows, (r) => r.debt);
+  const totalNetPayout = sumBy(rows, (r) => r.netPayout);
   return {
     period,
     cycles: CYCLES,
     rateLabel: percentLabel(rate.resolveRate()),
+    summary: {
+      revenueLabel: formatVnd(totalRevenue),
+      feeLabel: formatVnd(totalFee),
+      pendingLabel: formatVnd(totalPending),
+      availableLabel: formatVnd(totalAvailable),
+      debtLabel: formatVnd(totalDebt),
+      netPayoutLabel: formatVnd(totalNetPayout),
+    },
     rows,
+    payouts,
+    alerts,
   };
 }
 
@@ -190,36 +358,93 @@ async function closePeriod(actorId, body) {
   if (!owner) throw new ServiceError("Chọn chủ sân");
   const period = periodOf(body, "weekly");
   const lines = await ledger.linesForOwner(owner._id, period.from, period.to);
-  const marks = await marksFor(lines);
-  const parts = openParts(lines, marks);
+  const bookingIds = lines.map((row) => row.booking_id).filter(Boolean);
+  const [marks, statuses] = await Promise.all([
+    marksFor(lines),
+    ledger.bookingStatusMap(bookingIds),
+  ]);
+  const parts = openParts(lines, marks, statuses);
 
-  if (parts.debt <= 0 && parts.payout <= 0) {
-    throw new ServiceError("Kỳ này đã chốt");
+  if (!parts.availablePlatform.length && !parts.openCash.length) {
+    if (parts.pendingBalance > 0) {
+      throw new ServiceError(
+        "Các đơn online trong kỳ chưa hoàn thành trận nên đang tạm giữ, chưa thể giải ngân",
+      );
+    }
+    throw new ServiceError("Kỳ này đã chốt hoặc không có khoản khả dụng");
   }
 
-  if (parts.debt > 0) {
+  const settledOnlineIds = parts.availablePlatform
+    .map((row) => row.booking_id)
+    .filter(Boolean);
+  const settledCashIds = parts.openCash
+    .map((row) => row.booking_id)
+    .filter(Boolean);
+  const allSettledIds = [
+    ...new Set([...settledOnlineIds, ...settledCashIds].map(String)),
+  ];
+
+  const payoutCode = `PO${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
+  const bank = owner.bankAccount || {};
+  const payout = await Payout.create({
+    code: payoutCode,
+    ownerId: owner._id,
+    periodFrom: period.fromInput,
+    periodTo: period.toInput,
+    cycle: period.cycle,
+    grossOnline: parts.grossAvailable,
+    onlineFee: parts.feeAvailable,
+    cashDebt: parts.debt,
+    netPayout: parts.netPayout,
+    ownerOwes: parts.ownerOwes,
+    bookingIds: allSettledIds,
+    bankSnapshot: {
+      bankName: bank.bankName || "",
+      accountNumber: bank.accountNumber || "",
+      accountName: bank.accountName || "",
+      branch: bank.branch || "",
+    },
+    status: parts.netPayout > 0 ? "pending" : "paid",
+    paidAt: parts.netPayout > 0 ? null : new Date(),
+    note:
+      parts.debt > 0 && parts.availableBalance > 0
+        ? `Cấn trừ hoa hồng tiền mặt ${formatVnd(parts.debt)} vào tiền online khả dụng`
+        : "",
+    createdBy: actorId,
+    processedBy: parts.netPayout > 0 ? null : actorId,
+  });
+
+  if (settledCashIds.length > 0) {
     await ledger.appendLine({
       type: "adjustment",
       user_id: owner._id,
       owner_id: owner._id,
+      payout_id: payout._id,
       amount: parts.debt,
-      effect: parts.debt,
-      settled_booking_ids: parts.openCash.map((row) => row.booking_id),
-      note: `Chốt hoa hồng tiền mặt ${period.fromInput} → ${period.toInput}`,
+      effect: parts.ownerOwes,
+      settled_booking_ids: settledCashIds,
+      note:
+        parts.ownerOwes < parts.debt
+          ? `Cấn trừ hoa hồng tiền mặt ${period.fromInput} → ${period.toInput} (${payoutCode})`
+          : `Chốt hoa hồng tiền mặt ${period.fromInput} → ${period.toInput} (${payoutCode})`,
     });
   }
-  if (parts.payout > 0) {
+
+  if (settledOnlineIds.length > 0) {
     await ledger.appendLine({
       type: "withdrawal",
       user_id: owner._id,
       owner_id: owner._id,
-      amount: parts.payout,
-      effect: -parts.payout,
-      settled_booking_ids: parts.openPlatform.map((row) => row.booking_id),
-      note: `Trả chủ sân phần đã thu qua sàn ${period.fromInput} → ${period.toInput}`,
+      payout_id: payout._id,
+      amount: parts.netPayout,
+      effect: -parts.netPayout,
+      settled_booking_ids: settledOnlineIds,
+      note: `Phiếu giải ngân ${payoutCode} (${period.fromInput} → ${period.toInput})`,
     });
   }
+
   huyCache();
+  return payout;
 }
 
 /**
@@ -243,4 +468,123 @@ async function danhDauDaThu(ownerId, query) {
   return result.modifiedCount || 0;
 }
 
-module.exports = { page, closePeriod, danhDauDaThu };
+async function updatePayoutStatus(actorId, payoutId, body) {
+  if (!mongoose.Types.ObjectId.isValid(payoutId)) {
+    throw new ServiceError("Phiếu giải ngân không hợp lệ");
+  }
+  const status = String(body.status || "").trim();
+  if (!["processing", "paid", "failed"].includes(status)) {
+    throw new ServiceError("Trạng thái giải ngân không hợp lệ");
+  }
+  const transferRef = String(body.transferRef || "").trim();
+  if (status === "paid" && !transferRef) {
+    throw new ServiceError("Vui lòng nhập mã giao dịch ngân hàng (UNC)");
+  }
+
+  const payout = await Payout.findById(payoutId);
+  if (!payout) throw new ServiceError("Không tìm thấy phiếu giải ngân");
+  if (payout.status === "paid") {
+    throw new ServiceError("Phiếu giải ngân này đã hoàn tất");
+  }
+
+  payout.status = status;
+  if (transferRef) payout.transferRef = transferRef;
+  if (body.note != null) payout.note = String(body.note).trim();
+  payout.processedBy = actorId;
+  if (status === "paid") payout.paidAt = new Date();
+  await payout.save();
+  huyCache();
+
+  if (status === "paid" || status === "failed") {
+    try {
+      const owner = await User.findById(payout.ownerId).select("fullName email").lean();
+      if (owner?.email) {
+        const mailService = require("../app/mail.service");
+        await mailService.sendPayoutStatusMail(owner.email, {
+          code: payout.code,
+          ownerName: owner.fullName,
+          periodFrom: payout.periodFrom,
+          periodTo: payout.periodTo,
+          netPayout: payout.netPayout,
+          bankSnapshot: payout.bankSnapshot,
+          transferRef: payout.transferRef,
+          status: payout.status,
+          note: payout.note,
+        });
+      }
+    } catch (error) {
+      console.error("sendPayoutStatusMail error:", error);
+    }
+  }
+
+  return payout;
+}
+
+async function completeTransactionRefund(actorId, txId, body = {}) {
+  if (!mongoose.Types.ObjectId.isValid(txId)) {
+    throw new ServiceError("Giao dịch không hợp lệ");
+  }
+  const tx = await PaymentTransaction.findById(txId);
+  if (!tx) throw new ServiceError("Không tìm thấy giao dịch");
+  if (!["late_paid", "refund_pending"].includes(tx.status)) {
+    throw new ServiceError("Giao dịch không ở trạng thái chờ hoàn tiền");
+  }
+
+  const refNote = String(body.note || "").trim();
+  tx.status = "refunded";
+  tx.refundStatus = "succeeded";
+  tx.refundedAt = new Date();
+  if (refNote) {
+    tx.refundReason = [tx.refundReason, refNote].filter(Boolean).join(" · ");
+  }
+  await tx.save();
+
+  const booking = await Booking.findByIdAndUpdate(
+    tx.bookingId,
+    { $set: { refundStatus: "completed" } },
+    { returnDocument: "after" },
+  ).lean();
+  huyCache();
+
+  if (booking) {
+    try {
+      const userId = booking.userId || tx.userId;
+      const user = userId
+        ? await User.findById(userId).select("fullName email").lean()
+        : null;
+      if (user?.email) {
+        const mailService = require("../app/mail.service");
+        await mailService.sendBookingCancelledMail(user.email, {
+          code: booking.code,
+          customerName: user.fullName || booking.guestName || "Quý khách",
+          facilityName: booking.facilityName,
+          courtName: booking.courtName,
+          date: booking.date,
+          time: booking.time || `${booking.timeStart || ""} - ${booking.timeEnd || ""}`.trim(),
+          amount: booking.amount,
+          refundAmount: tx.refundAmount || booking.refundAmount || booking.amount,
+          refundPercent: booking.refundPercent || 100,
+          refundStatus: "completed",
+          refundCompleted: true,
+          cancelledBy: booking.cancelledBy || "user",
+          cancelledAt: tx.refundedAt,
+          cancelReason: tx.refundReason || booking.cancelReason,
+        });
+      }
+    } catch (error) {
+      console.error("sendBookingCancelledMail on refund complete error:", error);
+    }
+  }
+
+  return tx;
+}
+
+module.exports = {
+  page,
+  closePeriod,
+  danhDauDaThu,
+  nhanTrangThaiKy,
+  updatePayoutStatus,
+  completeTransactionRefund,
+  listPayouts,
+};

@@ -27,11 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import com.sportbooking.domain.model.BookingQuote
+import com.sportbooking.user.R
 import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
@@ -78,7 +80,7 @@ fun BookingSummaryCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PriceRow(label = "Giá sân", value = quote.courtPrice.toVnd())
+                PriceRow(label = stringResource(R.string.checkout_court_price), value = quote.courtPrice.toVnd())
                 quote.drinks.forEach { drink ->
                     PriceRow(
                         label = "${drink.name} x${drink.qty}",
@@ -88,7 +90,7 @@ fun BookingSummaryCard(
                 if (quote.voucherDiscounts.isNotEmpty()) {
                     quote.voucherDiscounts.forEach { item ->
                         PriceRow(
-                            label = "Mã ${item.code}",
+                            label = stringResource(R.string.checkout_voucher_code, item.code),
                             value = "-${item.discount.toVnd()}",
                             valueColor = MaterialTheme.colorScheme.tertiary,
                         )
@@ -102,7 +104,11 @@ fun BookingSummaryCard(
                             .orEmpty()
                     }
                     PriceRow(
-                        label = if (codes.isEmpty()) "Mã ưu đãi" else "Mã ưu đãi (${codes.joinToString(", ")})",
+                        label = if (codes.isEmpty()) {
+                            stringResource(R.string.checkout_voucher_promo)
+                        } else {
+                            stringResource(R.string.checkout_voucher_promo_with_codes, codes.joinToString(", "))
+                        },
                         value = "-${quote.discount.toVnd()}",
                         valueColor = MaterialTheme.colorScheme.tertiary,
                     )
@@ -112,7 +118,7 @@ fun BookingSummaryCard(
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
                 PriceRow(
-                    label = "Tổng thanh toán",
+                    label = stringResource(R.string.checkout_total),
                     value = quote.amount.toVnd(),
                     isTotal = true,
                 )

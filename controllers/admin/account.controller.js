@@ -121,7 +121,7 @@ const sua = boBatLoi(async (req, res) => {
 
 const matKhau = boBatLoi(async (req, res) => {
   try {
-    const data = await accountService.chiTiet(req.params.loai, req.params.id);
+    const data = await accountService.chiTiet(req.params.loai, req.params.id, {}, false);
     await userService.resetPassword(req.user._id, req.params.id, req.body.password, { ip: req.ip });
     req.flash("success", `Đã đặt lại mật khẩu cho ${data.user.fullName}`);
   } catch (error) {
@@ -149,8 +149,10 @@ const xoa = boBatLoi(async (req, res) => {
   return res.redirect(quayLai(req));
 });
 const admins = boBatLoi(async (req, res) => {
-  const data = await userService.listAdmins(req.query);
-  const roles = await userService.rolesActorMayAssign(req.user._id);
+  const [data, roles] = await Promise.all([
+    userService.listAdmins(req.query),
+    userService.rolesActorMayAssign(req.user._id),
+  ]);
   res.render("admin/pages/platform/accounts", {
     pageTitle: "Quản lý quản trị viên",
     title: "Quản lý quản trị viên",

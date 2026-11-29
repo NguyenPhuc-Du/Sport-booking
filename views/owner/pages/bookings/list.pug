@@ -2,7 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/bookings.css")
+  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261129c")
 
 block main
   +alert-success(5000)
@@ -23,9 +23,14 @@ block main
       | Sơ đồ timeline
 
   .sz-card.sz-panel.bk-day-list
-    .mb-3
-      h2.sz-panel-title Tất cả lịch đặt
-      p.bk-day-sub.mb-0 Gồm mọi ngày và mọi trạng thái.
+    .bk-list-head.mb-3
+      div
+        h2.sz-panel-title Tất cả lịch đặt
+        p.bk-day-sub.mb-0 Gồm mọi ngày và mọi trạng thái của các cơ sở bạn quản lý.
+      .bk-day-summary-pill
+        span Tổng của bộ lọc:
+        strong= fmt(tongTien)
+        span.bk-count-tag #{totalCount} đơn
     form.bk-bill-filter(method="GET" action=`${prefixOwner}/bookings/list`)
       label.bk-field
         span Cơ sở
@@ -43,7 +48,9 @@ block main
           option(value="cancelled" selected=(f.status === "cancelled")) Đã hủy
       label.bk-field.bk-span-2
         span Tìm kiếm
-        input.sz-input(type="search" name="keyword" placeholder="Mã, tên, SĐT, sân..." value=f.keyword)
+        .bk-search-box
+          i.bi.bi-search
+          input.sz-input(type="search" name="keyword" placeholder="Mã đơn, tên khách, SĐT, sân..." value=f.keyword)
       label.bk-field
         span Từ ngày
         input.sz-input(type="date" name="dateFrom" value=f.dateFrom)
@@ -51,16 +58,20 @@ block main
         span Đến ngày
         input.sz-input(type="date" name="dateTo" value=f.dateTo)
       label.bk-field
-        span Tiền từ
-        input.sz-input(type="number" name="minAmount" min="0" step="1000" value=f.minAmount)
+        span Tiền từ (VND)
+        input.sz-input(type="number" name="minAmount" min="0" step="1000" placeholder="Từ 0đ" value=f.minAmount)
       label.bk-field
-        span Tiền đến
-        input.sz-input(type="number" name="maxAmount" min="0" step="1000" value=f.maxAmount)
-      .bk-filter-actions
-        button.sz-btn.sz-btn-green(type="submit") Lọc
-        a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list`) Xóa lọc
-        a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list/export?${qs({})}`) Xuất Excel
-    .bk-day-count.mb-3= "Tổng của bộ lọc " + fmt(tongTien) + " (" + totalCount + " đơn)"
+        span Tiền đến (VND)
+        input.sz-input(type="number" name="maxAmount" min="0" step="1000" placeholder="Không giới hạn" value=f.maxAmount)
+      .bk-filter-foot
+        .bk-day-count
+          | Tổng của bộ lọc 
+          strong= fmt(tongTien)
+          |  (#{totalCount} đơn)
+        .bk-filter-actions
+          button.sz-btn.sz-btn-green(type="submit") Lọc
+          a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list`) Xóa lọc
+          a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list/export?${qs({})}`) Xuất Excel
 
     if list.length
       .bk-day-wrap

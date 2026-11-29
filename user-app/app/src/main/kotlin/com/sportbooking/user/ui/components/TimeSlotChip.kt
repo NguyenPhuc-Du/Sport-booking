@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import com.sportbooking.domain.model.TimeSlot
+import com.sportbooking.user.R
 import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.extraColors
@@ -48,6 +50,7 @@ fun TimeSlotChip(
     modifier: Modifier = Modifier,
 ) {
     val isAvailable = slot.available
+    val bookedLabel = stringResource(R.string.slot_booked)
 
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -86,13 +89,13 @@ fun TimeSlotChip(
             .clip(MaterialTheme.shapes.medium)
             .clickable(
                 enabled = isAvailable,
-                role = Role.RadioButton,
+                role = Role.Checkbox,
                 onClick = onClick,
             )
             .semantics {
-                this.role = Role.RadioButton
+                this.role = Role.Checkbox
                 this.selected = selected
-                this.contentDescription = "${slot.time}, ${slot.price.toVnd()}${if (!isAvailable) ", Đã đặt" else ""}"
+                this.contentDescription = "${slot.time}, ${slot.price.toVnd()}${if (!isAvailable) ", $bookedLabel" else ""}"
             },
     ) {
         Column(
@@ -133,7 +136,7 @@ fun TimeSlotChip(
                         modifier = Modifier.size(10.dp),
                     )
                     Text(
-                        text = "Đã đặt",
+                        text = bookedLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.extraColors.bookedSlot,
                     )

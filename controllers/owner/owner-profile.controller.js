@@ -4,9 +4,10 @@ const ownerService = require("../../services/owner/owner-profile.service");
 module.exports.index = async (req, res) => {
   const ownerId = res.locals.user.id;
 
-  const owner = await ownerService.getOwnerById(ownerId);
-
-  const venues = await venueService.getAllVenueByOwnerId(ownerId, req.body);
+  const [owner, venues] = await Promise.all([
+    ownerService.getOwnerById(ownerId),
+    venueService.getAllVenueByOwnerId(ownerId),
+  ]);
 
   res.render("owner/pages/owner-profile/index", {
     pageTitle: "Hồ sơ chủ sân",

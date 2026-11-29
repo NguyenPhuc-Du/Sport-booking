@@ -1,5 +1,7 @@
 package com.sportbooking.user.ui.bookings
 
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewFontScale
@@ -68,11 +71,13 @@ import com.sportbooking.user.ui.theme.PillShape
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.spacing
 import com.sportbooking.user.ui.util.PreviewData
+import com.sportbooking.user.ui.util.localizedBookingStatus
 import com.sportbooking.user.ui.util.toVnd
 
 sealed interface BookingsUiEvent {
     data class SelectFilter(val filterId: String) : BookingsUiEvent
     data object Refresh : BookingsUiEvent
+    data class RetryPayment(val code: String) : BookingsUiEvent
     data class CancelBooking(val code: String) : BookingsUiEvent
     data class SubmitReview(val code: String, val rating: Int, val text: String) : BookingsUiEvent
 }
@@ -84,6 +89,16 @@ fun BookingsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.paymentUrl.collect { url ->
+            CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+                .launchUrl(context, Uri.parse(url))
+        }
+    }
 
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -99,6 +114,7 @@ fun BookingsScreen(
             when (event) {
                 is BookingsUiEvent.SelectFilter -> viewModel.onFilterSelected(event.filterId)
                 BookingsUiEvent.Refresh -> viewModel.refresh()
+                is BookingsUiEvent.RetryPayment -> viewModel.retryPayment(event.code)
                 is BookingsUiEvent.CancelBooking -> viewModel.cancel(event.code)
                 is BookingsUiEvent.SubmitReview -> viewModel.submitReview(event.code, event.rating, event.text)
             }
@@ -137,7 +153,6 @@ fun BookingsContent(
             // Filter Tabs
             val filters = listOf(
                 "all" to stringResource(R.string.bookings_tab_all, state.counts.all),
-                "pending_payment" to stringResource(R.string.bookings_tab_pending_payment, state.counts.pendingPayment),
                 "upcoming" to stringResource(R.string.bookings_tab_upcoming, state.counts.upcoming),
                 "completed" to stringResource(R.string.bookings_tab_completed, state.counts.completed),
                 "cancelled" to stringResource(R.string.bookings_tab_cancelled, state.counts.cancelled),
@@ -210,7 +225,11 @@ fun BookingsContent(
                             BookingTicketCard(
                                 booking = booking,
                                 cancelling = state.workingCode == booking.code,
+                                paying = state.payingCode == booking.code,
                                 reviewing = state.reviewingCode == booking.code,
+                                onRetryPaymentClick = {
+                                    onEvent(BookingsUiEvent.RetryPayment(booking.code))
+                                },
                                 onCancelClick = { pendingCancelBooking = booking },
                                 onSubmitReview = { rating, text ->
                                     onEvent(BookingsUiEvent.SubmitReview(booking.code, rating, text))
@@ -230,9 +249,14 @@ fun BookingsContent(
     }
 
     pendingCancelBooking?.let { bookingToCancel ->
+        val cancelMessage = if (bookingToCancel.status == "pending_payment") {
+            stringResource(R.string.bookings_cancel_unpaid_desc)
+        } else {
+            stringResource(R.string.bookings_cancel_policy_desc)
+        }
         ConfirmBottomSheet(
             title = stringResource(R.string.bookings_cancel_dialog_title),
-            message = stringResource(R.string.bookings_cancel_dialog_desc),
+            message = cancelMessage,
             confirmLabel = stringResource(R.string.bookings_cancel_btn),
             isDestructive = true,
             onConfirm = {
@@ -251,6 +275,8 @@ fun BookingTicketCard(
     cancelling: Boolean,
     onCancelClick: () -> Unit,
     modifier: Modifier = Modifier,
+    paying: Boolean = false,
+    onRetryPaymentClick: () -> Unit = {},
     reviewing: Boolean = false,
     onSubmitReview: (rating: Int, text: String) -> Unit = { _, _ -> },
 ) {
@@ -276,13 +302,16 @@ fun BookingTicketCard(
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
                 ) {
                     Text(
-                        text = "Mã: ${booking.code}",
+                        text = stringResource(R.string.bookings_code_label, booking.code),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                StatusBadge(status = booking.status, label = booking.statusLabel)
+                StatusBadge(
+                    status = booking.status,
+                    label = localizedBookingStatus(booking.status, booking.statusLabel),
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -336,7 +365,7 @@ fun BookingTicketCard(
             ) {
                 Column {
                     Text(
-                        text = "Tổng thanh toán",
+                        text = stringResource(R.string.bookings_total_label),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -352,10 +381,41 @@ fun BookingTicketCard(
                     SecondaryButton(
                         text = if (cancelling) stringResource(R.string.bookings_cancelling_btn) else stringResource(R.string.bookings_cancel_btn),
                         onClick = onCancelClick,
-                        enabled = !cancelling,
+                        enabled = !cancelling && !paying,
                         modifier = Modifier.size(width = 130.dp, height = 40.dp),
                     )
                 }
+            }
+
+            if (booking.status == "pending_payment" && booking.canRetryPayment) {
+                PrimaryButton(
+                    text = if (paying) {
+                        stringResource(R.string.bookings_retrying_pay_btn)
+                    } else {
+                        stringResource(R.string.bookings_retry_pay_btn)
+                    },
+                    loading = paying,
+                    enabled = !paying && !cancelling,
+                    onClick = onRetryPaymentClick,
+                )
+            }
+
+            if (booking.status == "cancelled" && booking.refundAmount > 0) {
+                val refundStatusLabel = when (booking.refundStatus) {
+                    "completed" -> stringResource(R.string.bookings_refund_completed)
+                    else -> stringResource(R.string.bookings_refund_pending)
+                }
+                Text(
+                    text = stringResource(
+                        R.string.bookings_refund_summary,
+                        booking.refundAmount.toVnd(),
+                        booking.refundPercent,
+                        refundStatusLabel,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
             }
 
             // Chỉ hiện nút đánh giá sau khi đã thanh toán và đã vào sân (completed / check-in).

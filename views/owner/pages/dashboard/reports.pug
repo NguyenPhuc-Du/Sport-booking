@@ -101,11 +101,11 @@ block main
             option(value="quarter" selected=(f.periodType === "quarter")) Theo quý
             option(value="year" selected=(f.periodType === "year")) Theo năm
         .rp-field
-          label Tổng tiền từ
-          input.sz-input(type="number" name="amountMin" placeholder="0" min="0" value=(f.amountMin === "" || f.amountMin === undefined ? "" : f.amountMin))
+          label Tổng tiền HĐ từ (VND)
+          input.sz-input(type="number" name="amountMin" placeholder="VD: 100000" min="0" step="1" value=(f.amountMin === "" || f.amountMin === undefined ? "" : f.amountMin))
         .rp-field
-          label Tổng tiền đến
-          input.sz-input(type="number" name="amountMax" placeholder="Không giới hạn" min="0" value=(f.amountMax === "" || f.amountMax === undefined ? "" : f.amountMax))
+          label Tổng tiền HĐ đến (VND)
+          input.sz-input(type="number" name="amountMax" placeholder="VD: 500000" min="0" step="1" value=(f.amountMax === "" || f.amountMax === undefined ? "" : f.amountMax))
 
       #period-date.rp-period-box(class=(f.periodType === "date" || !f.periodType ? "is-on" : undefined))
         .rp-grid-3.mb-3
@@ -174,47 +174,97 @@ block main
     if tab === "overview"
       .rp-panel
         .rp-section-head
-          h2.sz-title(style="font-size:1.15rem;margin:0") Tổng hợp thu / chi / lợi nhuận · năm #{qm.year}
+          if qm.mode === "quarter"
+            h2.sz-title(style="font-size:1.15rem;margin:0") Tổng hợp thu / chi / lợi nhuận · quý #{qm.focusQuarter}/#{qm.year}
+          else if qm.mode === "period"
+            h2.sz-title(style="font-size:1.15rem;margin:0") Tổng hợp thu / chi / lợi nhuận · kỳ đã chọn
+          else
+            h2.sz-title(style="font-size:1.15rem;margin:0") Tổng hợp thu / chi / lợi nhuận · năm #{qm.year}
         .sz-table-wrap
           table.sz-table.rp-table
-            thead
-              tr
-                th #{qm.year}
-                th Q1
-                th Q2
-                th Q3
-                th Q4
-                th Tổng
-            tbody
-              tr
-                td= qm.thu.label
-                td= money(qm.thu.q1)
-                td= money(qm.thu.q2)
-                td= money(qm.thu.q3)
-                td= money(qm.thu.q4)
-                td
-                  strong= money(qm.thu.total)
-              tr
-                td= qm.chi.label
-                td= money(qm.chi.q1)
-                td= money(qm.chi.q2)
-                td= money(qm.chi.q3)
-                td= money(qm.chi.q4)
-                td
-                  strong= money(qm.chi.total)
-              tr
-                td
-                  strong= qm.profit.label
-                td
-                  strong= money(qm.profit.q1)
-                td
-                  strong= money(qm.profit.q2)
-                td
-                  strong= money(qm.profit.q3)
-                td
-                  strong= money(qm.profit.q4)
-                td
-                  strong= money(qm.profit.total)
+            if qm.mode === "period"
+              thead
+                tr
+                  th Khoản mục
+                  th Số tiền
+              tbody
+                tr
+                  td= qm.thu.label
+                  td
+                    strong= money(qm.thu.total)
+                tr
+                  td= qm.chi.label
+                  td
+                    strong= money(qm.chi.total)
+                tr
+                  td
+                    strong= qm.profit.label
+                  td
+                    strong= money(qm.profit.total)
+            else if qm.mode === "quarter"
+              - const qKey = "q" + (qm.focusQuarter || 1)
+              thead
+                tr
+                  th #{qm.year}
+                  th Quý #{qm.focusQuarter}
+                  th Tổng
+              tbody
+                tr
+                  td= qm.thu.label
+                  td= money(qm.thu[qKey])
+                  td
+                    strong= money(qm.thu.total)
+                tr
+                  td= qm.chi.label
+                  td= money(qm.chi[qKey])
+                  td
+                    strong= money(qm.chi.total)
+                tr
+                  td
+                    strong= qm.profit.label
+                  td
+                    strong= money(qm.profit[qKey])
+                  td
+                    strong= money(qm.profit.total)
+            else
+              thead
+                tr
+                  th #{qm.year}
+                  th Q1
+                  th Q2
+                  th Q3
+                  th Q4
+                  th Tổng
+              tbody
+                tr
+                  td= qm.thu.label
+                  td= money(qm.thu.q1)
+                  td= money(qm.thu.q2)
+                  td= money(qm.thu.q3)
+                  td= money(qm.thu.q4)
+                  td
+                    strong= money(qm.thu.total)
+                tr
+                  td= qm.chi.label
+                  td= money(qm.chi.q1)
+                  td= money(qm.chi.q2)
+                  td= money(qm.chi.q3)
+                  td= money(qm.chi.q4)
+                  td
+                    strong= money(qm.chi.total)
+                tr
+                  td
+                    strong= qm.profit.label
+                  td
+                    strong= money(qm.profit.q1)
+                  td
+                    strong= money(qm.profit.q2)
+                  td
+                    strong= money(qm.profit.q3)
+                  td
+                    strong= money(qm.profit.q4)
+                  td
+                    strong= money(qm.profit.total)
 
     else if tab === "customers"
       .rp-panel

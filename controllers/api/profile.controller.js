@@ -10,8 +10,10 @@ function fail(res, error, fallback) {
 
 module.exports.index = async (req, res) => {
   try {
-    const user = await profileService.getProfile(req.auth.userId);
-    const mine = await reviewService.listMine(req.auth.userId);
+    const [user, mine] = await Promise.all([
+      profileService.getProfile(req.auth.userId),
+      reviewService.listMine(req.auth.userId),
+    ]);
     return res.json({
       user: toUser(user),
       notifications: [],
@@ -23,6 +25,8 @@ module.exports.index = async (req, res) => {
         rating: r.rating,
         text: r.text,
         createdAt: r.createdAt,
+        ownerReply: r.ownerReply || null,
+        ownerReplyAt: r.ownerReplyAt || null,
       })),
     });
   } catch (error) {

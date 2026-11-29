@@ -47,7 +47,8 @@ function forget(prefix) {
 function clearCatalog() {
   forget("owner:venues:");
   forget("owner:courts:");
-  forget("owner:report:");
+  forget("owner:dash:");
+  forget("owner:reviews:");
   forget("catalog:");
   forget("price:");
   forget("app:");

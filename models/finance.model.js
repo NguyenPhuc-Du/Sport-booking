@@ -121,6 +121,9 @@ const voucherSchema = new mongoose.Schema(
   },
 );
 
+voucherSchema.index({ venue_id: 1, status: 1, deleted: 1 });
+voucherSchema.index({ owner_id: 1, deleted: 1 });
+
 const Voucher = mongoose.model("voucher", voucherSchema, "voucher");
 
 module.exports = Voucher;

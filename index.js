@@ -14,9 +14,9 @@ const database = require("./config/database");
 database.connect();
 
 const app = express();
-app.use(compression());
 const port = process.env.PORT;
 
+app.use(compression());
 app.use(methodOverride("_method"));
 
 app.use(bodyParser.urlencoded({ extended: false }));
@@ -40,11 +40,15 @@ app.use(flash());
 
 app.use(
   express.static(`${__dirname}/public`, {
-    maxAge: process.env.NODE_ENV === "production" ? "7d" : 0,
+    maxAge: "7d",
     etag: true,
+    setHeaders(res, filePath) {
+      if (filePath.endsWith(".css") || filePath.endsWith(".js")) {
+        res.setHeader("Cache-Control", "no-cache");
+      }
+    },
   }),
 );
-if (process.env.NODE_ENV === "production") app.set("view cache", true);
 
 app.get("/", (req, res) => {
   res.json({
@@ -61,3 +65,15 @@ routeAdmin(app);
 app.listen(port, () => {
   console.log(`app listening on port ${port}`);
 });
+
+// Background housekeeping: release expired 15-min holds (with VNPay QueryDR check) & complete past bookings
+const slotService = require("./services/app/slot.service");
+const RECONCILE_INTERVAL_MS = 2 * 60 * 1000;
+setInterval(async () => {
+  try {
+    await slotService.expireStablePending();
+    await slotService.completePastBookings();
+  } catch (error) {
+    console.error("Background booking reconcile error:", error.message);
+  }
+}, RECONCILE_INTERVAL_MS).unref();

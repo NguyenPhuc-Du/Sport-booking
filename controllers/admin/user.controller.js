@@ -12,12 +12,16 @@ function activeMenu(role) {
 }
 
 const index = asyncHandler(async (req, res) => {
-  const data = await userService.list(req.query);
+  const [data, roles, assignableRoles] = await Promise.all([
+    userService.list(req.query),
+    roleService.choices(),
+    userService.rolesActorMayAssign(req.user._id),
+  ]);
   res.render("admin/pages/platform/users", {
     pageTitle: "Quản lý Người dùng & Tài khoản",
     activeMenu: activeMenu(req.query.role),
-    roles: await roleService.choices(),
-    assignableRoles: await userService.rolesActorMayAssign(req.user._id),
+    roles,
+    assignableRoles,
     statuses: STATUSES,
     ...data,
   });
@@ -25,11 +29,14 @@ const index = asyncHandler(async (req, res) => {
 
 const detail = asyncHandler(async (req, res) => {
   try {
-    const data = await userService.detail(req.params.id);
+    const [data, roles] = await Promise.all([
+      userService.detail(req.params.id),
+      roleService.choices(),
+    ]);
     return res.render("admin/pages/platform/user-detail", {
       pageTitle: data.user.fullName,
       activeMenu: "users",
-      roles: await roleService.choices(),
+      roles,
       ...data,
     });
   } catch (error) {

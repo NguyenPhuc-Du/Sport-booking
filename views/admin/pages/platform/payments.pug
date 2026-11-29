@@ -2,111 +2,253 @@ extends ../../layouts/admin.pug
 include ../../../mixins/phan-trang.pug
 
 block main
+  -
+    function iso(date) {
+      const thang = String(date.getMonth() + 1).padStart(2, "0")
+      const ngay = String(date.getDate()).padStart(2, "0")
+      return `${date.getFullYear()}-${thang}-${ngay}`
+    }
+    function tienNhap(gia) {
+      const so = String(gia || "").replace(/\D/g, "")
+      return so ? new Intl.NumberFormat("vi-VN").format(Number(so)) : ""
+    }
+    function bo(doi) {
+      const goc = {
+        q, from, to, owner, hinhThuc, soTu, soDen,
+        sort: sort === "amount" ? "amount" : "",
+        dir: dir === "asc" ? "asc" : "",
+        pageSize: pagination && pagination.pageSize && pagination.pageSize !== 10 ? String(pagination.pageSize) : "",
+        page: pagination && pagination.page > 1 ? String(pagination.page) : "",
+      }
+      const p = new URLSearchParams()
+      Object.entries({ ...goc, ...doi }).forEach(([khoa, gia]) => {
+        if (gia) p.set(khoa, gia)
+      })
+      const chuoi = p.toString()
+      return "/admin/payments" + (chuoi ? "?" + chuoi : "")
+    }
+    const hom = new Date()
+    const bay = new Date(); bay.setDate(hom.getDate() - 6)
+    const baMuoi = new Date(); baMuoi.setDate(hom.getDate() - 29)
+    const dauThang = new Date(hom.getFullYear(), hom.getMonth(), 1)
+    const dauTruoc = new Date(hom.getFullYear(), hom.getMonth() - 1, 1)
+    const cuoiTruoc = new Date(hom.getFullYear(), hom.getMonth(), 0)
+    const chuCai = (ten) => {
+      const word = String(ten || "?").trim()
+      return word && word !== "—" ? word.charAt(0).toUpperCase() : "?"
+    }
+    const viTri = phu ? items.findIndex((row) => row.id === phu.id) : -1
   header.ad-page
-    h1 Giao dịch thanh toán
-    p.ad-lead Bấm một dòng để xem hóa đơn ngay bên dưới. Gõ xong rồi bấm Lọc, không tìm từng phím.
-  .ad-stats
-    each the in stats
-      article
-        span= the.nhan
-        strong= the.giaTri
-  form.ad-filters(method="get" action="/admin/payments")
-    input(type="search" name="q" value=q placeholder="Mã, mã đơn hoặc ghi chú" aria-label="Tìm giao dịch" autocomplete="off")
-    label Từ
-      input(type="date" name="from" value=from)
-    label Đến
-      input(type="date" name="to" value=to)
-    select(name="t1" aria-label="Trường thứ nhất")
-      option(value="") Điều kiện 1
-      option(value="amount" selected=t1 === "amount") Số tiền
-      option(value="created_at" selected=t1 === "created_at") Ngày
-      option(value="code" selected=t1 === "code") Mã
-      option(value="booking_code" selected=t1 === "booking_code") Mã đơn
-    select(name="o1" aria-label="Toán tử 1")
-      option(value="gte" selected=!o1 || o1 === "gte") >=
-      option(value="lte" selected=o1 === "lte") <=
-      option(value="gt" selected=o1 === "gt") >
-      option(value="lt" selected=o1 === "lt") <
-      option(value="eq" selected=o1 === "eq") Bằng
-      option(value="ne" selected=o1 === "ne") Khác
-      option(value="contains" selected=o1 === "contains") Chứa
-    input(name="v1" value=v1 placeholder="1000000 hoặc 2026-01-01" aria-label="Giá trị 1")
-    select(name="l2" aria-label="Liên kết")
-      option(value="and" selected=l2 !== "or" && l2 !== "not") Và
-      option(value="or" selected=l2 === "or") Hoặc
-      option(value="not" selected=l2 === "not") Không
-    select(name="t2" aria-label="Trường thứ hai")
-      option(value="") Điều kiện 2
-      option(value="amount" selected=t2 === "amount") Số tiền
-      option(value="created_at" selected=t2 === "created_at") Ngày
-      option(value="code" selected=t2 === "code") Mã
-      option(value="booking_code" selected=t2 === "booking_code") Mã đơn
-    select(name="o2" aria-label="Toán tử 2")
-      option(value="lte" selected=!o2 || o2 === "lte") <=
-      option(value="gte" selected=o2 === "gte") >=
-      option(value="gt" selected=o2 === "gt") >
-      option(value="lt" selected=o2 === "lt") <
-      option(value="eq" selected=o2 === "eq") Bằng
-      option(value="ne" selected=o2 === "ne") Khác
-    input(name="v2" value=v2 placeholder="2000000" aria-label="Giá trị 2")
-    button.ad-btn(type="submit") Lọc
-    a.ad-btn.is-ghost(href="/admin/payments") Xóa lọc
-    a.ad-btn.is-ghost(href="/admin/payments?t1=amount&o1=gte&v1=1000000&l2=and&t2=amount&o2=lte&v2=2000000") Mẫu 1–2 triệu
+    div
+      p.pf-kicker Quản trị hệ thống / Tài chính
+      h1 Giao dịch thanh toán
+      p.ad-lead Theo dõi các khoản tiền khách đã thanh toán trên nền tảng.
+  .gd-stats
+    article
+      span Số giao dịch
+      strong= stats.so
+      small= stats.khoang
+    article.gd-tong
+      span Tổng tiền
+      strong= stats.tong
+      small= stats.khoang
+    article
+      span Thanh toán qua nền tảng
+      strong= stats.nenTang
+      small #{stats.nenTangSo} giao dịch · #{stats.nenTangTy}%
+    article
+      span Tiền mặt tại sân
+      strong= stats.mat
+      small #{stats.matSo} giao dịch · #{stats.matTy}%
+  form.gd-loc(method="get" action="/admin/payments" data-gd-loc data-tim-nhap data-keep-label)
+    if owner
+      input(type="hidden" name="owner" value=owner)
+    if sort === "amount"
+      input(type="hidden" name="sort" value="amount")
+    if dir === "asc"
+      input(type="hidden" name="dir" value="asc")
+    if pagination && pagination.pageSize && pagination.pageSize !== 10
+      input(type="hidden" name="pageSize" value=pagination.pageSize)
+    .gd-hang
+      label.gd-tim
+        span.ad-sr Tìm giao dịch
+        i.bi.bi-search(aria-hidden="true")
+        input(type="search" name="q" value=q placeholder="Tìm theo mã giao dịch, mã đơn, tên chủ sân, ghi chú" autocomplete="off" data-tim-o)
+        kbd.gd-enter(hidden) Enter
+        button.gd-xoa-o(type="button" data-tim-xoa hidden aria-label="Xóa chữ tìm") ×
+      label
+        span.ad-sr Hình thức
+        select(name="hinhThuc" aria-label="Hình thức thanh toán")
+          option(value="" selected=!hinhThuc) Tất cả hình thức
+          option(value="nen-tang" selected=hinhThuc === "nen-tang") Qua nền tảng
+          option(value="tien-mat" selected=hinhThuc === "tien-mat") Tiền mặt tại sân
+      button.gd-btn.is-primary(type="submit" data-tim-nut)
+        i.bi.bi-search(aria-hidden="true")
+        | Tìm kiếm
+      a.gd-xoa(href="/admin/payments") Xóa lọc
+    .gd-nhom
+      .gd-khoi
+        span.gd-nhan Thời gian
+        .gd-ngay
+          label
+            span Từ ngày
+            input(type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" data-hien="from" value=fromHien aria-label="Từ ngày")
+          label
+            span Đến ngày
+            input(type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" data-hien="to" value=toHien aria-label="Đến ngày")
+          input(type="hidden" name="from" value=from)
+          input(type="hidden" name="to" value=to)
+        .gd-preset
+          button(type="button" data-gan-ngay=`${iso(hom)}|${iso(hom)}`) Hôm nay
+          button(type="button" data-gan-ngay=`${iso(bay)}|${iso(hom)}`) 7 ngày
+          button(type="button" data-gan-ngay=`${iso(baMuoi)}|${iso(hom)}`) 30 ngày
+          button(type="button" data-gan-ngay=`${iso(dauThang)}|${iso(hom)}`) Tháng này
+          button(type="button" data-gan-ngay=`${iso(dauTruoc)}|${iso(cuoiTruoc)}`) Tháng trước
+      .gd-khoi
+        span.gd-nhan Số tiền
+        label.gd-tien
+          span Từ
+          input(name="soTu" inputmode="numeric" value=tienNhap(soTu) placeholder="0" aria-label="Số tiền từ")
+          em ₫
+        label.gd-tien
+          span Đến
+          input(name="soDen" inputmode="numeric" value=tienNhap(soDen) placeholder="Không giới hạn" aria-label="Số tiền đến")
+          em ₫
+        .gd-preset
+          button(type="button" data-gan-tien="|500000") Dưới 500k
+          button(type="button" data-gan-tien="500000|1000000") 500k–1 triệu
+          button(type="button" data-gan-tien="1000000|2000000") 1–2 triệu
+          button(type="button" data-gan-tien="2000000|") Trên 2 triệu
+    p.gd-loi(data-gd-loi role="alert")
+  if q || from || to || hinhThuc || soTu || soDen || owner || locCu
+    .ad-chips
+      if q
+        a.ad-chip(href=bo({ q: "", page: "" })) Tìm: #{q} ×
+      if hinhThuc
+        a.ad-chip(href=bo({ hinhThuc: "", page: "" })) Hình thức: #{hinhThuc === "tien-mat" ? "Tiền mặt" : "Nền tảng"} ×
+      if from || to
+        a.ad-chip(href=bo({ from: "", to: "", page: "" })) #{fromHien || "…"} – #{toHien || "…"} ×
+      if soTu
+        a.ad-chip(href=bo({ soTu: "", page: "" })) Từ #{tienNhap(soTu)} ₫ ×
+      if soDen
+        a.ad-chip(href=bo({ soDen: "", page: "" })) Đến #{tienNhap(soDen)} ₫ ×
+      if owner
+        a.ad-chip(href=bo({ owner: "", page: "" })) Chủ sân: #{ownerName || "đã chọn"} ×
+      if locCu
+        a.ad-chip(href=bo({ page: "" })) Liên kết cũ đang lọc thêm ×
+      a.ad-chip.is-clear(href="/admin/payments") Xóa tất cả
   if items.length
-    .ad-table-wrap
-      table.ad-table
+    .ad-table-wrap.gd-scroll
+      table.ad-table.gd-table
         thead
           tr
-            th Thời gian
-            th Mã
             th Mã đơn
+            th Mã giao dịch
+            th
+              a(href=bo({ sort: "", dir: sort !== "amount" && dir === "desc" ? "asc" : "", page: "" })) Thời gian
+                if sort !== "amount"
+                  span= dir === "asc" ? " ↑" : " ↓"
             th Liên quan đến
-            th.ad-num Số tiền
+            th Hình thức
+            th.ad-num
+              a(href=bo({ sort: "amount", dir: sort === "amount" && dir === "desc" ? "asc" : "", page: "" })) Số tiền
+                if sort === "amount"
+                  span= dir === "asc" ? " ↑" : " ↓"
             th Ghi chú
+            th
+              span.ad-sr Mở
         tbody
           each row in items
-            - const p = new URLSearchParams()
-            - if (q) p.set("q", q)
-            - if (from) p.set("from", from)
-            - if (to) p.set("to", to)
-            - if (t1) p.set("t1", t1)
-            - if (o1) p.set("o1", o1)
-            - if (v1) p.set("v1", v1)
-            - if (t2) p.set("t2", t2)
-            - if (o2) p.set("o2", o2)
-            - if (v2) p.set("v2", v2)
-            - if (l2) p.set("l2", l2)
-            - if (row.id !== chon) p.set("chon", row.id)
-            tr(data-href="/admin/payments?" + p class=row.id === chon ? "is-chon" : "")
-              td= row.when
-              td.ad-mono= row.code
-              td.ad-mono= row.booking
-              td= row.account
-              td.ad-num= row.amount
-              td= row.note
-    +phanTrang(pagination)
+            tr(data-href=bo({ chon: row.id }) class=phu && phu.id === row.id ? "is-chon" : "")
+              td(data-nhan="Mã đơn")
+                span.gd-ma(title=row.booking)= row.bookingNgan || "—"
+              td(data-nhan="Mã giao dịch")
+                span.gd-ma(title=row.code)= row.codeNgan
+                button.gd-copy(type="button" data-copy=row.code aria-label=`Sao chép ${row.code}`)
+                  i.bi.bi-copy(aria-hidden="true")
+              td(data-nhan="Thời gian")
+                strong.gd-ngay-dam= row.ngay
+                small.gd-gio= row.gio
+              td(data-nhan="Liên quan đến")
+                .gd-nguoi
+                  span.gd-avatar(aria-hidden="true")= chuCai(row.account)
+                  span
+                    strong= row.account
+                    if row.phu
+                      small= row.phu
+              td(data-nhan="Hình thức")
+                span.gd-hinh(class=row.hinh === "nen-tang" ? "is-nen" : "is-mat")
+                  i.bi(class=row.hinh === "nen-tang" ? "bi-phone" : "bi-cash" aria-hidden="true")
+                  = row.hinhNhan
+              td.ad-num(data-nhan="Số tiền")
+                strong= row.amount
+              td(data-nhan="Ghi chú")
+                span.gd-note(title=row.note)= row.note || "—"
+              td.gd-mo(data-nhan="")
+                i.bi.bi-chevron-right(aria-hidden="true")
+    .ad-pager-row.gd-pager
+      +phanTrang(pagination, "giao dịch")
+      label.ad-size Số dòng
+        select(aria-label="Số dòng mỗi trang" data-page-size)
+          option(value="10" selected=String(pagination.pageSize) === "10") 10
+          option(value="20" selected=String(pagination.pageSize) === "20") 20
+          option(value="50" selected=String(pagination.pageSize) === "50") 50
   else
     .ad-empty
-      strong Không có giao dịch phù hợp
+      i.bi.bi-receipt
+      strong Không tìm thấy giao dịch phù hợp
+      p Thử đổi ngày, hình thức hoặc xóa bộ lọc.
+      if q || from || to || hinhThuc || soTu || soDen || owner || locCu
+        a.ad-btn.is-ghost(href="/admin/payments") Xóa lọc
   if phu
-    section.ad-sub
-      h2 Hóa đơn #{phu.code}
-      .ad-sub-grid
+    dialog.gd-drawer#gd-drawer(aria-labelledby="gd-tieu-de" data-mo)
+      header
         div
-          span Thời gian
-          strong= phu.when
-        div
-          span Khách
-          strong= phu.account
-        div
-          span Email
-          strong= phu.email
-        div
-          span Số tiền
-          strong= phu.amount
-        div
+          p.gd-kicker Chi tiết giao dịch
+          h2#gd-tieu-de= phu.amount
+          span.gd-hinh(class=phu.hinh === "nen-tang" ? "is-nen" : "is-mat")= phu.hinhNhan
+          p.gd-gio= phu.when
+        button.gd-dong(type="button" data-gd-dong aria-label="Đóng chi tiết") ×
+      section
+        h3 Giao dịch
+        p
+          span Mã
+          strong.gd-ma= phu.code
+          button.gd-copy(type="button" data-copy=phu.code aria-label="Sao chép mã giao dịch") Sao chép
+      section
+        h3 Đơn hàng
+        p
           span Mã đơn
           strong= phu.booking
-        div
-          span Ghi chú
-          strong= phu.note
+      section
+        h3 Người liên quan
+        p
+          span Chủ sân
+          strong= phu.account
+        p
+          span Người thanh toán
+          strong= phu.nguoi
+        p
+          span Email
+          strong= phu.email
+        p
+          span Điện thoại
+          strong= phu.phone
+      section
+        h3 Ghi chú
+        p= phu.note
+      footer
+        if viTri > 0
+          a.gd-btn(href=bo({ chon: items[viTri - 1].id })) Giao dịch trước
+        else
+          span.gd-btn.is-off Giao dịch trước
+        button.gd-btn(type="button" data-gd-in) In
+        if viTri >= 0 && viTri < items.length - 1
+          a.gd-btn.is-primary(href=bo({ chon: items[viTri + 1].id })) Giao dịch sau
+        else
+          span.gd-btn.is-off Giao dịch sau
+
+block script
+  script(src="/admin/js/danh-sach.js" defer)
+  script(src="/admin/js/tim-nhap.js" defer)
+  script(src="/admin/js/payments.js" defer)
