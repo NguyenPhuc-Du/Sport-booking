@@ -42,8 +42,8 @@ block main
               th Sân
               th Loại hình
               th Mặt sân
-              th Trạng thái
-              th Hành động
+              th.text-center Trạng thái
+              th.text-end Hành động
           tbody
             each court in courts
               - const courtType = court.court_type_id || {}
@@ -61,14 +61,14 @@ block main
                         small.sz-muted Sức chứa: #{court.capacity}
                 td= courtType.name || "—"
                 td= court.surface || "—"
-                td
+                td.text-center
                   if court.status === "active"
                     span.sz-badge.sz-badge-ok Hoạt động
                   else if court.status === "maintenance"
                     span.sz-badge.sz-badge-danger Đang bảo trì
                   else
                     span.sz-badge.sz-badge-muted Ngưng
-                td
+                td.text-end
                   .fv-list-actions
                     a.sz-btn.sz-btn-detail.sz-btn-sm(
                       href=`${prefixAdmin}/facilities/detailCourts/${court._id}`
