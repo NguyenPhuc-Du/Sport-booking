@@ -75,6 +75,8 @@ block main
           .vc-field
             label.vc-label(for="timeEnd") Giờ kết thúc (tuỳ chọn)
             input#timeEnd.vc-input(type="time" name="time_end")
+        small.sz-muted(style="margin-top:-6px; margin-bottom:12px; display:block; font-size:12px")
+          | Khung giờ tính theo chuẩn 24h trong ngày (VD: 12h đêm là 00:00, 1h sáng là 01:00)
 
         .vc-field#productField(style="display:none")
           label.vc-label(for="productIds")

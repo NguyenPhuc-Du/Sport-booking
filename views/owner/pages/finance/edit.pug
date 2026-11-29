@@ -82,6 +82,8 @@ block main
               name="time_end"
               value=voucher.time_end || ""
             )
+        small.sz-muted(style="margin-top:-6px; margin-bottom:12px; display:block; font-size:12px")
+          | Khung giờ tính theo chuẩn 24h trong ngày (VD: 12h đêm là 00:00, 1h sáng là 01:00)
 
         - const selectedProducts = (voucher.product_ids || []).map(String)
         .vc-field#productField(style=(voucher.apply_scope === "drink" ? "" : "display:none"))
