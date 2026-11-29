@@ -2,9 +2,17 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 include ../../../mixins/pagination.pug
 
+block head
+  link(rel="stylesheet" href="/admin/css/voucher.css")
+
 block main
   +alert-success(5000)
   +alert-error(5000)
+
+  - const f = typeof filter !== "undefined" ? filter : {}
+  - const hasFilter = Boolean(f.keyword || f.status || f.from_date || f.to_date)
+  - const removeFilterUrl = (key) => { const p = Object.assign({}, f); delete p[key]; delete p.page; const q = Object.keys(p).filter(k => p[k]).map(k => k + "=" + encodeURIComponent(p[k])).join("&"); return q ? "?" + q : ""; }
+
   .vc-page
     .vc-head
       div
@@ -13,6 +21,117 @@ block main
       a.vc-btn.vc-btn-sm(href=`${prefixAdmin}/finance/campaigns/create`)
         i.bi.bi-plus-lg
         | Tạo chương trình
+
+    //- ===== BỘ LỌC & TÌM KIẾM CHƯƠNG TRÌNH =====
+    form.vc-filter-card(method="GET" action=`${prefixAdmin}/finance`)
+      .vc-filter-head
+        h3.vc-filter-title
+          i.bi.bi-funnel-fill
+          | Bộ lọc & Tìm kiếm Chương trình
+        if hasFilter
+          a.sz-muted.text-decoration-none(href=`${prefixAdmin}/finance` style="font-size: 13px; font-weight: 700; color: #ef4444")
+            i.bi.bi-x-circle.me-1
+            | Đặt lại bộ lọc
+
+      .vc-filter-grid
+        //- Tìm kiếm theo tên chương trình (chiếm 2 cột)
+        .vc-filter-item.vc-filter-span-2
+          label.vc-filter-label
+            i.bi.bi-search
+            | Từ khóa tìm kiếm
+          .vc-search-wrap
+            i.bi.bi-search.vc-search-icon
+            input.vc-input.vc-search-input(
+              type="search"
+              name="keyword"
+              placeholder="Nhập tên chương trình, mô tả..."
+              value=f.keyword
+              autocomplete="off"
+            )
+            if f.keyword
+              button.vc-search-clear(
+                type="button"
+                onclick="this.previousElementSibling.value=''; this.form.submit();"
+                title="Xóa từ khóa"
+              )
+                i.bi.bi-x
+
+        //- Lọc trạng thái (chiếm 2 cột)
+        .vc-filter-item.vc-filter-span-2
+          label.vc-filter-label
+            i.bi.bi-check2-circle
+            | Trạng thái
+          .vc-select-wrap
+            select.vc-input.vc-select(name="status")
+              option(value="" selected=(!f.status)) Tất cả trạng thái
+              option(value="active" selected=(f.status === "active")) Đang hoạt động
+              option(value="inactive" selected=(f.status === "inactive")) Tạm ngưng
+              option(value="expired" selected=(f.status === "expired")) Hết hạn
+
+        //- Bắt đầu từ ngày giờ
+        .vc-filter-item
+          label.vc-filter-label
+            i.bi.bi-calendar-event
+            | Bắt đầu từ (ngày & giờ)
+          input.vc-input(
+            type="datetime-local"
+            name="from_date"
+            value=f.from_date
+          )
+
+        //- Đến ngày giờ
+        .vc-filter-item
+          label.vc-filter-label
+            i.bi.bi-calendar-check
+            | Đến (ngày & giờ)
+          input.vc-input(
+            type="datetime-local"
+            name="to_date"
+            value=f.to_date
+          )
+
+        //- Nút hành động
+        .vc-filter-actions.vc-filter-span-2
+          button.vc-btn-filter(type="submit")
+            i.bi.bi-search
+            | Lọc kết quả
+          a.vc-btn-reset(
+            href=`${prefixAdmin}/finance`
+            title="Xóa toàn bộ bộ lọc"
+          )
+            i.bi.bi-arrow-counterclockwise
+            | Đặt lại
+
+    //- ===== THANH TỔNG HỢP KẾT QUẢ =====
+    if hasFilter
+      .vc-results-bar
+        .vc-results-count
+          i.bi.bi-check2-all
+          span
+            | Tìm thấy 
+            strong #{totalCampaigns || 0}
+            |  chương trình phù hợp với bộ lọc:
+        .vc-tag-list
+          if f.keyword
+            span.vc-tag
+              | Từ khóa: "#{f.keyword}"
+              a.vc-tag-remove(href=removeFilterUrl("keyword") title="Xóa từ khóa")
+                i.bi.bi-x
+          if f.status
+            span.vc-tag
+              | Trạng thái: #{f.status === "active" ? "Đang hoạt động" : (f.status === "expired" ? "Hết hạn" : "Tạm ngưng")}
+              a.vc-tag-remove(href=removeFilterUrl("status") title="Xóa trạng thái")
+                i.bi.bi-x
+          if f.from_date
+            span.vc-tag
+              | Từ: #{f.from_date.replace("T", " ")}
+              a.vc-tag-remove(href=removeFilterUrl("from_date") title="Xóa mốc bắt đầu")
+                i.bi.bi-x
+          if f.to_date
+            span.vc-tag
+              | Đến: #{f.to_date.replace("T", " ")}
+              a.vc-tag-remove(href=removeFilterUrl("to_date") title="Xóa mốc kết thúc")
+                i.bi.bi-x
 
     .vc-card
       .vc-card-head
@@ -43,12 +162,12 @@ block main
                     span.vc-date #{item.start_date_display} → #{item.end_date_display}
                   td #{item.voucher_count}
                   td
-                    if item.status == "active"
-                      span.vc-status hoạt động
+                    if item.status == "inactive"
+                      span.vc-status.vc-status-danger tạm ngưng
                     else if item.status == "expired"
                       span.vc-status.vc-status-muted hết hạn
                     else
-                      span.vc-status.vc-status-danger ngưng
+                      span.vc-status hoạt động
                   td
                     .vc-actions
                       a.vc-btn-edit(
@@ -64,7 +183,19 @@ block main
                       ) Xóa
             else
               tr
-                td.vc-empty(colspan="6") Không có chương trình khuyến mãi
+                td(colspan="6")
+                  .vc-empty-box
+                    i.bi.bi-search.vc-empty-icon
+                    h4.vc-empty-title Không tìm thấy chương trình nào
+                    p.vc-empty-desc
+                      if hasFilter
+                        | Không có chương trình nào khớp với tiêu chí tìm kiếm của bạn. Hãy thử thay đổi bộ lọc hoặc xóa lọc.
+                      else
+                        | Bạn chưa tạo chương trình khuyến mãi nào.
+                    if hasFilter
+                      a.vc-btn-reset-inline(href=`${prefixAdmin}/finance`)
+                        i.bi.bi-arrow-counterclockwise.me-1
+                        | Xóa bộ lọc
 
       nav.vc-pagination(aria-label="Phân trang chương trình")
         +pagination(pagination)

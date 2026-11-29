@@ -89,7 +89,7 @@ function validateVoucher(req, res, next, isEdit = false) {
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
   if (start && end && end <= start) {
-    req.flash("error", "Giờ kết thúc phải sau giờ bắt đầu");
+    req.flash("error", "Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 

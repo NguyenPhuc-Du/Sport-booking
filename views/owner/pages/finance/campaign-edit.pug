@@ -73,8 +73,11 @@ block main
           .vc-select-wrap
             select#status.vc-input.vc-select(name="status")
               option(value="active" selected=(campaign.status === "active")) Đang hoạt động
-              option(value="inactive" selected=(campaign.status === "inactive")) Ngưng hoạt động
-              option(value="expired" selected=(campaign.status === "expired")) Hết hạn
+              option(value="inactive" selected=(campaign.status === "inactive")) Tạm ngưng
+          - const isCampaignExpired = campaign.end_date && new Date(campaign.end_date) < new Date()
+          if isCampaignExpired
+            small.sz-muted(style="color:#e11d48; display:block; margin-top:6px; font-size:12px")
+              | ℹ️ Lưu ý: Chương trình này đã qua ngày kết thúc (hết hạn). Để kích hoạt lại, bạn vui lòng gia hạn ngày kết thúc.
 
         .vc-modal-foot
           a.vc-btn-cancel(href=`${prefixAdmin}/finance`) Hủy

@@ -202,17 +202,86 @@ function buildVoucherFilter(query = {}) {
 
 module.exports.buildVoucherFilter = buildVoucherFilter;
 
-module.exports.countCampaignByOwnerId = async (ownerId) => {
-  return Campaign.countDocuments({ deleted: false, owner_id: ownerId });
+function buildCampaignFilter(query = {}) {
+  const find = { deleted: false };
+  const filter = {
+    keyword: String(query.keyword || "").trim(),
+    status: String(query.status || "").trim(),
+    from_date: String(query.from_date || "").trim(),
+    to_date: String(query.to_date || "").trim(),
+  };
+
+  const andConditions = [];
+
+  if (filter.keyword) {
+    const escaped = filter.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "i");
+    andConditions.push({ $or: [{ name: regex }, { description: regex }] });
+  }
+
+  const now = new Date();
+  if (filter.status === "active") {
+    andConditions.push({ status: "active", end_date: { $gte: now } });
+  } else if (filter.status === "inactive") {
+    andConditions.push({ status: "inactive" });
+  } else if (filter.status === "expired") {
+    andConditions.push({
+      status: { $ne: "inactive" },
+      $or: [{ status: "expired" }, { end_date: { $lt: now } }],
+    });
+  } else {
+    filter.status = "";
+  }
+
+  if (filter.from_date) {
+    const fDate = new Date(filter.from_date);
+    if (!isNaN(fDate.getTime())) {
+      andConditions.push({ start_date: { $gte: fDate } });
+    } else {
+      filter.from_date = "";
+    }
+  }
+
+  if (filter.to_date) {
+    const tDate = new Date(filter.to_date);
+    if (!isNaN(tDate.getTime())) {
+      andConditions.push({ start_date: { $lte: tDate } });
+    } else {
+      filter.to_date = "";
+    }
+  }
+
+  if (andConditions.length > 0) {
+    find.$and = andConditions;
+  }
+
+  return { find, filter };
+}
+
+module.exports.buildCampaignFilter = buildCampaignFilter;
+
+module.exports.countCampaignByOwnerId = async (ownerId, query = {}) => {
+  const { find } = buildCampaignFilter(query);
+  find.owner_id = ownerId;
+  return Campaign.countDocuments(find);
 };
 
-module.exports.getCampaignsByOwnerId = async (ownerId, pagination) => {
-  const campaigns = await Campaign.find({ deleted: false, owner_id: ownerId })
+module.exports.getCampaignsByOwnerId = async (
+  ownerId,
+  pagination,
+  query = {},
+) => {
+  const { find } = buildCampaignFilter(query);
+  find.owner_id = ownerId;
+  let q = Campaign.find(find)
     .populate("venue_id", "name")
-    .sort({ createdAt: -1 })
-    .skip(pagination.skipPage)
-    .limit(pagination.limitPage)
-    .lean();
+    .sort({ createdAt: -1 });
+
+  if (pagination) {
+    q = q.skip(pagination.skipPage).limit(pagination.limitPage);
+  }
+
+  const campaigns = await q.lean();
 
   const ids = campaigns.map((c) => c._id);
   const counts = await Voucher.aggregate([
@@ -229,15 +298,34 @@ module.exports.getCampaignsByOwnerId = async (ownerId, pagination) => {
     countMap[String(row._id)] = row.total;
   });
 
-  return campaigns.map((item) => ({
-    ...item,
-    venue_name: item.venue_id ? item.venue_id.name : "—",
-    voucher_count: countMap[String(item._id)] || 0,
-    start_date_display: formatDate(item.start_date),
-    end_date_display: formatDate(item.end_date),
-    start_date_formatted: formatDateTimeLocal(item.start_date),
-    end_date_formatted: formatDateTimeLocal(item.end_date),
-  }));
+  return campaigns.map((item) => {
+    const now = new Date();
+    const isExpired = item.end_date && new Date(item.end_date) < now;
+    let status = item.status;
+    let status_label = "hoạt động";
+    if (item.status === "inactive") {
+      status = "inactive";
+      status_label = "tạm ngưng";
+    } else if (isExpired || item.status === "expired") {
+      status = "expired";
+      status_label = "hết hạn";
+    } else {
+      status = "active";
+      status_label = "hoạt động";
+    }
+
+    return {
+      ...item,
+      status,
+      status_label,
+      venue_name: item.venue_id ? item.venue_id.name : "—",
+      voucher_count: countMap[String(item._id)] || 0,
+      start_date_display: formatDate(item.start_date),
+      end_date_display: formatDate(item.end_date),
+      start_date_formatted: formatDateTimeLocal(item.start_date),
+      end_date_formatted: formatDateTimeLocal(item.end_date),
+    };
+  });
 };
 
 module.exports.findCampaignById = async (id, ownerId) => {
@@ -431,7 +519,7 @@ module.exports.createVoucher = async (body, ownerId) => {
     throw err;
   }
   if (scope.time_start && scope.time_end && scope.time_end <= scope.time_start) {
-    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu");
+    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
     err.status = 400;
     throw err;
   }
@@ -548,7 +636,7 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
     throw err;
   }
   if (scope.time_start && scope.time_end && scope.time_end <= scope.time_start) {
-    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu");
+    const err = new Error("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
     err.status = 400;
     throw err;
   }

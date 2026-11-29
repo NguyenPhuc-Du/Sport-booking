@@ -223,5 +223,23 @@ block main
           discountType.addEventListener("change", syncDiscount);
           syncDiscount();
         }
+
+        var form = document.getElementById("form-edit-voucher");
+        if (form) {
+          form.addEventListener("submit", function(e) {
+            var start = document.getElementById("timeStart") ? document.getElementById("timeStart").value.trim() : "";
+            var end = document.getElementById("timeEnd") ? document.getElementById("timeEnd").value.trim() : "";
+            if ((start && !end) || (!start && end)) {
+              e.preventDefault();
+              alert("Vui lòng nhập đủ cả giờ bắt đầu và kết thúc, hoặc để trống cả hai");
+              return false;
+            }
+            if (start && end && end <= start) {
+              e.preventDefault();
+              alert("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
+              return false;
+            }
+          });
+        }
       })();
     script(src="/js/script.js")
