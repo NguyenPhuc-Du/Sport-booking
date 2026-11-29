@@ -45,6 +45,13 @@ function parseScopeFields(body) {
 }
 
 function mapVoucherDisplay(item) {
+  const now = new Date();
+  const isOutOfUses = item.quantity > 0 && item.used_count >= item.quantity;
+  const isExpiredDate = item.end_date && new Date(item.end_date) < now;
+  if (isOutOfUses || isExpiredDate) {
+    item.status = "expired";
+  }
+
   item.display_value = new Intl.NumberFormat("vi-VN", {
     style: "currency",
     currency: "VND",
@@ -88,6 +95,62 @@ async function getOwnedCampaign(campaignId, ownerId) {
     deleted: false,
   });
 }
+
+function buildVoucherFilter(query = {}) {
+  const find = { deleted: false };
+  const filter = {
+    keyword: String(query.keyword || "").trim(),
+    status: String(query.status || "").trim(),
+    apply_scope: String(query.apply_scope || "").trim(),
+    discount_type: String(query.discount_type || "").trim(),
+    day_type: String(query.day_type || "").trim(),
+  };
+
+  if (filter.keyword) {
+    const escaped = filter.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "i");
+    find.$or = [{ code: regex }, { name: regex }];
+  }
+
+  const now = new Date();
+  if (filter.status === "active") {
+    find.status = "active";
+    find.end_date = { $gte: now };
+    find.$expr = { $lt: ["$used_count", "$quantity"] };
+  } else if (filter.status === "inactive") {
+    find.status = "inactive";
+  } else if (filter.status === "expired") {
+    find.$or = [
+      { status: "expired" },
+      { end_date: { $lt: now } },
+      { $expr: { $gte: ["$used_count", "$quantity"] } },
+    ];
+  } else {
+    filter.status = "";
+  }
+
+  if (["court", "drink", "order"].includes(filter.apply_scope)) {
+    find.apply_scope = filter.apply_scope;
+  } else {
+    filter.apply_scope = "";
+  }
+
+  if (["percent", "fixed"].includes(filter.discount_type)) {
+    find.discount_type = filter.discount_type;
+  } else {
+    filter.discount_type = "";
+  }
+
+  if (["all", "weekday", "weekend"].includes(filter.day_type)) {
+    find.day_type = filter.day_type;
+  } else {
+    filter.day_type = "";
+  }
+
+  return { find, filter };
+}
+
+module.exports.buildVoucherFilter = buildVoucherFilter;
 
 module.exports.countCampaignByOwnerId = async (ownerId) => {
   return Campaign.countDocuments({ deleted: false, owner_id: ownerId });
@@ -145,13 +208,28 @@ module.exports.findCampaignById = async (id, ownerId) => {
 };
 
 module.exports.createCampaign = async (body, ownerId) => {
+  const cleanName = (body.name || "").trim();
+  const venueId = body.venue_id;
+
+  const existCampaign = await Campaign.findOne({
+    owner_id: ownerId,
+    venue_id: venueId,
+    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    deleted: false,
+  });
+  if (existCampaign) {
+    const err = new Error(`Tên chương trình "${cleanName}" đã tồn tại tại cơ sở này, vui lòng đặt tên khác!`);
+    err.status = 400;
+    throw err;
+  }
+
   const start = new Date(body.start_date);
   const end = new Date(body.end_date);
   const campaign = new Campaign({
     owner_id: ownerId,
-    venue_id: body.venue_id,
-    name: body.name,
-    description: body.description || "",
+    venue_id: venueId,
+    name: cleanName,
+    description: (body.description || "").trim(),
     start_date: start,
     end_date: end,
     status: body.status || "active",
@@ -164,12 +242,27 @@ module.exports.updateCampaign = async (id, ownerId, body) => {
   const campaign = await getOwnedCampaign(id, ownerId);
   if (!campaign) return null;
 
+  const cleanName = (body.name || "").trim();
+  const venueId = body.venue_id || campaign.venue_id;
+
+  const existCampaign = await Campaign.findOne({
+    owner_id: ownerId,
+    venue_id: venueId,
+    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    deleted: false,
+    _id: { $ne: id },
+  });
+  if (existCampaign) {
+    const err = new Error(`Tên chương trình "${cleanName}" đã tồn tại tại cơ sở này, vui lòng đặt tên khác!`);
+    err.status = 400;
+    throw err;
+  }
+
   const start = new Date(body.start_date);
   const end = new Date(body.end_date);
-  const venueId = body.venue_id;
 
-  campaign.name = body.name;
-  campaign.description = body.description || "";
+  campaign.name = cleanName;
+  campaign.description = (body.description || "").trim();
   campaign.venue_id = venueId;
   campaign.start_date = start;
   campaign.end_date = end;
@@ -197,46 +290,97 @@ module.exports.deleteCampaign = async (id, ownerId) => {
   return true;
 };
 
-module.exports.countVoucherByCampaignId = async (campaignId, ownerId) => {
+module.exports.countVoucherByCampaignId = async (
+  campaignId,
+  ownerId,
+  query = {},
+) => {
   const campaign = await getOwnedCampaign(campaignId, ownerId);
   if (!campaign) return 0;
-  return Voucher.countDocuments({
-    deleted: false,
-    campaign_id: campaignId,
-    owner_id: ownerId,
-  });
+  const { find } = buildVoucherFilter(query);
+  find.campaign_id = campaignId;
+  find.owner_id = ownerId;
+  return Voucher.countDocuments(find);
 };
 
 module.exports.getVouchersByCampaignId = async (
   campaignId,
   ownerId,
   pagination,
+  query = {},
 ) => {
   const campaign = await getOwnedCampaign(campaignId, ownerId);
   if (!campaign) return [];
-  const vouchers = await Voucher.find({
-    deleted: false,
-    campaign_id: campaignId,
-    owner_id: ownerId,
-  })
-    .sort({ createdAt: -1 })
-    .skip(pagination.skipPage)
-    .limit(pagination.limitPage)
-    .lean();
+  const { find } = buildVoucherFilter(query);
+  find.campaign_id = campaignId;
+  find.owner_id = ownerId;
+  let q = Voucher.find(find).sort({ createdAt: -1 });
+  if (pagination) {
+    q = q.skip(pagination.skipPage).limit(pagination.limitPage);
+  }
+  const vouchers = await q.lean();
   return vouchers.map(mapVoucherDisplay);
 };
 
 module.exports.createVoucher = async (body, ownerId) => {
   const campaign = await getOwnedCampaign(body.campaign_id, ownerId);
   if (!campaign) {
-    const err = new Error("Không tìm thấy chương trình");
+    const err = new Error("Chương trình không tồn tại hoặc không thuộc quyền quản lý");
+    err.status = 400;
+    throw err;
+  }
+
+  const cleanCode = (body.code || "").trim().toUpperCase();
+  if (!cleanCode) {
+    const err = new Error("Vui lòng nhập mã khuyến mãi (Code)");
+    err.status = 400;
+    throw err;
+  }
+
+  const existCode = await Voucher.findOne({
+    code: cleanCode,
+    deleted: false,
+  });
+  if (existCode) {
+    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trong hệ thống, vui lòng nhập mã khác!`);
+    err.status = 400;
+    throw err;
+  }
+
+  const cleanName = (body.name || "").trim();
+  if (!cleanName) {
+    const err = new Error("Vui lòng nhập tiêu đề voucher");
+    err.status = 400;
+    throw err;
+  }
+
+  const existName = await Voucher.findOne({
+    campaign_id: campaign._id,
+    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    deleted: false,
+  });
+  if (existName) {
+    const err = new Error(`Tiêu đề voucher "${cleanName}" đã tồn tại trong chương trình này, vui lòng đặt tên khác!`);
+    err.status = 400;
+    throw err;
+  }
+
+  const discountVal = parseInt(body.discount_value, 10) || 0;
+  if (discountVal <= 0) {
+    const err = new Error("Giá trị giảm giá phải lớn hơn 0");
+    err.status = 400;
+    throw err;
+  }
+
+  if (body.discount_type === "percent" && discountVal > 100) {
+    const err = new Error("Tỷ lệ giảm giá theo phần trăm không được vượt quá 100%");
     err.status = 400;
     throw err;
   }
 
   const scope = parseScopeFields(body);
   if (scope.apply_scope === "drink" && !scope.product_ids.length) {
-    const err = new Error("Voucher đồ uống cần chọn ít nhất 1 sản phẩm");
+    const err = new Error("Voucher đồ uống cần chọn ít nhất 1 sản phẩm áp dụng");
     err.status = 400;
     throw err;
   }
@@ -248,13 +392,13 @@ module.exports.createVoucher = async (body, ownerId) => {
 
   const voucher = new Voucher({
     campaign_id: campaign._id,
-    code: (body.code || "").trim().toUpperCase(),
-    name: body.name,
+    code: cleanCode,
+    name: cleanName,
     owner_id: ownerId,
     venue_id: campaign.venue_id,
     ...scope,
     discount_type: body.discount_type,
-    discount_value: parseInt(body.discount_value, 10) || 0,
+    discount_value: discountVal,
     max_discount: parseInt(body.max_discount, 10) || 0,
     min_order_amount: parseInt(body.min_order_amount, 10) || 0,
     quantity: parseInt(body.quantity, 10) || 0,
@@ -295,11 +439,65 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
   if (!voucher) return null;
 
   const campaign = await getOwnedCampaign(voucher.campaign_id, ownerId);
-  if (!campaign) return null;
+  if (!campaign) {
+    const err = new Error("Chương trình của voucher này không tồn tại hoặc không hợp lệ");
+    err.status = 400;
+    throw err;
+  }
+
+  const cleanCode = (body.code || voucher.code).trim().toUpperCase();
+  if (!cleanCode) {
+    const err = new Error("Vui lòng nhập mã khuyến mãi (Code)");
+    err.status = 400;
+    throw err;
+  }
+
+  const existCode = await Voucher.findOne({
+    code: cleanCode,
+    deleted: false,
+    _id: { $ne: id },
+  });
+  if (existCode) {
+    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trong hệ thống, vui lòng nhập mã khác!`);
+    err.status = 400;
+    throw err;
+  }
+
+  const cleanName = (body.name || voucher.name).trim();
+  if (!cleanName) {
+    const err = new Error("Vui lòng nhập tiêu đề voucher");
+    err.status = 400;
+    throw err;
+  }
+
+  const existName = await Voucher.findOne({
+    campaign_id: campaign._id,
+    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    deleted: false,
+    _id: { $ne: id },
+  });
+  if (existName) {
+    const err = new Error(`Tiêu đề voucher "${cleanName}" đã tồn tại trong chương trình này, vui lòng đặt tên khác!`);
+    err.status = 400;
+    throw err;
+  }
+
+  const discountVal = parseInt(body.discount_value, 10) || 0;
+  if (discountVal <= 0) {
+    const err = new Error("Giá trị giảm giá phải lớn hơn 0");
+    err.status = 400;
+    throw err;
+  }
+
+  if (body.discount_type === "percent" && discountVal > 100) {
+    const err = new Error("Tỷ lệ giảm giá theo phần trăm không được vượt quá 100%");
+    err.status = 400;
+    throw err;
+  }
 
   const scope = parseScopeFields(body);
   if (scope.apply_scope === "drink" && !scope.product_ids.length) {
-    const err = new Error("Voucher đồ uống cần chọn ít nhất 1 sản phẩm");
+    const err = new Error("Voucher đồ uống cần chọn ít nhất 1 sản phẩm áp dụng");
     err.status = 400;
     throw err;
   }
@@ -309,19 +507,34 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
     throw err;
   }
 
-  voucher.code = (body.code || voucher.code).trim().toUpperCase();
-  voucher.name = body.name;
+  const targetStatus = body.status === "inactive" ? "inactive" : "active";
+  if (targetStatus === "active") {
+    if (campaign.end_date && new Date(campaign.end_date) < new Date()) {
+      const err = new Error("Chương trình khuyến mãi này đã hết thời hạn, vui lòng gia hạn chương trình trước khi kích hoạt lại voucher!");
+      err.status = 400;
+      throw err;
+    }
+    const newQty = parseInt(body.quantity, 10) || 0;
+    if (newQty <= voucher.used_count) {
+      const err = new Error(`Số lượng voucher (${newQty}) phải lớn hơn số lượt đã dùng (${voucher.used_count}) để có thể kích hoạt lại!`);
+      err.status = 400;
+      throw err;
+    }
+  }
+
+  voucher.code = cleanCode;
+  voucher.name = cleanName;
   voucher.apply_scope = scope.apply_scope;
   voucher.day_type = scope.day_type;
   voucher.time_start = scope.time_start;
   voucher.time_end = scope.time_end;
   voucher.product_ids = scope.product_ids;
   voucher.discount_type = body.discount_type;
-  voucher.discount_value = parseInt(body.discount_value, 10) || 0;
+  voucher.discount_value = discountVal;
   voucher.max_discount = parseInt(body.max_discount, 10) || 0;
   voucher.min_order_amount = parseInt(body.min_order_amount, 10) || 0;
   voucher.quantity = parseInt(body.quantity, 10) || 0;
-  voucher.status = body.status || voucher.status;
+  voucher.status = targetStatus;
   voucher.owner_id = ownerId;
   voucher.venue_id = campaign.venue_id;
   voucher.start_date = campaign.start_date;
