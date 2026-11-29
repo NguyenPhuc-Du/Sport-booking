@@ -36,12 +36,18 @@ function tongKy(rows) {
 }
 
 const index = asyncHandler(async (req, res) => {
-  const data = await commission.page(req.query);
-  const tab = req.query.tab === "cau-hinh" ? "cau-hinh" : "doi-soat";
-  const cauHinh = tab === "cau-hinh" ? await rate.bangCauHinh(req.query) : null;
   if (req.query.xemJson === "1") {
-    return res.json({ xem: cauHinh ? cauHinh.xem : null });
+    const xem =
+      req.query.sua && req.query.tyLe
+        ? await rate.xemTruoc(req.query.sua, req.query.tyLe)
+        : null;
+    return res.json({ xem });
   }
+  const tab = req.query.tab === "cau-hinh" ? "cau-hinh" : "doi-soat";
+  const [data, cauHinh] = await Promise.all([
+    commission.page(req.query),
+    tab === "cau-hinh" ? rate.bangCauHinh(req.query) : null,
+  ]);
   const tong = tongKy(data.rows);
   const pagination = ganLink(
     catMang(data.rows, req.query.page, req.query.pageSize),

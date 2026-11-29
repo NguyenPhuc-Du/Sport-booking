@@ -94,8 +94,18 @@ async function tinh(ky) {
   const thang = bangThang(theoThang, nam);
   const cacNam = bangNam(theoThang, nam);
   const namCot = baNam(nam);
-  const chuSan = await bangNguoi(theoNguoi, "owner", namCot);
-  const khach = await bangNguoi(theoNguoi, "user", namCot);
+  const allUserIds = [
+    ...new Set(
+      theoNguoi
+        .flatMap((row) => [row._id.owner, row._id.user])
+        .filter(Boolean)
+        .map(String),
+    ),
+  ];
+  const users = allUserIds.length ? await kho.timNguoi(allUserIds) : [];
+  const tenMap = new Map(users.map((item) => [String(item._id), item]));
+  const chuSan = bangNguoi(theoNguoi, "owner", namCot, tenMap);
+  const khach = bangNguoi(theoNguoi, "user", namCot, tenMap);
   const san = bangSan(theoSan);
   const khoang = docKhoang(khoangRaw);
 
@@ -156,7 +166,7 @@ function docKhoang(rows) {
   return { ...dongTien("Khoảng đã chọn", thu, chi), dem };
 }
 
-async function bangNguoi(rows, khoa, namCot) {
+function bangNguoi(rows, khoa, namCot, ten) {
   const map = new Map();
   rows.forEach((row) => {
     const id = String(row._id[khoa] || "");
@@ -165,9 +175,6 @@ async function bangNguoi(rows, khoa, namCot) {
     if (!map.has(id)) map.set(id, { ten: "—", so: namCot.map(() => 0) });
     map.get(id).so[cot] += row.total;
   });
-  const ids = [...map.keys()];
-  const users = ids.length ? await kho.timNguoi(ids) : [];
-  const ten = new Map(users.map((item) => [String(item._id), item]));
   const dong = [...map.entries()]
     .map(([id, item]) => {
       const tong = item.so.reduce((s, n) => s + n, 0);

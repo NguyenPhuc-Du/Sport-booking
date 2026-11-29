@@ -7,7 +7,7 @@ module.exports.login = async (req, res) => {
 };
 
 module.exports.loginPost = async (req, res) => {
-  const { user, accessToken } = await authService.login(req.body.email);
+  const { user, accessToken } = await authService.login(req.body.email, req.authUser);
 
   res.cookie("access_token", accessToken, {
     httpOnly: true,

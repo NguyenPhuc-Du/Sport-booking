@@ -28,4 +28,6 @@ const priceRuleSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+priceRuleSchema.index({ court: 1, status: 1, dayType: 1 });
+
 module.exports = mongoose.model("PriceRule", priceRuleSchema, "priceRules");

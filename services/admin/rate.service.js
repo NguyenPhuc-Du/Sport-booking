@@ -4,7 +4,7 @@ const Log = require("../../models/commission-setting-log.model");
 const User = require("../../models/user.model");
 const Venue = require("../../models/facilities.model");
 const Ledger = require("../../models/ledger-entry.model");
-const { huyCache } = require("./bo-nho");
+const { huyCache, nho, PHIEN_MS } = require("./bo-nho");
 const { percentLabel } = require("./present");
 const { catMang, ganLink } = require("../../helpers/phanTrang");
 
@@ -80,12 +80,7 @@ function chiMucMoiNhat(settings) {
   return { mac, chu, san };
 }
 
-/**
- * Bảng cấu hình: mức sàn, từng chủ sân, sân ghi đè, nhật ký.
- * @param {object} query Có sua và tyLe khi bấm xem trước.
- * @returns {Promise<object>}
- */
-async function bangCauHinh(query) {
+async function docBangCauHinhGoc() {
   const [owners, venues, settings, logs] = await Promise.all([
     User.find({ role: "OWNER", deleted_at: null }).select("fullName email").sort({ fullName: 1 }).lean(),
     Venue.find({ deleted: { $ne: true } }).select("name owner_id").lean(),
@@ -95,10 +90,18 @@ async function bangCauHinh(query) {
   const muc = chiMucMoiNhat(settings);
   const mac = muc.mac && muc.mac.rate != null ? muc.mac.rate : COMMISSION_RATE;
   const nguoiIds = [
-    ...settings.map((row) => row.updated_by),
-    ...logs.map((row) => row.actor_id),
-  ].filter(Boolean);
-  const editors = await User.find({ _id: { $in: nguoiIds } }).select("fullName").lean();
+    ...new Set(
+      [
+        ...settings.map((row) => row.updated_by),
+        ...logs.map((row) => row.actor_id),
+      ]
+        .filter(Boolean)
+        .map(String),
+    ),
+  ];
+  const editors = nguoiIds.length
+    ? await User.find({ _id: { $in: nguoiIds } }).select("fullName").lean()
+    : [];
   const tenSua = new Map(editors.map((row) => [String(row._id), row.fullName]));
   const sanTheoChu = new Map();
   venues.forEach((item) => {
@@ -107,7 +110,6 @@ async function bangCauHinh(query) {
     sanTheoChu.get(key).push(item);
   });
   const dong = owners.map((owner) => dongChuSan(owner, muc, mac, tenSua, sanTheoChu));
-  const xem = query.sua && query.tyLe ? await xemTruoc(query.sua, query.tyLe) : null;
   const tenChu = new Map(owners.map((row) => [String(row._id), row.fullName]));
   const tenSan = new Map(venues.map((row) => [String(row._id), row.name]));
   const ngay = (value) => value
@@ -145,8 +147,20 @@ async function bangCauHinh(query) {
     macNguoi: muc.mac && muc.mac.updated_by ? tenSua.get(String(muc.mac.updated_by)) || "" : "",
     dong,
     nhatKy,
-    xem,
   };
+}
+
+/**
+ * Bảng cấu hình: mức sàn, từng chủ sân, sân ghi đè, nhật ký.
+ * @param {object} query Có sua và tyLe khi bấm xem trước.
+ * @returns {Promise<object>}
+ */
+async function bangCauHinh(query = {}) {
+  const [goc, xem] = await Promise.all([
+    nho("commission:cauhinh", PHIEN_MS, docBangCauHinhGoc),
+    query.sua && query.tyLe ? xemTruoc(query.sua, query.tyLe) : null,
+  ]);
+  return { ...goc, xem };
 }
 
 /**
@@ -304,4 +318,4 @@ function locBang(cauHinh, query) {
   };
 }
 
-module.exports = { COMMISSION_RATE, resolveRate, tyLeCho, bangCauHinh, luu, locBang, isoNgay };
+module.exports = { COMMISSION_RATE, resolveRate, tyLeCho, bangCauHinh, xemTruoc, luu, locBang, isoNgay };

@@ -9,6 +9,7 @@ const voucherStock = require("./voucher-stock.service");
 const refundPolicy = require("./refund-policy.service");
 const vnpay = require("./vnpay.service");
 const ledger = require("../admin/ledger.service");
+const { huyCache } = require("../admin/bo-nho");
 
 async function ownerIdOfFacility(facilityId) {
   if (!facilityId) return null;
@@ -142,7 +143,9 @@ async function finalizePaidBooking({
     console.error("ledger.recordPaidBooking error:", error);
   }
 
-  const user = updated.userId ? await User.findById(updated.userId) : null;
+  const user = updated.userId
+    ? await User.findById(updated.userId).select("email").lean()
+    : null;
   if (user?.email) {
     try {
       await mailService.sendBookingMail(user.email, {
@@ -216,6 +219,7 @@ async function recordLatePayment({
       ...patch,
     });
   }
+  huyCache();
 }
 
 async function markAttemptFailed({ booking, tx, responseCode, raw, source }) {
@@ -236,10 +240,7 @@ async function markAttemptFailed({ booking, tx, responseCode, raw, source }) {
     );
   }
 
-  // Keep booking in pending_payment if the 15-min hold hasn't expired yet so user can retry!
-  const expired =
-    !booking.expiresAt || new Date(booking.expiresAt).getTime() <= Date.now();
-  if (expired && booking.status === "pending_payment") {
+  if (booking.status === "pending_payment") {
     const cancelled = await Booking.findOneAndUpdate(
       { _id: booking._id, status: "pending_payment" },
       {

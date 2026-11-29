@@ -11,9 +11,12 @@ module.exports.getAllVenueByOwnerId = async (id) => {
   });
 };
 module.exports.findVenuesByOwnerId = async (id, pagination) => {
-  return Venues.find({ deleted: false, owner_id: id })
-    .skip(pagination.skipPage)
-    .limit(pagination.limitPage);
+  const venues = await module.exports.getAllVenueByOwnerId(id);
+  if (!pagination) return venues;
+  return venues.slice(
+    pagination.skipPage,
+    pagination.skipPage + pagination.limitPage,
+  );
 };
 module.exports.createOwner = async (body) => {
   const venues = new Venues(body);
@@ -51,12 +54,7 @@ module.exports.updateOneVenues = async (id, body, ownerId) => {
   return result.matchedCount > 0;
 };
 async function venueIdsOf(userId) {
-  const venues = await Venues.find({
-    owner_id: userId,
-    deleted: false,
-  })
-    .select("_id")
-    .lean();
+  const venues = await module.exports.getAllVenueByOwnerId(userId);
   return venues.map((venue) => venue._id);
 }
 
@@ -96,28 +94,24 @@ module.exports.getCourtsByVenueIds = async (venueIds) => {
 };
 module.exports.countCourtsByOwner = async (userId) => {
   const venueIds = await venueIdsOf(userId);
+  if (!venueIds.length) return 0;
   return Courts.countDocuments(activeCourtFilter(venueIds));
 };
 module.exports.countVenuesByOwner = async (userId) => {
-  return Venues.countDocuments({ owner_id: userId, deleted: false });
+  const venues = await module.exports.getAllVenueByOwnerId(userId);
+  return venues.length;
 };
 module.exports.countCourtsByVenue = async (venueId, userId) => {
-  const venue = await Venues.findOne({
-    _id: venueId,
-    owner_id: userId,
-    deleted: false,
-  }).select("_id");
-  if (!venue) return 0;
-  return Courts.countDocuments(activeCourtFilter([venue._id]));
+  const venues = await module.exports.getAllVenueByOwnerId(userId);
+  const owned = venues.find((v) => String(v._id) === String(venueId));
+  if (!owned) return 0;
+  return Courts.countDocuments(activeCourtFilter([owned._id]));
 };
 module.exports.findCourtsByIdVenue = async (venueId, pagination, userId) => {
-  const venue = await Venues.findOne({
-    _id: venueId,
-    owner_id: userId,
-    deleted: false,
-  }).select("_id");
-  if (!venue) return [];
-  return Courts.find(activeCourtFilter([venue._id]))
+  const venues = await module.exports.getAllVenueByOwnerId(userId);
+  const owned = venues.find((v) => String(v._id) === String(venueId));
+  if (!owned) return [];
+  return Courts.find(activeCourtFilter([owned._id]))
     .populate("court_type_id", "name icon_url description")
     .skip(pagination.skipPage)
     .limit(pagination.limitPage)

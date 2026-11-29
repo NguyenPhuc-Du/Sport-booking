@@ -2,9 +2,9 @@ extends ../../layouts/default
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/drinks.css")
-  link(rel="stylesheet" href="/admin/css/drink-index.css")
-  link(rel="stylesheet" href="/admin/css/reviews.css")
+  link(rel="stylesheet" href="/admin/css/drinks.css?v=20261129c")
+  link(rel="stylesheet" href="/admin/css/drink-index.css?v=20261129c")
+  link(rel="stylesheet" href="/admin/css/reviews.css?v=20261129c")
 
 block main
   +alert-success(2000)
@@ -22,24 +22,14 @@ block main
     })
 
   //- ===== TIÊU ĐỀ TRANG =====
-  .d-flex.justify-content-between.align-items-start.flex-wrap.gap-3
+  .rv-page-head
     div
       h1.sz-page-title Đánh giá & Phản hồi khách hàng
-      p.sz-page-sub Đánh giá tính theo từng cơ sở (không tách từng sân con). Chỉ khách đã thanh toán mới đánh giá được, mỗi đơn 1 lần.
+      p.sz-page-sub Đánh giá tính theo từng cơ sở (không tách từng sân con). Chỉ khách đã hoàn thành đơn mới đánh giá được, mỗi đơn 1 lần.
 
-  //- ===== ĐIỂM THEO TỪNG CƠ SỞ =====
-  .row.g-3.mt-1
-    each v in venueStats
-      .col-12.col-md-6.col-xl-4
-        .sz-stat
-          .sz-stat-label= v.name.toUpperCase()
-          .sz-stat-value #{v.avg.toFixed(1)} <small>/ 5 · #{v.count} đánh giá</small>
-          .rv-stars
-            - for (let s = 1; s <= 5; s++)
-              if s <= Math.round(v.avg)
-                i.bi.bi-star-fill
-              else
-                i.bi.bi-star
+  - const pendingCount = list.filter((r) => !r.reply).length
+  - const repliedCount = list.filter((r) => !!r.reply).length
+  - const happyPct = list.length ? Math.round((list.filter((r) => r.rating >= 4).length / list.length) * 100) : 0
 
   //- ===== THỐNG KÊ TỔNG QUAN & PHÂN BỔ SAO =====
   .rv-overview-grid.mt-3
@@ -65,33 +55,45 @@ block main
               .rv-bar-fill(style=`width:${pct}%` data-star-bar=star)
             span.rv-bar-count(data-star-count=star)= cnt
 
-    .row.g-3
-      .col-6.col-xl-3
-        .sz-stat
-          .sz-stat-label TỔNG ĐÁNH GIÁ
-          .sz-stat-value#statTotal #{list.length} <small>lượt</small>
-          .sz-stat-note.green Từ các đơn hoàn thành
-      .col-6.col-xl-3
-        .sz-stat
-          .sz-stat-label CHƯA PHẢN HỒI
-          - const pendingCount = list.filter((r) => !r.reply).length
-          .sz-stat-value#statPending #{pendingCount} <small>đánh giá</small>
-          .sz-stat-note.orange Cần chủ sân phản hồi
-      .col-6.col-xl-3
-        .sz-stat
-          .sz-stat-label ĐÃ PHẢN HỒI
-          - const repliedCount = list.filter((r) => !!r.reply).length
-          .sz-stat-value#statReplied #{repliedCount} <small>đánh giá</small>
-          .sz-stat-note.green Hiển thị công khai trên app
-      .col-6.col-xl-3
-        .sz-stat
-          .sz-stat-label TỶ LỆ HÀI LÒNG
-          - const happyPct = list.length ? Math.round((list.filter((r) => r.rating >= 4).length / list.length) * 100) : 0
-          .sz-stat-value#statHappy #{happyPct}%
-          .sz-stat-note.green Đánh giá từ 4 - 5 sao
+    .rv-kpi-grid
+      .sz-stat.rv-kpi-card
+        .sz-stat-label TỔNG ĐÁNH GIÁ
+        .sz-stat-value#statTotal #{list.length} <small>lượt</small>
+        .sz-stat-note.green Từ các đơn hoàn thành
+      .sz-stat.rv-kpi-card
+        .sz-stat-label CHƯA PHẢN HỒI
+        .sz-stat-value#statPending #{pendingCount} <small>đánh giá</small>
+        .sz-stat-note.orange Cần chủ sân phản hồi
+      .sz-stat.rv-kpi-card
+        .sz-stat-label ĐÃ PHẢN HỒI
+        .sz-stat-value#statReplied #{repliedCount} <small>đánh giá</small>
+        .sz-stat-note.green Hiển thị công khai trên app
+      .sz-stat.rv-kpi-card
+        .sz-stat-label TỶ LỆ HÀI LÒNG
+        .sz-stat-value#statHappy #{happyPct}%
+        .sz-stat-note.green Đánh giá từ 4 - 5 sao
+
+  //- ===== ĐIỂM THEO TỪNG CƠ SỞ =====
+  if venueStats.length
+    .rv-venue-strip.mt-3
+      each v in venueStats
+        .rv-venue-card(data-venue-card=v.name title=`Lọc theo ${v.name}`)
+          .rv-venue-info
+            .rv-venue-name= v.name
+            .rv-venue-meta
+              .rv-stars
+                - for (let s = 1; s <= 5; s++)
+                  if s <= Math.round(v.avg)
+                    i.bi.bi-star-fill
+                  else
+                    i.bi.bi-star
+              span.rv-venue-count #{v.count} đánh giá
+          .rv-venue-score
+            strong= v.avg.toFixed(1)
+            small / 5.0
 
   //- ===== TAB TRẠNG THÁI =====
-  nav.sz-tabs.mt-4#reviewTabs(aria-label="Lọc đánh giá")
+  nav.sz-tabs.mt-3#reviewTabs(aria-label="Lọc đánh giá")
     a.sz-tab.active(href="javascript:void(0)" data-tab="all") Tất cả (#{list.length})
     a.sz-tab(href="javascript:void(0)" data-tab="pending") Chưa phản hồi (#{pendingCount})
     a.sz-tab(href="javascript:void(0)" data-tab="replied") Đã phản hồi (#{repliedCount})
@@ -102,12 +104,12 @@ block main
 
   //- ===== DANH SÁCH ĐÁNH GIÁ =====
   .sz-card.sz-list-card.mt-3
-    .d-flex.justify-content-between.align-items-end.flex-wrap.gap-3.mb-3
+    .rv-list-toolbar
       div
         h2.sz-card-title Danh sách nhận xét từ người chơi
         p.sz-card-sub Lọc theo cơ sở, số sao hoặc phản hồi ngay cho khách hàng
 
-      .sz-filter
+      .sz-filter.rv-filter-bar
         select.sz-input.sz-filter-select#venueFilter
           option(value="") Tất cả cơ sở
           each name in venueNames
@@ -116,13 +118,14 @@ block main
           option(value="newest") Mới nhất trước
           option(value="lowest") Điểm thấp trước
           option(value="highest") Điểm cao trước
-        .sz-search
+        .sz-search.rv-search-box
           i.bi.bi-search
           input.sz-input#keywordFilter(type="search" placeholder="Tìm khách, mã đơn, nội dung...")
         button.sz-btn-outline#resetReviewFilter(type="button") Xóa lọc
 
     .rv-list#reviewList
       each item in list
+        - const isLongComment = (item.comment || "").length > 120
         article.rv-item(
           class=(item.hidden ? "is-hidden" : undefined)
           data-id=item.id
@@ -163,7 +166,11 @@ block main
                 i.bi.bi-eye-slash
                 | Đang ẩn
 
-          p.rv-comment= item.comment
+          .rv-comment-wrap
+            p.rv-comment(class=(isLongComment ? "is-clamped" : undefined))= item.comment
+            button.rv-read-more(type="button" data-action="toggle-comment" hidden=!isLongComment)
+              span Xem thêm
+              i.bi.bi-chevron-down
 
           .rv-reply-box(data-reply-box hidden=!item.reply)
             .rv-reply-head
@@ -185,6 +192,16 @@ block main
               button.rv-btn-sm(type="button" data-action="toggle-hide")
                 i.bi(class=(item.hidden ? "bi-eye" : "bi-eye-slash"))
                 span(data-hide-btn-label)= item.hidden ? "Hiện lại" : "Ẩn đánh giá"
+
+    .rv-more-bar#reviewMoreWrap(hidden)
+      .rv-more-info#reviewMoreInfo
+      .rv-more-actions
+        button.rv-more-btn#loadMoreReviewsBtn(type="button")
+          span#loadMoreReviewsLabel Xem thêm nhận xét
+          i.bi.bi-chevron-down
+        button.rv-more-btn.is-collapse#collapseReviewsBtn(type="button" hidden)
+          span Thu gọn danh sách
+          i.bi.bi-chevron-up
 
     .sz-empty#reviewEmptyState(hidden=(list.length > 0))
       i.bi.bi-chat-square-heart
@@ -233,22 +250,61 @@ block script
   script.
     window.__OWNER_PREFIX = "#{prefixOwner || '/owner'}";
     (function () {
+      var PAGE_SIZE = 4;
+      var visibleLimit = PAGE_SIZE;
       var activeTab = "all";
       var currentCard = null;
       var modalEl = document.getElementById("replyReviewModal");
       var bsModal = modalEl && window.bootstrap ? new window.bootstrap.Modal(modalEl) : null;
       var replyTextarea = document.getElementById("replyTextarea");
+      var moreWrap = document.getElementById("reviewMoreWrap");
+      var moreInfo = document.getElementById("reviewMoreInfo");
+      var loadMoreBtn = document.getElementById("loadMoreReviewsBtn");
+      var loadMoreLabel = document.getElementById("loadMoreReviewsLabel");
+      var collapseBtn = document.getElementById("collapseReviewsBtn");
 
       function cards() {
         return Array.prototype.slice.call(document.querySelectorAll("#reviewList .rv-item"));
       }
 
-      function applyFilters() {
+      function updateCommentClamps() {
+        cards().forEach(function (card) {
+          if (card.hidden) return;
+          var commentEl = card.querySelector(".rv-comment");
+          var btn = card.querySelector("[data-action='toggle-comment']");
+          if (!commentEl || !btn) return;
+          var expanded = card.getAttribute("data-comment-expanded") === "true";
+          if (expanded) {
+            commentEl.classList.remove("is-clamped");
+            btn.hidden = false;
+            btn.querySelector("span").textContent = "Thu gọn";
+            btn.classList.add("is-open");
+            return;
+          }
+          var textLen = (commentEl.textContent || "").trim().length;
+          if (textLen > 120) {
+            commentEl.classList.add("is-clamped");
+            btn.hidden = false;
+            btn.querySelector("span").textContent = "Xem thêm";
+            btn.classList.remove("is-open");
+          } else {
+            commentEl.classList.remove("is-clamped");
+            btn.hidden = true;
+          }
+        });
+      }
+
+      function applyFilters(keepLimit) {
+        if (!keepLimit) visibleLimit = PAGE_SIZE;
         var venue = (document.getElementById("venueFilter").value || "").trim();
         var keyword = (document.getElementById("keywordFilter").value || "").trim().toLowerCase();
         var sort = document.getElementById("sortFilter").value;
         var listEl = document.getElementById("reviewList");
         var all = cards();
+
+        document.querySelectorAll("[data-venue-card]").forEach(function (vc) {
+          vc.classList.toggle("is-active", venue && vc.getAttribute("data-venue-card") === venue);
+        });
 
         all.sort(function (a, b) {
           var ra = Number(a.getAttribute("data-rating") || 0);
@@ -258,7 +314,7 @@ block script
           return 0;
         }).forEach(function (el) { listEl.appendChild(el); });
 
-        var visible = 0;
+        var matched = [];
         all.forEach(function (card) {
           var rating = Number(card.getAttribute("data-rating") || 0);
           var replied = card.getAttribute("data-replied") === "true";
@@ -277,13 +333,69 @@ block script
           var matchVenue = !venue || cardVenue === venue;
           var matchKeyword = !keyword || text.indexOf(keyword) !== -1;
 
-          var show = matchTab && matchVenue && matchKeyword;
-          card.hidden = !show;
-          if (show) visible += 1;
+          var ok = matchTab && matchVenue && matchKeyword;
+          if (ok) matched.push(card);
+          else card.hidden = true;
         });
 
-        document.getElementById("reviewEmptyState").hidden = visible > 0;
+        var shownCount = 0;
+        matched.forEach(function (card, idx) {
+          var shouldShow = idx < visibleLimit;
+          card.hidden = !shouldShow;
+          if (shouldShow) shownCount += 1;
+        });
+
+        document.getElementById("reviewEmptyState").hidden = matched.length > 0;
+
+        if (moreWrap) {
+          var remaining = Math.max(0, matched.length - shownCount);
+          if (matched.length > PAGE_SIZE) {
+            moreWrap.hidden = false;
+            if (moreInfo) {
+              moreInfo.textContent = "Đang hiển thị " + shownCount + " / " + matched.length + " nhận xét";
+            }
+            if (loadMoreBtn) {
+              loadMoreBtn.hidden = remaining <= 0;
+              if (loadMoreLabel && remaining > 0) {
+                loadMoreLabel.textContent = "Xem thêm nhận xét (" + remaining + ")";
+              }
+            }
+            if (collapseBtn) {
+              collapseBtn.hidden = shownCount <= PAGE_SIZE;
+            }
+          } else {
+            moreWrap.hidden = true;
+          }
+        }
+
+        updateCommentClamps();
       }
+
+      if (loadMoreBtn) {
+        loadMoreBtn.addEventListener("click", function () {
+          visibleLimit += PAGE_SIZE;
+          applyFilters(true);
+        });
+      }
+
+      if (collapseBtn) {
+        collapseBtn.addEventListener("click", function () {
+          visibleLimit = PAGE_SIZE;
+          applyFilters(true);
+          var listTop = document.getElementById("reviewList");
+          if (listTop) listTop.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      }
+
+      document.querySelectorAll("[data-venue-card]").forEach(function (vc) {
+        vc.addEventListener("click", function () {
+          var vName = vc.getAttribute("data-venue-card") || "";
+          var select = document.getElementById("venueFilter");
+          if (!select) return;
+          select.value = select.value === vName ? "" : vName;
+          applyFilters(false);
+        });
+      });
 
       function refreshCounters() {
         var all = cards();
@@ -298,15 +410,15 @@ block script
           document.querySelectorAll("#reviewTabs .sz-tab").forEach(function (t) { t.classList.remove("active"); });
           tab.classList.add("active");
           activeTab = tab.getAttribute("data-tab") || "all";
-          applyFilters();
+          applyFilters(false);
         });
       });
 
       ["venueFilter", "sortFilter", "keywordFilter"].forEach(function (id) {
         var el = document.getElementById(id);
         if (!el) return;
-        el.addEventListener("input", applyFilters);
-        el.addEventListener("change", applyFilters);
+        el.addEventListener("input", function () { applyFilters(false); });
+        el.addEventListener("change", function () { applyFilters(false); });
       });
 
       document.getElementById("resetReviewFilter").addEventListener("click", function () {
@@ -317,10 +429,19 @@ block script
         document.querySelectorAll("#reviewTabs .sz-tab").forEach(function (t, i) {
           t.classList.toggle("active", i === 0);
         });
-        applyFilters();
+        applyFilters(false);
       });
 
       document.getElementById("reviewList").addEventListener("click", function (e) {
+        var toggleCommentBtn = e.target.closest("[data-action='toggle-comment']");
+        if (toggleCommentBtn) {
+          var itemCard = toggleCommentBtn.closest(".rv-item");
+          var isExpanded = itemCard.getAttribute("data-comment-expanded") === "true";
+          itemCard.setAttribute("data-comment-expanded", isExpanded ? "false" : "true");
+          updateCommentClamps();
+          return;
+        }
+
         var replyBtn = e.target.closest("[data-action='reply']");
         if (replyBtn) {
           currentCard = replyBtn.closest(".rv-item");
@@ -357,7 +478,7 @@ block script
               card.classList.toggle("is-hidden", nextHidden);
               card.querySelector("[data-badge-hidden]").hidden = !nextHidden;
               card.querySelector("[data-hide-btn-label]").textContent = nextHidden ? "Hiện lại" : "Ẩn đánh giá";
-              applyFilters();
+              applyFilters(true);
             })
             .catch(function () {
               hideBtn.disabled = false;
@@ -404,7 +525,7 @@ block script
             currentCard.querySelector("[data-badge-pending]").hidden = true;
             currentCard.querySelector("[data-reply-btn-label]").textContent = "Sửa phản hồi";
             refreshCounters();
-            applyFilters();
+            applyFilters(true);
             if (bsModal) bsModal.hide();
           })
           .catch(function () {
@@ -412,4 +533,6 @@ block script
             alert("Không kết nối được máy chủ");
           });
       });
+
+      applyFilters(false);
     })();

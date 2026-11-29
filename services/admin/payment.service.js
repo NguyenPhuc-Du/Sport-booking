@@ -4,6 +4,7 @@ const User = require("../../models/user.model");
 const { phanTrang, ganLink } = require("../../helpers/phanTrang");
 const { formatVnd, formatNgayGio, formatNgayIso, rutGonMa } = require("./present");
 const { motDieuKien, ghepHai } = require("./tim-nang-cao");
+const { nho, PHIEN_MS } = require("./bo-nho");
 
 const TRUONG_THANH_TOAN = {
   amount: "so",
@@ -226,29 +227,31 @@ async function danhSach(query) {
  */
 async function mot(id) {
   if (!mongoose.isValidObjectId(id)) return null;
-  const item = await Ledger.findOne({ _id: id, type: "payment" })
-    .populate("user_id", "fullName email phone")
-    .populate("owner_id", "fullName")
-    .lean();
-  if (!item) return null;
-  const khach = item.user_id || {};
-  const chu = item.owner_id || {};
-  const luc = formatNgayGio(item.created_at);
-  const hinh = hinhThucCua(item.effect);
-  return {
-    id: String(item._id),
-    code: item.code,
-    booking: item.booking_code || "—",
-    account: chu.fullName || khach.fullName || "—",
-    nguoi: khach.fullName || "—",
-    email: khach.email || "—",
-    phone: khach.phone || "—",
-    amount: formatVnd(item.amount),
-    note: item.note || "—",
-    when: luc.day,
-    hinh: hinh.ma,
-    hinhNhan: hinh.nhan,
-  };
+  return nho(`payment:mot:${id}`, PHIEN_MS, async () => {
+    const item = await Ledger.findOne({ _id: id, type: "payment" })
+      .populate("user_id", "fullName email phone")
+      .populate("owner_id", "fullName")
+      .lean();
+    if (!item) return null;
+    const khach = item.user_id || {};
+    const chu = item.owner_id || {};
+    const luc = formatNgayGio(item.created_at);
+    const hinh = hinhThucCua(item.effect);
+    return {
+      id: String(item._id),
+      code: item.code,
+      booking: item.booking_code || "—",
+      account: chu.fullName || khach.fullName || "—",
+      nguoi: khach.fullName || "—",
+      email: khach.email || "—",
+      phone: khach.phone || "—",
+      amount: formatVnd(item.amount),
+      note: item.note || "—",
+      when: luc.day,
+      hinh: hinh.ma,
+      hinhNhan: hinh.nhan,
+    };
+  });
 }
 
 module.exports = { danhSach, mot, filterOf, timQuery };

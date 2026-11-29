@@ -48,6 +48,7 @@ function clearCatalog() {
   forget("owner:venues:");
   forget("owner:courts:");
   forget("owner:dash:");
+  forget("owner:reviews:");
   forget("catalog:");
   forget("price:");
   forget("app:");

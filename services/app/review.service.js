@@ -38,6 +38,7 @@ function publicReview(doc, { includeHidden = false } = {}) {
 
 function bustFacilityCache(facilityId) {
   cache.forget("app:home:");
+  cache.forget("owner:reviews:");
   if (facilityId) cache.forget(`app:facility:${facilityId}`);
 }
 
@@ -106,16 +107,17 @@ async function create(userId, { bookingCode, rating, text }) {
   if (!body) throw httpError(400, "Vui lòng nhập nội dung đánh giá");
   if (body.length > 300) throw httpError(400, "Nội dung tối đa 300 ký tự");
 
-  const booking = await Booking.findOne({ userId, code }).lean();
+  const [booking, existed, user] = await Promise.all([
+    Booking.findOne({ userId, code }).select("status facilityId facilityName").lean(),
+    Review.findOne({ bookingCode: code }).select("_id").lean(),
+    User.findById(userId).select("fullName").lean(),
+  ]);
   if (!booking) throw httpError(404, "Không tìm thấy đơn đặt sân");
   if (booking.status !== "completed") {
     throw httpError(400, "Chỉ đánh giá được sau khi đã vào sân");
   }
-
-  const existed = await Review.findOne({ bookingCode: code }).lean();
   if (existed) throw httpError(409, "Đơn này đã được đánh giá");
 
-  const user = await User.findById(userId).select("fullName").lean();
   const created = await Review.create({
     userId,
     bookingCode: code,

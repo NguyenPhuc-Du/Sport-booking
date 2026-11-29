@@ -2,7 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/bookings.css")
+  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261129c")
 
 block main
   +alert-success(5000)
@@ -19,18 +19,20 @@ block main
         i.bi.bi-plus-lg
         | Đặt tại chỗ
 
-  .sz-card.sz-filter-bar.mb-3
-    .row.g-2.align-items-center
-      .col-12.col-md-3
-        label.sz-label(for="bookingDate") Ngày xem
-        input#bookingDate.sz-input(
-          type="date"
-          value=dateValue
-          min=dateMin
-          max=dateMax
-          onchange="if (this.value) window.location.search = '?date=' + this.value"
-        )
-        p.sz-date-note Đặt trước tối đa đến #{dateMaxLabel}. Ô đã có người đặt trên app hoặc đặt trước sẽ bị khóa.
+  .sz-card.sz-filter-bar.sz-date-toolbar.mb-3
+    .sz-date-picker-group
+      label.sz-label(for="bookingDate") Ngày xem sơ đồ
+      input#bookingDate.sz-input.sz-date-input(
+        type="date"
+        value=dateValue
+        min=dateMin
+        max=dateMax
+        onchange="if (this.value) window.location.search = '?date=' + this.value"
+      )
+    .sz-date-note-pill
+      .sz-date-note-body
+        strong Đặt trước tối đa đến #{dateMaxLabel}
+        p.sz-date-note Ô đã có người đặt trên app hoặc đặt trước tại quầy sẽ tự động bị khóa.
 
   .sz-card.sz-panel
     .d-flex.justify-content-between.align-items-center.flex-wrap.gap-2.mb-3

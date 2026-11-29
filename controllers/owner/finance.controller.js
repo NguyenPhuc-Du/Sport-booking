@@ -64,12 +64,14 @@ module.exports.createCampaignPost = async (req, res) => {
 
 module.exports.editCampaign = async (req, res) => {
   const userId = res.locals.user.id;
-  const campaign = await finance.findCampaignById(req.params.id, userId);
+  const [campaign, venues] = await Promise.all([
+    finance.findCampaignById(req.params.id, userId),
+    facilities.getAllVenueByOwnerId(userId),
+  ]);
   if (!campaign) {
     req.flash("error", "Không tìm thấy chương trình");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const venues = await facilities.getAllVenueByOwnerId(userId);
   res.render("owner/pages/finance/campaign-edit", {
     pageTitle: "Sửa chương trình",
     activeMenu: "finance",
@@ -113,25 +115,22 @@ module.exports.deleteCampaign = async (req, res) => {
 module.exports.vouchersIndex = async (req, res) => {
   const userId = res.locals.user.id;
   const campaignId = req.params.id;
-  const campaign = await finance.findCampaignById(campaignId, userId);
+  const [campaign, countVoucher] = await Promise.all([
+    finance.findCampaignById(campaignId, userId),
+    finance.countVoucherByCampaignId(campaignId, userId),
+  ]);
   if (!campaign) {
     req.flash("error", "Không tìm thấy chương trình");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const countVoucher = await finance.countVoucherByCampaignId(
-    campaignId,
-    userId,
-  );
   const pagination = paginationHelper(
     { currentPage: 1, limitPage: 4 },
     req.query,
     countVoucher,
   );
-  const vouchers = await finance.getVouchersByCampaignId(
-    campaignId,
-    userId,
-    pagination,
-  );
+  const vouchers = countVoucher
+    ? await finance.getVouchersByCampaignId(campaignId, userId, pagination)
+    : [];
   res.render("owner/pages/finance/vouchers", {
     pageTitle: `Voucher · ${campaign.name}`,
     activeMenu: "finance",

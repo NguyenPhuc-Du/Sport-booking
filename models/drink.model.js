@@ -40,10 +40,12 @@ const drinkSchema = new mongoose.Schema({
         required: true,
         default: "active"
     }
-},{
+}, {
     timestamps: true
 });
 
+drinkSchema.index({ venueId: 1, status: 1 });
+
 const Drink = mongoose.model("Drink", drinkSchema, "drinks");
 
-module.exports = Drink;   
+module.exports = Drink;

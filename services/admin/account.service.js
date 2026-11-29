@@ -418,13 +418,16 @@ async function chiTiet(loai, id, query = {}, dayDu = true) {
  * @returns {Promise<string>} Câu thông báo.
  */
 async function xoa(actorId, loai, id) {
-  const data = await chiTiet(loai, id);
+  const data = await chiTiet(loai, id, {}, false);
   if (String(actorId) === String(data.user._id)) throw new ServiceError("Không thể xóa chính mình");
-  const [bookings, lines] = await Promise.all([
-    Booking.countDocuments({ userId: data.user._id }),
-    Ledger.countDocuments({ $or: [{ user_id: data.user._id }, { owner_id: data.user._id }] }),
+  const [hasBookings, hasLines, hasVenues] = await Promise.all([
+    Booking.exists({ userId: data.user._id }),
+    Ledger.exists({ $or: [{ user_id: data.user._id }, { owner_id: data.user._id }] }),
+    data.meta.role === "OWNER"
+      ? Venue.exists({ owner_id: data.user._id, deleted: { $ne: true } })
+      : null,
   ]);
-  if (bookings || lines || data.venues.length) {
+  if (hasBookings || hasLines || hasVenues) {
     await User.updateOne(
       { _id: data.user._id },
       { $set: { deleted_at: new Date(), status: "inactive" }, $inc: { token_version: 1 } },

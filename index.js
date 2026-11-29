@@ -42,6 +42,11 @@ app.use(
   express.static(`${__dirname}/public`, {
     maxAge: "7d",
     etag: true,
+    setHeaders(res, filePath) {
+      if (filePath.endsWith(".css") || filePath.endsWith(".js")) {
+        res.setHeader("Cache-Control", "no-cache");
+      }
+    },
   }),
 );
 

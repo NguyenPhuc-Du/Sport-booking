@@ -326,8 +326,8 @@ async function page(query) {
   const key = `hh:${period.fromInput}:${period.toInput}:${period.cycle}`;
   const [rows, payouts, alerts] = await Promise.all([
     nho(key, PHIEN_MS, () => report(period)),
-    listPayouts(),
-    ledger.paymentAlerts(),
+    nho("hh:payouts", PHIEN_MS, () => listPayouts()),
+    nho("hh:alerts", PHIEN_MS, () => ledger.paymentAlerts()),
   ]);
   const totalRevenue = sumBy(rows, (r) => r.revenue);
   const totalFee = sumBy(rows, (r) => r.fee);

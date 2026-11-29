@@ -7,6 +7,7 @@ const PaymentTransaction = require("../../models/payment-transaction.model");
 const { ServiceError } = require("./auth.service");
 const rate = require("./rate.service");
 const { formatVnd, percentLabel } = require("./present");
+const { huyCache } = require("./bo-nho");
 const {
   ROLES,
   CHARTS,
@@ -119,14 +120,13 @@ async function recordPaidBooking(booking) {
       if (!(error instanceof ServiceError)) throw error;
     }
   }
+  huyCache();
 }
 
 async function recordRefund(booking, options = {}) {
   if (!booking || !booking._id) return;
-  const payment = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "payment",
-  }).lean();
+  const existingLines = await Ledger.find({ booking_id: booking._id }).lean();
+  const payment = existingLines.find((row) => row.type === "payment");
   if (!payment) return;
 
   const fullAmount = Math.round(Number(payment.amount) || 0);
@@ -144,12 +144,7 @@ async function recordRefund(booking, options = {}) {
   const ratio = fullAmount > 0 ? refundAmount / fullAmount : 1;
   const reason = options.reason || "Hoàn tiền do hủy đơn";
 
-  const refunded = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "refund",
-  })
-    .select("_id")
-    .lean();
+  const refunded = existingLines.find((row) => row.type === "refund");
   if (!refunded) {
     const effect = payment.effect > 0 ? -refundAmount : 0;
     await appendLine({
@@ -164,17 +159,10 @@ async function recordRefund(booking, options = {}) {
     });
   }
 
-  const commission = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "commission",
-  }).lean();
-  const reversed = await Ledger.findOne({
-    booking_id: booking._id,
-    type: "adjustment",
-    amount: { $lt: 0 },
-  })
-    .select("_id")
-    .lean();
+  const commission = existingLines.find((row) => row.type === "commission");
+  const reversed = existingLines.find(
+    (row) => row.type === "adjustment" && Number(row.amount) < 0,
+  );
   if (commission && !reversed) {
     const commissionReversal = Math.round(Number(commission.amount || 0) * ratio);
     if (commissionReversal > 0) {
@@ -193,6 +181,7 @@ async function recordRefund(booking, options = {}) {
       });
     }
   }
+  huyCache();
 }
 
 function marksOf(lines) {
@@ -201,8 +190,14 @@ function marksOf(lines) {
   const refundedByBooking = new Map();
   const reversedFeeByBooking = new Map();
   const paymentByBooking = new Map();
+  const seenIds = new Set();
 
   lines.forEach((row) => {
+    if (row._id) {
+      const rowId = String(row._id);
+      if (seenIds.has(rowId)) return;
+      seenIds.add(rowId);
+    }
     const bid = row.booking_id ? String(row.booking_id) : "";
     if (row.type === "payment" && bid) {
       paymentByBooking.set(bid, Number(row.amount || 0));
@@ -287,9 +282,11 @@ async function bookingStatusMap(bookingIds) {
 async function ownerPosition(ownerId) {
   const lines = await Ledger.find({ owner_id: ownerId }).lean();
   const ids = lines.map((row) => row.booking_id).filter(Boolean);
+  const lineIds = lines.map((row) => row._id);
   const [extra, statuses] = await Promise.all([
     ids.length
       ? Ledger.find({
+          _id: { $nin: lineIds },
           $or: [
             { settled_booking_ids: { $in: ids } },
             { booking_id: { $in: ids }, type: { $in: ["refund", "adjustment"] } },
@@ -663,19 +660,21 @@ function presentLine(row) {
 }
 
 async function summarize(filter) {
-  const latest = await Ledger.findOne().sort({ created_at: -1, _id: -1 }).select("balance_after").lean();
-  const grouped = filter
-    ? await Ledger.aggregate([
-        { $match: filter },
-        {
-          $group: {
-            _id: null,
-            moneyIn: { $sum: { $cond: [{ $gt: ["$effect", 0] }, "$effect", 0] } },
-            moneyOut: { $sum: { $cond: [{ $lt: ["$effect", 0] }, { $abs: "$effect" }, 0] } },
+  const [latest, grouped] = await Promise.all([
+    Ledger.findOne().sort({ created_at: -1, _id: -1 }).select("balance_after").lean(),
+    filter
+      ? Ledger.aggregate([
+          { $match: filter },
+          {
+            $group: {
+              _id: null,
+              moneyIn: { $sum: { $cond: [{ $gt: ["$effect", 0] }, "$effect", 0] } },
+              moneyOut: { $sum: { $cond: [{ $lt: ["$effect", 0] }, { $abs: "$effect" }, 0] } },
+            },
           },
-        },
-      ])
-    : [];
+        ])
+      : [],
+  ]);
   const row = grouped[0] || { moneyIn: 0, moneyOut: 0 };
   const fund = latest ? latest.balance_after : 0;
   return {
@@ -695,7 +694,12 @@ async function loadLines(filter) {
 
 async function list(query) {
   const input = readQuery(query);
-  const accounts = await User.find().select("fullName").sort({ fullName: 1 }).lean();
+  const filter = buildFilter(input);
+  const [accounts, summary, total] = await Promise.all([
+    User.find().select("fullName").sort({ fullName: 1 }).lean(),
+    summarize(filter),
+    filter ? Ledger.countDocuments(filter) : 0,
+  ]);
   const type = LEDGER_CODES.includes(input.type) ? input.type : "";
   const view = {
     accounts,
@@ -706,21 +710,20 @@ async function list(query) {
     from: input.from,
     to: input.to,
   };
-  const filter = buildFilter(input);
-  const summary = await summarize(filter);
   if (!filter) {
     return { ...view, ...summary, items: [], page: 1, pages: 1, total: 0, pageSize: LEDGER_PAGE_SIZE };
   }
 
-  const total = await Ledger.countDocuments(filter);
   const pages = Math.max(Math.ceil(total / LEDGER_PAGE_SIZE), 1);
   const page = Math.min(input.page, pages);
-  const rows = await Ledger.find(filter)
-    .populate("user_id", "fullName")
-    .sort({ created_at: -1, _id: -1 })
-    .skip((page - 1) * LEDGER_PAGE_SIZE)
-    .limit(LEDGER_PAGE_SIZE)
-    .lean();
+  const rows = total
+    ? await Ledger.find(filter)
+        .populate("user_id", "fullName")
+        .sort({ created_at: -1, _id: -1 })
+        .skip((page - 1) * LEDGER_PAGE_SIZE)
+        .limit(LEDGER_PAGE_SIZE)
+        .lean()
+    : [];
 
   return { ...view, ...summary, items: rows.map(presentLine), page, pages, total, pageSize: LEDGER_PAGE_SIZE };
 }
@@ -766,6 +769,7 @@ async function adjust(actorId, body, ip) {
     effect: amount,
     note,
   });
+  huyCache();
 }
 
 module.exports = {

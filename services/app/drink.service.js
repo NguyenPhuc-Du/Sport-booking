@@ -39,6 +39,7 @@ async function listForVenue(venueId) {
     status: "active",
     stock: { $gt: 0 },
   })
+    .select("name image price costPrice stock")
     .sort({ name: 1 })
     .lean();
   return items.map(publicDrink);
@@ -46,7 +47,9 @@ async function listForVenue(venueId) {
 
 async function snapshotDrinks(venueId, rawItems) {
   const items = Array.isArray(rawItems) ? rawItems : [];
-  const lines = [];
+  if (!items.length) return { drinks: [], drinkTotal: 0 };
+
+  const requested = [];
   const seen = new Set();
 
   for (const item of items) {
@@ -58,22 +61,31 @@ async function snapshotDrinks(venueId, rawItems) {
       throw httpError(400, `Mỗi món tối đa ${MAX_QTY} sản phẩm`);
     }
 
-    const id = item.drinkId || item.id;
-    if (!OBJECT_ID.test(String(id || ""))) {
+    const id = String(item.drinkId || item.id || "");
+    if (!OBJECT_ID.test(id)) {
       throw httpError(400, "Món nước không hợp lệ");
     }
-    if (seen.has(String(id))) {
+    if (seen.has(id)) {
       throw httpError(400, "Mỗi món chỉ được chọn một lần");
     }
-    seen.add(String(id));
+    seen.add(id);
+    requested.push({ id, qty });
+  }
 
-    const drink = await Drink.findOne({
-      _id: id,
-      venueId,
-      status: "active",
-    }).lean();
+  const found = await Drink.find({
+    _id: { $in: requested.map((r) => r.id) },
+    venueId,
+    status: "active",
+  })
+    .select("name price costPrice stock")
+    .lean();
+  const drinkById = new Map(found.map((d) => [String(d._id), d]));
+
+  const lines = [];
+  for (const reqItem of requested) {
+    const drink = drinkById.get(reqItem.id);
     if (!drink) throw httpError(404, "Không tìm thấy món nước của cơ sở này");
-    if (drink.stock < qty) {
+    if (drink.stock < reqItem.qty) {
       throw httpError(409, `${drink.name} chỉ còn ${drink.stock} sản phẩm`);
     }
 
@@ -81,7 +93,7 @@ async function snapshotDrinks(venueId, rawItems) {
       drinkId: drink._id,
       name: drink.name,
       price: sellPrice(drink),
-      qty,
+      qty: reqItem.qty,
     });
   }
 
@@ -114,12 +126,14 @@ async function restoreStock(drinks) {
   const lines = (drinks || []).filter((line) => line.drinkId && line.qty);
   if (!lines.length) return;
   try {
-    for (const line of lines) {
-      await Drink.updateOne(
-        { _id: line.drinkId },
-        { $inc: { stock: line.qty } },
-      );
-    }
+    await Drink.bulkWrite(
+      lines.map((line) => ({
+        updateOne: {
+          filter: { _id: line.drinkId },
+          update: { $inc: { stock: line.qty } },
+        },
+      })),
+    );
   } finally {
     xoa("owner:drinks:");
   }

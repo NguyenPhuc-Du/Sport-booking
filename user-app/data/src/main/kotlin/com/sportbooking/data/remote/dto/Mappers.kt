@@ -144,6 +144,8 @@ fun ProfileDto.toDomain() = Profile(
             rating = it.rating,
             text = it.text,
             createdAt = it.createdAt.orEmpty(),
+            ownerReply = it.ownerReply,
+            ownerReplyAt = it.ownerReplyAt,
         )
     },
 )
@@ -156,4 +158,6 @@ fun ReviewDetailDto.toDomain() = Review(
     rating = rating,
     text = text,
     createdAt = createdAt.orEmpty(),
+    ownerReply = ownerReply,
+    ownerReplyAt = ownerReplyAt,
 )

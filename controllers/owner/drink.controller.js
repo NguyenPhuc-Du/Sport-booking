@@ -55,8 +55,10 @@ module.exports.edit = async(req, res) => {
     const drinkId = req.params.id;
     const ownerId = res.locals.user.id;
 
-    const drink = await drinkService.getDrinkWithVenueById(drinkId);
-    const venues = await venueService.getAllVenueByOwnerId(ownerId);
+    const [drink, venues] = await Promise.all([
+        drinkService.getDrinkWithVenueById(drinkId),
+        venueService.getAllVenueByOwnerId(ownerId),
+    ]);
 
     res.render("owner/pages/drinks/edit", {
         pageTitle: "Giải khát",
@@ -160,6 +162,11 @@ module.exports.salePdf = async (req, res) => {
     const sale = await saleService.findOwnedSale(res.locals.user.id, req.params.id);
     if (!sale) return res.status(404).type("text/plain").send("Không thấy phiếu bán");
     const row = saleExportRow(sale);
+    const phanTien = [];
+    if (Number(sale.discount) > 0) {
+        phanTien.push(["Tạm tính", tien(sale.subtotal || (Number(sale.amount) + Number(sale.discount)))]);
+        phanTien.push(["Giảm giá", "− " + tien(sale.discount)]);
+    }
     xuatPhieu(res, `${sale.code}.pdf`, {
         tieuDe: "Phiếu bán nước",
         thongTin: [
@@ -176,6 +183,7 @@ module.exports.salePdf = async (req, res) => {
             sl: line.qty,
             tien: tien(line.lineTotal),
         })),
+        phanTien: phanTien.length ? phanTien : undefined,
         tongNhan: "Tổng thu",
         tong: tien(sale.amount),
     });

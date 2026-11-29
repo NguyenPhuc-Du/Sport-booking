@@ -112,10 +112,6 @@ function quarterOf(date) {
   return Math.floor(date.getUTCMonth() / 3) + 1;
 }
 
-function moneyCell(n) {
-  return Number(n || 0);
-}
-
 async function ownerScope(ownerId, venueId) {
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);
   const venueIds = asObjectIds(venues.map((v) => v._id));
@@ -407,82 +403,6 @@ async function expensesByQuarter(venueIds, year) {
   return map;
 }
 
-function groupByStaff(invoices, years) {
-  const yearList = years.length ? years : [new Date().getFullYear()];
-  const map = new Map();
-  invoices.forEach((inv) => {
-    const d = inv.paidAt ? new Date(inv.paidAt) : parseDateInput(inv.date);
-    if (!d) return;
-    const y = d.getUTCFullYear();
-    if (!yearList.includes(y)) return;
-    const key = inv.staffId || inv.staffName || "unknown";
-    if (!map.has(key)) {
-      map.set(key, {
-        id: key,
-        name: inv.staffName || "Nhân viên",
-        years: Object.fromEntries(yearList.map((yy) => [yy, 0])),
-        total: 0,
-      });
-    }
-    const row = map.get(key);
-    row.years[y] = (row.years[y] || 0) + Number(inv.amount || 0);
-    row.total += Number(inv.amount || 0);
-  });
-  const rows = [...map.values()].sort((a, b) => b.total - a.total);
-  const all = {
-    id: "all",
-    name: "TẤT CẢ",
-    years: Object.fromEntries(yearList.map((yy) => [yy, 0])),
-    total: 0,
-  };
-  rows.forEach((row) => {
-    yearList.forEach((yy) => {
-      all.years[yy] += row.years[yy] || 0;
-    });
-    all.total += row.total;
-  });
-  return { years: yearList, rows, all };
-}
-
-function groupByCustomer(invoices, years) {
-  const yearList = years.length ? years : [new Date().getFullYear()];
-  const map = new Map();
-  invoices.forEach((inv) => {
-    const d = inv.paidAt ? new Date(inv.paidAt) : parseDateInput(inv.date);
-    if (!d) return;
-    const y = d.getUTCFullYear();
-    if (!yearList.includes(y)) return;
-    const key = `${inv.customer}|${inv.phone}`.toLowerCase();
-    if (!map.has(key)) {
-      map.set(key, {
-        id: key,
-        name: inv.customer || "Khách",
-        phone: inv.phone || "",
-        years: Object.fromEntries(yearList.map((yy) => [yy, 0])),
-        total: 0,
-      });
-    }
-    const row = map.get(key);
-    row.years[y] = (row.years[y] || 0) + Number(inv.amount || 0);
-    row.total += Number(inv.amount || 0);
-  });
-  const rows = [...map.values()].sort((a, b) => b.total - a.total).slice(0, 100);
-  const all = {
-    id: "all",
-    name: "TẤT CẢ",
-    phone: "",
-    years: Object.fromEntries(yearList.map((yy) => [yy, 0])),
-    total: 0,
-  };
-  rows.forEach((row) => {
-    yearList.forEach((yy) => {
-      all.years[yy] += row.years[yy] || 0;
-    });
-    all.total += row.total;
-  });
-  return { years: yearList, rows, all };
-}
-
 function groupByProduct(invoices, year) {
   const map = new Map();
   invoices.forEach((inv) => {
@@ -490,9 +410,6 @@ function groupByProduct(invoices, year) {
     if (!d || d.getUTCFullYear() !== Number(year)) return;
     const q = quarterOf(d);
     (inv.lines || []).forEach((line) => {
-      if (!line.drinkId && inv.type === "booking" && !String(line.name || "").includes("")) {
-        // keep court lines out of SP table unless they are drinks
-      }
       const isDrink = Boolean(line.drinkId) || inv.type === "sale";
       if (!isDrink && inv.type === "booking") return;
       const key = line.drinkId || line.name || "sp";
@@ -613,13 +530,22 @@ async function buildReport(ownerId, query) {
   const cacheKey = `owner:report:v3:${ownerId}:${JSON.stringify(filter)}`;
   return cache.remember(cacheKey, CACHE_TTL, async () => {
     const yearNum = Number(filter.year);
-    const [rawInvoices, rangeExpense, quarterExpense] = await Promise.all([
+    const isYearMode = filter.periodType === "year";
+    const [rawInvoices, expenseResult] = await Promise.all([
       loadInvoices(venueIds, filter),
-      loadExpense(venueIds, filter),
-      filter.periodType === "year"
+      isYearMode
         ? expensesByQuarter(venueIds, yearNum)
-        : Promise.resolve({ 1: 0, 2: 0, 3: 0, 4: 0 }),
+        : loadExpense(venueIds, filter),
     ]);
+    const quarterExpense = isYearMode
+      ? expenseResult
+      : { 1: 0, 2: 0, 3: 0, 4: 0 };
+    const rangeExpense = isYearMode
+      ? (quarterExpense[1] || 0) +
+        (quarterExpense[2] || 0) +
+        (quarterExpense[3] || 0) +
+        (quarterExpense[4] || 0)
+      : expenseResult;
 
     const invoices = applyAmountFilter(rawInvoices, filter);
     const rangeRevenue = invoices.reduce((sum, row) => sum + Number(row.amount || 0), 0);
@@ -1278,5 +1204,4 @@ module.exports = {
   exportPdf,
   normalizeFilter,
   formatMoney,
-  moneyCell,
 };

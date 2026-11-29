@@ -116,27 +116,39 @@ async function loadPriceRulePage(ownerId, query) {
   if (["weekday", "weekend", "all"].includes(dayType)) find.dayType = dayType;
   if (["active", "inactive"].includes(status)) find.status = status;
 
-  const courtFilter = { venue_id: { $in: facilityIds }, deleted: false };
-  const [totalItems, courtCount, maintenanceCount] = await Promise.all([
-    PriceRule.countDocuments(find),
-    Court.countDocuments(courtFilter),
-    Court.countDocuments({ ...courtFilter, status: "maintenance" }),
-  ]);
+  const courtCount = courts.length;
+  const maintenanceCount = courts.filter((item) => item.status === "maintenance").length;
+  const totalItems = courtIds.length ? await PriceRule.countDocuments(find) : 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / limit));
   let currentPage = parseInt(query.page, 10) || 1;
   if (currentPage < 1) currentPage = 1;
   if (currentPage > totalPages) currentPage = totalPages;
 
-  const priceRules = await PriceRule.find(find)
-    .populate({
-      path: "court",
-      select: "name venue_id",
-      populate: { path: "venue_id", select: "name" },
-    })
-    .sort({ timeStart: 1 })
-    .skip((currentPage - 1) * limit)
-    .limit(limit)
-    .lean();
+  const venueById = new Map(
+    facilities.map((item) => [String(item._id), { _id: item._id, name: item.name }]),
+  );
+  const courtById = new Map(
+    courts.map((item) => [
+      String(item._id),
+      {
+        _id: item._id,
+        name: item.name,
+        venue_id: venueById.get(String(item.venue_id)) || null,
+      },
+    ]),
+  );
+
+  const rawRules = totalItems
+    ? await PriceRule.find(find)
+        .sort({ timeStart: 1 })
+        .skip((currentPage - 1) * limit)
+        .limit(limit)
+        .lean()
+    : [];
+  const priceRules = rawRules.map((rule) => ({
+    ...rule,
+    court: courtById.get(String(rule.court)) || null,
+  }));
 
   return {
     priceRules,
