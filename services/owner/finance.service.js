@@ -79,19 +79,20 @@ function mapVoucherDisplay(item) {
   const isOutOfUses = item.quantity > 0 && item.used_count >= item.quantity;
   const isExpiredDate = item.end_date && new Date(item.end_date) < now;
 
-  // Nếu chủ sân chủ động tạm ngưng -> giữ nguyên trạng thái inactive
-  if (item.status === "inactive") {
+  // 1. Quá hạn ngày kết thúc -> Luôn là hết hạn
+  if (isExpiredDate) {
+    item.status = "expired";
+    item.status_label = "hết hạn";
+  } else if (item.status === "inactive") {
+    // 2. Còn thời hạn nhưng chủ sân chủ động tạm ngưng -> Tạm ngưng
     item.status = "inactive";
     item.status_label = "tạm ngưng";
   } else if (isOutOfUses) {
-    // Hết số lượt dùng
+    // 3. Còn thời hạn nhưng hết lượt dùng -> Hết lượt
     item.status = "expired";
     item.status_label = "hết lượt";
-  } else if (isExpiredDate) {
-    // Hết thời hạn chương trình
-    item.status = "expired";
-    item.status_label = "hết hạn";
   } else {
+    // 4. Đang hoạt động
     item.status = "active";
     item.status_label = "hoạt động";
   }
@@ -163,8 +164,8 @@ function buildVoucherFilter(query = {}) {
     find.$expr = { $lt: ["$used_count", "$quantity"] };
   } else if (filter.status === "inactive") {
     find.status = "inactive";
+    find.end_date = { $gte: now };
   } else if (filter.status === "expired") {
-    find.status = { $ne: "inactive" };
     find.$or = [
       { status: "expired" },
       { end_date: { $lt: now } },
@@ -223,10 +224,9 @@ function buildCampaignFilter(query = {}) {
   if (filter.status === "active") {
     andConditions.push({ status: "active", end_date: { $gte: now } });
   } else if (filter.status === "inactive") {
-    andConditions.push({ status: "inactive" });
+    andConditions.push({ status: "inactive", end_date: { $gte: now } });
   } else if (filter.status === "expired") {
     andConditions.push({
-      status: { $ne: "inactive" },
       $or: [{ status: "expired" }, { end_date: { $lt: now } }],
     });
   } else {
@@ -303,12 +303,12 @@ module.exports.getCampaignsByOwnerId = async (
     const isExpired = item.end_date && new Date(item.end_date) < now;
     let status = item.status;
     let status_label = "hoạt động";
-    if (item.status === "inactive") {
-      status = "inactive";
-      status_label = "tạm ngưng";
-    } else if (isExpired || item.status === "expired") {
+    if (isExpired || item.status === "expired") {
       status = "expired";
       status_label = "hết hạn";
+    } else if (item.status === "inactive") {
+      status = "inactive";
+      status_label = "tạm ngưng";
     } else {
       status = "active";
       status_label = "hoạt động";
