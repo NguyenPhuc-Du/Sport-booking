@@ -16,12 +16,42 @@ const DAY_LABEL = {
 
 function formatDate(dateObj) {
   if (!dateObj) return "";
-  return new Date(dateObj).toISOString().split("T")[0];
+  const d = new Date(dateObj);
+  if (isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const map = {};
+  parts.forEach((p) => {
+    map[p.type] = p.value;
+  });
+  return `${map.hour}:${map.minute} ${map.day}/${map.month}/${map.year}`;
 }
 
 function formatDateTimeLocal(dateObj) {
   if (!dateObj) return "";
-  return new Date(dateObj).toISOString().slice(0, 16);
+  const d = new Date(dateObj);
+  if (isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const map = {};
+  parts.forEach((p) => {
+    map[p.type] = p.value;
+  });
+  return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
 }
 
 function normalizeProductIds(raw) {
