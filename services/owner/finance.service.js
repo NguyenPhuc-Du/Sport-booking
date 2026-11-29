@@ -48,8 +48,22 @@ function mapVoucherDisplay(item) {
   const now = new Date();
   const isOutOfUses = item.quantity > 0 && item.used_count >= item.quantity;
   const isExpiredDate = item.end_date && new Date(item.end_date) < now;
-  if (isOutOfUses || isExpiredDate) {
+
+  // Nếu chủ sân chủ động tạm ngưng -> giữ nguyên trạng thái inactive
+  if (item.status === "inactive") {
+    item.status = "inactive";
+    item.status_label = "tạm ngưng";
+  } else if (isOutOfUses) {
+    // Hết số lượt dùng
     item.status = "expired";
+    item.status_label = "hết lượt";
+  } else if (isExpiredDate) {
+    // Hết thời hạn chương trình
+    item.status = "expired";
+    item.status_label = "hết hạn";
+  } else {
+    item.status = "active";
+    item.status_label = "hoạt động";
   }
 
   item.display_value = new Intl.NumberFormat("vi-VN", {
@@ -120,6 +134,7 @@ function buildVoucherFilter(query = {}) {
   } else if (filter.status === "inactive") {
     find.status = "inactive";
   } else if (filter.status === "expired") {
+    find.status = { $ne: "inactive" };
     find.$or = [
       { status: "expired" },
       { end_date: { $lt: now } },

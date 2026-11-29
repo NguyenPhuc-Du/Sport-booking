@@ -220,12 +220,12 @@ block main
                     .vc-bar
                       .vc-bar-fill(style=`width: ${item.percentUsed}%`)
                   td
-                    if item.status == "active"
-                      span.vc-status hoạt động
+                    if item.status == "inactive"
+                      span.vc-status.vc-status-danger tạm ngưng
                     else if item.status == "expired"
-                      span.vc-status.vc-status-muted hết lượt
+                      span.vc-status.vc-status-muted #{item.status_label || "hết hạn"}
                     else
-                      span.vc-status.vc-status-danger ngưng
+                      span.vc-status hoạt động
                   td.text-end
                     .vc-actions
                       a.vc-btn-edit(href=`${prefixAdmin}/finance/edit/${item._id}`) Sửa

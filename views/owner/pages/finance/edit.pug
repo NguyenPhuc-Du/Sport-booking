@@ -164,7 +164,7 @@ block main
           - const isVoucherExpired = (voucher.end_date && new Date(voucher.end_date) < new Date()) || (voucher.quantity > 0 && voucher.used_count >= voucher.quantity)
           if isVoucherExpired
             small.sz-muted(style="color:#e11d48; display:block; margin-top:6px; font-size:12px")
-              | ℹ️ Voucher này hiện đang hết hạn hoặc hết lượt. Để kích hoạt lại, bạn hãy tăng giới hạn số lượt dùng hoặc gia hạn thời hạn chương trình.
+              | ℹ️ Lưu ý: Voucher này đã hết hạn thời gian hoặc đã hết lượt dùng. Để kích hoạt lại, bạn cần tăng giới hạn lượt dùng hoặc gia hạn thời gian chương trình.
 
         .vc-modal-foot
           a.vc-btn-cancel(
