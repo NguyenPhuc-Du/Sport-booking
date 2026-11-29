@@ -144,7 +144,10 @@ function buildVoucherFilter(query = {}) {
     filter.status = "";
   }
 
-  if (["court", "drink", "order"].includes(filter.apply_scope)) {
+  if (filter.apply_scope === "court") {
+    // Tiền sân là mặc định của hệ thống, bao gồm cả các voucher cũ chưa có trường apply_scope
+    find.apply_scope = { $in: ["court", null] };
+  } else if (["drink", "order"].includes(filter.apply_scope)) {
     find.apply_scope = filter.apply_scope;
   } else {
     filter.apply_scope = "";
@@ -156,7 +159,9 @@ function buildVoucherFilter(query = {}) {
     filter.discount_type = "";
   }
 
-  if (["all", "weekday", "weekend"].includes(filter.day_type)) {
+  if (filter.day_type === "all") {
+    find.day_type = { $in: ["all", null] };
+  } else if (["weekday", "weekend"].includes(filter.day_type)) {
     find.day_type = filter.day_type;
   } else {
     filter.day_type = "";
