@@ -6,10 +6,12 @@ const PREFIX = prefixAdmin.prefixOwner;
 
 module.exports.index = async (req, res) => {
   const userId = res.locals.user.id;
-  const venues = await facilities.getAllVenueByOwnerId(userId);
-  const countVenues = await facilities.countVenuesByOwner(userId);
-  const countCourts = await facilities.countCourtsByOwner(userId);
   const VenueSelected = req.query.id;
+  const [venues, countCourts] = await Promise.all([
+    facilities.getAllVenueByOwnerId(userId),
+    facilities.countCourtsByOwner(userId),
+  ]);
+  const countVenues = venues.length;
   const objectPagination = {
     currentPage: 1,
     limitPage: 4,
@@ -36,8 +38,10 @@ module.exports.index = async (req, res) => {
 
 module.exports.create = async (req, res) => {
   const userId = res.locals.user.id;
-  const venues = await facilities.getAllVenueByOwnerId(userId);
-  const type = await facilities.getAllCourtTypes();
+  const [venues, type] = await Promise.all([
+    facilities.getAllVenueByOwnerId(userId),
+    facilities.getAllCourtTypes(),
+  ]);
   res.render("owner/pages/facilities/create", {
     pageTitle: "Thêm mới sân con",
     activeMenu: "facilities",
@@ -48,9 +52,11 @@ module.exports.create = async (req, res) => {
 
 module.exports.edit = async (req, res) => {
   const userId = res.locals.user.id;
-  const venues = await facilities.getAllVenueByOwnerId(userId);
-  const type = await facilities.getAllCourtTypes();
-  const courts = await facilities.getOneCourtsById(req.params.id, userId);
+  const [venues, type, courts] = await Promise.all([
+    facilities.getAllVenueByOwnerId(userId),
+    facilities.getAllCourtTypes(),
+    facilities.getOneCourtsById(req.params.id, userId),
+  ]);
   if (!courts) {
     req.flash("error", "Không tìm thấy sân con");
     return res.redirect(`${PREFIX}/facilities`);
@@ -123,14 +129,20 @@ module.exports.editPost = async (req, res) => {
 
 module.exports.indexVenues = async (req, res) => {
   const userId = res.locals.user.id;
-  const countVenues = await facilities.countVenuesByOwner(userId);
-  const countCourts = await facilities.countCourtsByOwner(userId);
+  const [allVenues, countCourts] = await Promise.all([
+    facilities.getAllVenueByOwnerId(userId),
+    facilities.countCourtsByOwner(userId),
+  ]);
+  const countVenues = allVenues.length;
   const pagination = paginationHelper(
     { currentPage: 1, limitPage: 4 },
     req.query,
     countVenues,
   );
-  const venues = await facilities.findVenuesByOwnerId(userId, pagination);
+  const venues = allVenues.slice(
+    pagination.skipPage,
+    pagination.skipPage + pagination.limitPage,
+  );
   res.render("owner/pages/facilities/indexVenues", {
     pageTitle: "Cơ sở",
     activeMenu: "facilities",

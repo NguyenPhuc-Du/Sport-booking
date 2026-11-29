@@ -153,7 +153,6 @@ fun BookingsContent(
             // Filter Tabs
             val filters = listOf(
                 "all" to stringResource(R.string.bookings_tab_all, state.counts.all),
-                "pending_payment" to stringResource(R.string.bookings_tab_pending_payment, state.counts.pendingPayment),
                 "upcoming" to stringResource(R.string.bookings_tab_upcoming, state.counts.upcoming),
                 "completed" to stringResource(R.string.bookings_tab_completed, state.counts.completed),
                 "cancelled" to stringResource(R.string.bookings_tab_cancelled, state.counts.cancelled),

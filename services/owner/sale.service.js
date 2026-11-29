@@ -18,6 +18,7 @@ module.exports.getSaleCatalog = async (ownerId) => {
 
 module.exports.createWalkInSale = async (ownerId, body) => {
   const decremented = [];
+  let consumedVouchers = [];
   try {
     for (const item of body.items) {
       const updated = await Drink.findOneAndUpdate(
@@ -29,6 +30,14 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       decremented.push(item);
     }
 
+    const voucherCodes = String(body.voucherCode || "")
+      .split(",")
+      .map((c) => c.trim().toUpperCase())
+      .filter(Boolean);
+    if (voucherCodes.length) {
+      consumedVouchers = await consumeVoucherUses(voucherCodes);
+    }
+
     const sale = await Sale.create({
       code: `SLZ${Date.now()}`,
       venueId: body.venueId,
@@ -36,6 +45,9 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       guestName: body.guestName,
       guestPhone: body.guestPhone,
       items: body.items,
+      subtotal: Number(body.subtotal) || Number(body.amount) || 0,
+      discount: Number(body.discount) || 0,
+      voucherCode: body.voucherCode || "",
       amount: body.amount,
       paymentMethod: body.paymentMethod,
       status: "paid",
@@ -48,8 +60,18 @@ module.exports.createWalkInSale = async (ownerId, body) => {
     } catch (_) {}
     return sale;
   } catch (error) {
-    for (const item of decremented) {
-      await Drink.updateOne({ _id: item.drinkId }, { $inc: { stock: item.qty } });
+    if (decremented.length) {
+      await Drink.bulkWrite(
+        decremented.map((item) => ({
+          updateOne: {
+            filter: { _id: item.drinkId },
+            update: { $inc: { stock: item.qty } },
+          },
+        })),
+      );
+    }
+    if (consumedVouchers.length) {
+      await releaseVoucherUses(consumedVouchers);
     }
     throw error;
   } finally {

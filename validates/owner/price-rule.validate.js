@@ -1,10 +1,9 @@
 const mongoose = require("mongoose");
-const Venue = require("../../models/facilities.model");
-const Court = require("../../models/court.model");
 const PriceRule = require("../../models/price-rule.model");
+const facilityService = require("../../services/owner/facility.service");
 
 async function checkDuplicatedTime({
-  court,
+  courtIds,
   dayType,
   timeStart,
   timeEnd,
@@ -13,14 +12,14 @@ async function checkDuplicatedTime({
   const dayTypes =
     dayType === "all" ? ["weekday", "weekend", "all"] : [dayType, "all"];
   const query = {
-    court,
+    court: { $in: courtIds },
     status: "active",
     dayType: { $in: dayTypes },
     timeStart: { $lt: timeEnd },
     timeEnd: { $gt: timeStart },
   };
   if (excludeId) query._id = { $ne: excludeId };
-  return PriceRule.findOne(query);
+  return PriceRule.findOne(query).select("_id").lean();
 }
 
 function validatePriceRule({ isEdit } = {}) {
@@ -38,40 +37,38 @@ function validatePriceRule({ isEdit } = {}) {
       return res.redirect(req.get("Referrer"));
     }
 
-    const isRightVenue = await Venue.findOne({
-      _id: req.body.venueId,
-      owner_id: ownerId,
-      deleted: false,
-    });
+    const venues = await facilityService.getAllVenueByOwnerId(ownerId);
+    const isRightVenue = venues.find(
+      (item) => String(item._id) === String(req.body.venueId),
+    );
 
     if (!isRightVenue) {
       req.flash("error", "Cơ sở không tồn tại");
       return res.redirect(req.get("Referrer"));
     }
 
+    const allCourts = await facilityService.getCourtsByVenueIds(
+      venues.map((v) => v._id),
+    );
+    const venueCourts = allCourts.filter(
+      (item) => String(item.venue_id) === String(isRightVenue._id),
+    );
+
     let courtIds = [];
     let excludeId;
-    
+
     if (isEdit) {
       if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
         req.flash("error", "Bảng giá không tồn tại");
         return res.redirect(req.get("Referrer"));
       }
 
-      const priceRule = await PriceRule.findById(req.params.id).select("court");
-      const currentCourt = priceRule
-        ? await Court.findOne({
-            _id: priceRule.court,
-            deleted: false,
-          }).select("venue_id")
-        : null;
-      const ownsCurrent = currentCourt
-        ? await Venue.findOne({
-            _id: currentCourt.venue_id,
-            owner_id: ownerId,
-            deleted: false,
-          }).select("_id")
-        : null;
+      const priceRule = await PriceRule.findById(req.params.id)
+        .select("court")
+        .lean();
+      const ownsCurrent =
+        priceRule &&
+        allCourts.some((item) => String(item._id) === String(priceRule.court));
 
       if (!priceRule || !ownsCurrent) {
         req.flash("error", "Bảng giá không tồn tại");
@@ -86,11 +83,9 @@ function validatePriceRule({ isEdit } = {}) {
         return res.redirect(req.get("Referrer"));
       }
 
-      const isBelongToVenue = await Court.findOne({
-        _id: court,
-        venue_id: isRightVenue._id,
-        deleted: false,
-      });
+      const isBelongToVenue = venueCourts.find(
+        (item) => String(item._id) === String(court),
+      );
 
       if (!isBelongToVenue) {
         req.flash("error", "Sân con không tồn tại");
@@ -102,17 +97,12 @@ function validatePriceRule({ isEdit } = {}) {
       req.flash("error", "Vui lòng chọn sân");
       return res.redirect(req.get("Referrer"));
     } else {
-      const courts = await Court.find({
-        venue_id: isRightVenue._id,
-        deleted: false,
-      }).select("_id");
-
-      if (!courts.length) {
+      if (!venueCourts.length) {
         req.flash("error", "Cơ sở chưa có sân");
         return res.redirect(req.get("Referrer"));
       }
 
-      courtIds = courts.map((item) => item._id);
+      courtIds = venueCourts.map((item) => item._id);
     }
 
     if (!["all", "weekday", "weekend"].includes(dayType)) {
@@ -140,21 +130,19 @@ function validatePriceRule({ isEdit } = {}) {
       return res.redirect(req.get("Referrer"));
     }
 
-    for (const id of courtIds) {
-      const duplicated = await checkDuplicatedTime({
-        court: id,
-        dayType,
-        timeStart,
-        timeEnd,
-        excludeId,
-      });
-      if (duplicated) {
-        req.flash("error", "Khung giờ này đã có bảng giá");
-        return res.redirect(req.get("Referrer"));
-      }
+    const duplicated = await checkDuplicatedTime({
+      courtIds,
+      dayType,
+      timeStart,
+      timeEnd,
+      excludeId,
+    });
+    if (duplicated) {
+      req.flash("error", "Khung giờ này đã có bảng giá");
+      return res.redirect(req.get("Referrer"));
     }
     next();
-  }
+  };
 }
 module.exports.createPost = validatePriceRule();
 module.exports.editPatch = validatePriceRule({ isEdit: true });

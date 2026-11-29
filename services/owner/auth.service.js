@@ -2,17 +2,22 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const User = require("../../models/user.model");
 
-module.exports.login = async (email) => {
-  const user = await User.findOne({
-    email: email,
-    status: "active",
-  })
-    .select("-password_hash")
-    .lean();
+module.exports.login = async (email, preloadedUser = null) => {
+  const user =
+    preloadedUser ||
+    (await User.findOne({
+      email: email,
+      status: "active",
+      deleted_at: null,
+    })
+      .select("-password_hash")
+      .lean());
+
+  await User.updateOne({ _id: user._id }, { $set: { last_login_at: new Date() } });
 
   const recordUser = {
     id: user._id,
-    email: email,
+    email: user.email || email,
     phone: user.phone,
   };
 

@@ -418,19 +418,12 @@ async function createWalkIn(ownerId, body) {
     try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
     } catch (_) { }
+    return booking;
   } catch (error) {
     await releaseVoucherUses(consumed);
     if (error.code === 11000) throw fail("Khung giờ này đã có người đặt");
     throw error;
   }
-}
-
-async function ownedBooking(ownerId, code, statuses) {
-  return Booking.findOne({
-    code,
-    facilityId: { $in: venueIds(await venuesOf(ownerId)) },
-    status: { $in: statuses },
-  });
 }
 
 async function checkIn(ownerId, code) {
@@ -452,10 +445,9 @@ async function checkIn(ownerId, code) {
 }
 
 async function cancel(ownerId, code) {
-  const found = await ownedBooking(ownerId, code, ACTIVE);
-  if (!found) return { matchedCount: 0 };
+  const ids = venueIds(await venuesOf(ownerId));
   const booking = await Booking.findOneAndUpdate(
-    { _id: found._id, status: { $in: ACTIVE } },
+    { code, facilityId: { $in: ids }, status: { $in: ACTIVE } },
     { $set: { status: "cancelled", statusLabel: "ĐÃ HỦY" } },
     { returnDocument: "before" },
   );

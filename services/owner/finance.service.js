@@ -1,7 +1,7 @@
 const Voucher = require("../../models/finance.model");
 const Campaign = require("../../models/campaign.model");
-const Venues = require("../../models/facilities.model");
 const Drink = require("../../models/drink.model");
+const facilityService = require("./facility.service");
 
 const SCOPE_LABEL = {
   court: "Tiền sân",
@@ -198,8 +198,6 @@ module.exports.deleteCampaign = async (id, ownerId) => {
 };
 
 module.exports.countVoucherByCampaignId = async (campaignId, ownerId) => {
-  const campaign = await getOwnedCampaign(campaignId, ownerId);
-  if (!campaign) return 0;
   return Voucher.countDocuments({
     deleted: false,
     campaign_id: campaignId,
@@ -212,8 +210,6 @@ module.exports.getVouchersByCampaignId = async (
   ownerId,
   pagination,
 ) => {
-  const campaign = await getOwnedCampaign(campaignId, ownerId);
-  if (!campaign) return [];
   const vouchers = await Voucher.find({
     deleted: false,
     campaign_id: campaignId,
@@ -331,5 +327,5 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
 };
 
 module.exports.getOwnedVenues = async (ownerId) => {
-  return Venues.find({ deleted: false, owner_id: ownerId }).lean();
+  return facilityService.getAllVenueByOwnerId(ownerId);
 };

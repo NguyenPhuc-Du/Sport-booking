@@ -54,9 +54,10 @@ module.exports.edit = async (req, res) => {
   const priceRuleId = req.params.id;
   const listUrl = `${systemConfig.prefixOwner}/facilities/price-rules`;
 
-  const priceRule = await priceruleService.getPriceRuleById(priceRuleId);
-
-  const venues = await facilityService.getAllVenueByOwnerId(ownerId);
+  const [priceRule, venues] = await Promise.all([
+    priceruleService.getPriceRuleById(priceRuleId),
+    facilityService.getAllVenueByOwnerId(ownerId),
+  ]);
   const venueIds = venues.map((item) => item._id);
 
   const courts = await facilityService.getCourtsByVenueIds(venueIds);

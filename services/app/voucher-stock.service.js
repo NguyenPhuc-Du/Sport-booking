@@ -21,12 +21,12 @@ function parseCodes(input) {
 }
 
 async function restoreCodes(codes) {
-  for (const code of parseCodes(codes)) {
-    await Voucher.updateOne(
-      { code, used_count: { $gt: 0 } },
-      { $inc: { used_count: -1 } },
-    );
-  }
+  const unique = parseCodes(codes);
+  if (!unique.length) return;
+  await Voucher.updateMany(
+    { code: { $in: unique }, used_count: { $gt: 0 } },
+    { $inc: { used_count: -1 } },
+  );
 }
 
 async function reserveVouchers(rawCodes) {

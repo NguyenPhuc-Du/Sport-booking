@@ -52,4 +52,6 @@ const courtSchema = new mongoose.Schema(
   },
 );
 
+courtSchema.index({ venue_id: 1, deleted: 1, status: 1 });
+
 module.exports = mongoose.model("Court", courtSchema, "courts");

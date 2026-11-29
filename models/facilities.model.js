@@ -61,7 +61,8 @@ const venueSchema = new mongoose.Schema(
   },
 );
 
-venueSchema.index({ owner_id: 1 });
+venueSchema.index({ owner_id: 1, deleted: 1, status: 1 });
+venueSchema.index({ deleted: 1, status: 1, is_featured: -1, created_at: -1 });
 
 const Venue = mongoose.model("Venue", venueSchema, "venues");
 

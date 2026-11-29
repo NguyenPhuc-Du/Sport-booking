@@ -85,15 +85,15 @@ async function resolveSelection(body) {
 
   const hours = hoursOf(body);
   const startMin = toMinutes(body.time);
+  const [allSlots, drinkSnap] = await Promise.all([
+    slotService.buildSlots(pair.venue, pair.court._id, body.date),
+    drinkService.snapshotDrinks(pair.venue._id, body.drinks),
+  ]);
+  const slotByTime = new Map(allSlots.map((s) => [s.time, s]));
   const slots = [];
   for (let i = 0; i < hours; i += 1) {
     const time = slotService.fromMinutes(startMin + i * 60);
-    const slot = await slotService.findSlot(
-      pair.venue,
-      pair.court._id,
-      body.date,
-      time,
-    );
+    const slot = slotByTime.get(time);
     if (!slot)
       throw httpError(400, "Khung giờ không tồn tại hoặc chưa có bảng giá");
     if (!slot.available)
@@ -102,10 +102,7 @@ async function resolveSelection(body) {
   }
 
   const courtPrice = slots.reduce((sum, slot) => sum + slot.price, 0);
-  const { drinks, drinkTotal } = await drinkService.snapshotDrinks(
-    pair.venue._id,
-    body.drinks,
-  );
+  const { drinks, drinkTotal } = drinkSnap;
   const start = slots[0].time;
   const end = slotService.fromMinutes(startMin + hours * 60);
   const quote = await slotService.quotePrice({
@@ -149,8 +146,6 @@ async function create({ userId, body, ipAddr }) {
   if ((body.paymentMethod || "vnpay") !== "vnpay") {
     throw httpError(400, "Chỉ hỗ trợ thanh toán VNPay");
   }
-
-  await slotService.expireStablePending();
 
   // Idempotency guard: prevent duplicate bookings on double-tap or network retry
   const rawKey = String(body.idempotencyKey || "").trim();
@@ -246,8 +241,7 @@ async function retryPayment({ userId, code, ipAddr }) {
   }
 
   const { paymentUrl } = await paymentService.createAttempt({ booking, ipAddr });
-  const fresh = await Booking.findById(booking._id);
-  return { booking: publicBooking(fresh || booking), paymentUrl };
+  return { booking: publicBooking(booking), paymentUrl };
 }
 
 async function list(userId, filter = "all") {
@@ -255,10 +249,15 @@ async function list(userId, filter = "all") {
 
   await slotService.expireStablePending();
   await slotService.completePastBookings({ userId });
-  const all = await Booking.find({ userId }).sort({ createdAt: -1 });
+  const all = await Booking.find({
+    userId,
+    status: { $ne: "pending_payment" },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
   const counts = {
     all: all.length,
-    pendingPayment: all.filter((b) => b.status === "pending_payment").length,
+    pendingPayment: 0,
     upcoming: all.filter((b) => b.status === "upcoming").length,
     completed: all.filter((b) => b.status === "completed").length,
     cancelled: all.filter((b) => b.status === "cancelled").length,
@@ -283,7 +282,7 @@ async function cancel(userId, code, ipAddr = "127.0.0.1") {
     { userId, code, status: { $in: ["upcoming", "pending_payment"] } },
     { $set: { status: "cancelled", statusLabel: "ĐÃ HỦY" } },
     { returnDocument: "before" },
-  );
+  ).lean();
   if (!previous) throw httpError(400, "Không thể hủy đơn này");
 
   await drinkService.releaseDrinks(previous._id);
@@ -298,9 +297,16 @@ async function cancel(userId, code, ipAddr = "127.0.0.1") {
     await dash.invalidateByFacilityId(previous.facilityId);
   } catch (_) {}
 
-  const updated = await Booking.findById(previous._id);
+  const updated = {
+    ...previous,
+    status: "cancelled",
+    statusLabel: "ĐÃ HỦY",
+    refundAmount: refund.amount,
+    refundPercent: refund.percent,
+    refundStatus: refund.status,
+  };
   return {
-    booking: publicBooking(updated || previous),
+    booking: publicBooking(updated),
     refund,
   };
 }

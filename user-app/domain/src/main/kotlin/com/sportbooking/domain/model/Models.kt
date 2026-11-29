@@ -231,6 +231,8 @@ data class Review(
     val rating: Int,
     val text: String,
     val createdAt: String = "",
+    val ownerReply: String? = null,
+    val ownerReplyAt: String? = null,
 )
 
 data class Profile(

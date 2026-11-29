@@ -13,11 +13,14 @@ const index = asyncHandler(async (req, res) => {
 
 const edit = asyncHandler(async (req, res) => {
   try {
-    const data = await roleService.matrix(req.params.id);
+    const [data, otherRoles] = await Promise.all([
+      roleService.matrix(req.params.id),
+      roleService.choices(),
+    ]);
     return res.render("admin/pages/platform/role-form", {
       pageTitle: data.role.name,
       activeMenu: "roles",
-      otherRoles: await roleService.choices(),
+      otherRoles,
       ...data,
     });
   } catch (error) {

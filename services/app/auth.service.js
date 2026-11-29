@@ -12,7 +12,7 @@ const MAX_ATTEMPTS = 5;
 const PURPOSES = ["register", "reset_password"];
 const STAFF_ROLES = ["OWNER", "ADMIN", "SUPER_ADMIN"]; // dùng nhờ bên app
 
-const CUSTOMER = { role: { $nin: STAFF_ROLES } };
+const CUSTOMER = { role: { $nin: STAFF_ROLES }, deleted_at: null };
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -184,12 +184,13 @@ async function login(body) {
 
   const matched = await bcrypt.compare(password, user.password_hash || "");
   if (!matched) throw httpError(401, "Mật khẩu không chính xác");
+  await User.updateOne({ _id: user._id }, { $set: { last_login_at: new Date() } });
   return user;
 }
 
 async function me(userId) {
-  const user = await User.findById(userId);
-  if (!user || user.status === "inactive" || STAFF_ROLES.includes(user.role)) {
+  const user = await User.findById(userId).select("-password_hash").lean();
+  if (!user || user.deleted_at || user.status === "inactive" || STAFF_ROLES.includes(user.role)) {
     throw httpError(401, "Phiên đăng nhập không hợp lệ");
   }
   return user;

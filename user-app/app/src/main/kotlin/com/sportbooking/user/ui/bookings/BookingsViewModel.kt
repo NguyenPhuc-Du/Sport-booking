@@ -115,13 +115,18 @@ class BookingsViewModel @Inject constructor(
             }
             when (val result = getBookings(filter)) {
                 is DomainResult.Success -> _state.update {
+                    val visibleBookings = result.data.bookings.filter { b -> b.status != "pending_payment" }
+                    val counts = result.data.counts
+                    val adjustedAll = (counts.upcoming + counts.completed + counts.cancelled)
+                        .takeIf { it > 0 || counts.pendingPayment > 0 }
+                        ?: counts.all
                     it.copy(
                         loading = false,
                         workingCode = null,
                         payingCode = null,
                         reviewingCode = null,
-                        counts = result.data.counts,
-                        bookings = result.data.bookings,
+                        counts = counts.copy(all = adjustedAll, pendingPayment = 0),
+                        bookings = visibleBookings,
                     )
                 }
                 is DomainResult.Failure -> _state.update {

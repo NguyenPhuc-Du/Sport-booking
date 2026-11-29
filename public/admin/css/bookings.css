@@ -29,11 +29,76 @@
   background: #34d399;
 }
 
-.sz-date-note {
-  margin: 6px 0 0;
-  color: #64748b;
+.sz-date-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: 16px 22px;
+}
+
+.sz-date-picker-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+}
+
+.sz-date-picker-group .sz-label {
+  margin-bottom: 0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
+  color: #475569;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.sz-date-input {
+  width: 240px;
+  max-width: 100%;
+  height: 42px;
+}
+
+.sz-date-note-pill {
+  flex: 1;
+  min-width: 280px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f0fdf4, #ecfdf5);
+  border: 1px solid #bbf7d0;
+}
+
+.sz-date-note-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #d1fae5;
+  color: #047857;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.sz-date-note-body strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #065f46;
+  line-height: 1.3;
+}
+
+.sz-date-note {
+  margin: 2px 0 0;
+  color: #047857;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .sz-timeline-wrap {
@@ -581,13 +646,55 @@ body.bk-modal-open {
   font-size: 13px;
 }
 
+.bk-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eef3f0;
+}
+
+.bk-day-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bk-day-summary-pill strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #047857;
+}
+
+.bk-count-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #059669;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
 .bk-bill-filter {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 14px;
+  gap: 14px 16px;
   align-items: end;
   width: 100%;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  background: #f8fbf9;
+  border: 1px solid #e2ece7;
+  border-radius: 16px;
 }
 
 .bk-bill-filter .bk-span-2 {
@@ -599,28 +706,70 @@ body.bk-modal-open {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  font-size: 11px;
+  margin: 0;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: .4px;
-  color: var(--muted);
+  letter-spacing: 0.2px;
+  color: #475569;
+}
+
+.bk-search-box {
+  position: relative;
+  width: 100%;
+}
+
+.bk-search-box i {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.bk-search-box .sz-input {
+  padding-left: 36px;
 }
 
 .bk-bill-filter .sz-input {
   width: 100%;
   height: 42px;
   min-width: 0;
+  border-radius: 11px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.bk-bill-filter .sz-input:focus {
+  outline: none;
+  border-color: var(--green-2);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+}
+
+.bk-filter-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding-top: 12px;
+  margin-top: 2px;
+  border-top: 1px dashed #d5e3dc;
 }
 
 .bk-filter-actions {
-  grid-column: 3 / -1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .bk-filter-actions .sz-btn {
-  width: 100%;
-  height: 42px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 11px;
   justify-content: center;
   white-space: nowrap;
 }
@@ -638,14 +787,33 @@ body.bk-modal-open {
   }
 
   .bk-bill-filter .bk-span-2,
-  .bk-filter-actions {
+  .bk-filter-foot {
     grid-column: 1 / -1;
   }
 }
 
+@media (max-width: 575px) {
+  .bk-bill-filter {
+    grid-template-columns: 1fr;
+  }
+
+  .bk-filter-actions {
+    width: 100%;
+  }
+
+  .bk-filter-actions .sz-btn {
+    flex: 1;
+  }
+}
+
 .bk-day-count {
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.bk-day-count strong {
   color: var(--green-dark);
-  font-size: 13px;
   font-weight: 800;
 }
 

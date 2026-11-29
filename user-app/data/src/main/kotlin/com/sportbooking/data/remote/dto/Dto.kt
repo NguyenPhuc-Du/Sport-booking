@@ -262,6 +262,8 @@ data class ReviewDto(
     val rating: Int,
     val text: String,
     val createdAt: String? = null,
+    val ownerReply: String? = null,
+    val ownerReplyAt: String? = null,
 )
 
 data class UpsertReviewRequest(

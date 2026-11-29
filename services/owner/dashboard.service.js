@@ -16,6 +16,7 @@ const BOOKING_DASH_FIELDS =
 function invalidateOwnerDashboard(ownerId) {
   if (!ownerId) return;
   cache.forget(`owner:dash:${ownerId}`);
+  cache.forget(`owner:report:${ownerId}`);
 }
 
 async function invalidateByFacilityId(facilityId) {
@@ -34,8 +35,8 @@ function facilityMatch(venueIds) {
   const objectIds = asObjectIds(venueIds);
   return { $in: [...objectIds, ...objectIds.map(String)] };
 }
-const ACTIVE_STATUSES = ["pending_payment", "upcoming", "completed"];
-const PAID_STATUSES = ["upcoming", "completed"];
+const ACTIVE_STATUSES = ["pending_payment", "upcoming", "completed", "confirmed"];
+const PAID_STATUSES = ["upcoming", "completed", "confirmed"];
 const HOURS = ["06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21"];
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const PEAKS = [
@@ -231,10 +232,16 @@ return `${venues.length} cơ sở`;
 async function loadBookings(venueIds, from, to) {
   const ids = asObjectIds(venueIds);
   if (!ids.length) return [];
+  const fromDate = new Date(`${from}T00:00:00+07:00`);
+  const toDate = new Date(`${to}T23:59:59.999+07:00`);
   return Booking.find({
     facilityId: facilityMatch(ids),
-    date: { $gte: from, $lte: to },
     status: { $in: ACTIVE_STATUSES },
+    $or: [
+      { date: { $gte: from, $lte: to } },
+      { paidAt: { $gte: fromDate, $lte: toDate } },
+      { createdAt: { $gte: fromDate, $lte: toDate } },
+    ],
   })
     .select(BOOKING_DASH_FIELDS)
     .populate("userId", "fullName role phone")
@@ -416,10 +423,21 @@ function buildAmountSeries(entries, from, to, range) {
     value: Number((paidByDate.get(date) / 1_000_000).toFixed(2)),
   }));
 }
+function bookingEffectiveDate(booking, from, to) {
+  if (booking.date && booking.date >= from && booking.date <= to) {
+    return booking.date;
+  }
+  const ts = booking.paidAt || booking.createdAt;
+  if (ts) {
+    const key = vietnamDateKey(ts);
+    if (key >= from && key <= to) return key;
+  }
+  return booking.date || "";
+}
 function buildChartData(bookings, from, to, range) {
   return buildAmountSeries(
     bookings.filter(isPaid).map((booking) => ({
-      date: booking.date,
+      date: bookingEffectiveDate(booking, from, to),
       amount: Number(booking.amount || 0),
     })),
     from,
@@ -496,7 +514,11 @@ async function computeOverview(ownerId, rangeKey) {
   const fillPct = peakFill(bookings, { start: 6, end: 22 }, activeCourts, dayCount);
   const goldenPct = peakFill(bookings, { start: 17, end: 22 }, activeCourts, dayCount);
   const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
-  const todayBookings = bookings.filter((booking) => booking.date === today).length;
+  const todayBookings = bookings.filter(
+    (booking) =>
+      booking.date === today ||
+      (booking.createdAt && vietnamDateKey(booking.createdAt) === today),
+  ).length;
   const topCourts = buildTopCourts(courts, bookings, dayCount);
     return {
       range,
