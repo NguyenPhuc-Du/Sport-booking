@@ -6,7 +6,8 @@ const User = require("../../models/user.model");
 const facilityService = require("./facility.service");
 const { nowInVietnam, expireStablePending, quotePrice } = require("../app/slot.service");
 const {
-  advanceDateMax, listUsableVouchers, assertVoucherScopes, consumeVoucherUses, releaseVoucherUses,
+  advanceDateMax, listUsableVouchers, assertVoucherScopes, assertVoucherCapacity,
+  consumeVoucherUses, releaseVoucherUses,
 } = require("./walkin-voucher.service");
 const cache = require("../../helpers/memory-cache");
 const ledger = require("../admin/ledger.service");
@@ -346,9 +347,30 @@ function listWalkInVouchers(ownerId) {
   return venuesOf(ownerId).then((venues) => listUsableVouchers(venueIds(venues)));
 }
 
-function readWalkIn(body) {
-  const courtId = String(body.court || "").trim();
+function readClock(value, kind) {
+  const match = String(value || "").trim().match(/^(\d{2}):(\d{2})/);
+  const clock = match ? `${match[1]}:${match[2]}` : "";
+  if (kind === "start") {
+    need(/^(0[6-9]|1\d|2[01]):00$/.test(clock), "Giờ bắt đầu không hợp lệ");
+  } else {
+    need(/^(0[7-9]|1\d|2[0-2]):00$/.test(clock), "Giờ kết thúc không hợp lệ");
+  }
+  return clock;
+}
+
+function readSlot(raw, limits) {
+  const courtId = String((raw && (raw.court || raw.courtId)) || "").trim();
   need(mongoose.Types.ObjectId.isValid(courtId), "Vui lòng chọn sân");
+  const timeStart = readClock(raw && raw.timeStart, "start");
+  const timeEnd = readClock(raw && raw.timeEnd, "end");
+  need(timeEnd > timeStart, "Giờ kết thúc phải sau giờ bắt đầu");
+  if (timeStart < limits.startMin) {
+    throw fail(`Khung ${timeStart} đã qua giờ. Chỉ được đặt từ ${limits.startMin} trở đi`);
+  }
+  return { courtId, timeStart, timeEnd };
+}
+
+function readWalkIn(body) {
   const posted = String(body.date || "");
   const { date, dateMax } = resolveDate(posted);
   if (posted !== date) {
@@ -357,23 +379,34 @@ function readWalkIn(body) {
     if (iso && posted < date) throw fail("Không thể đặt sân trong quá khứ");
     throw fail("Ngày đặt không hợp lệ");
   }
-  const startMatch = String(body.timeStart || "").trim().match(/^(\d{2}):(\d{2})/);
-  const endMatch = String(body.timeEnd || "").trim().match(/^(\d{2}):(\d{2})/);
-  const timeStart = startMatch ? `${startMatch[1]}:${startMatch[2]}` : "";
-  const timeEnd = endMatch ? `${endMatch[1]}:${endMatch[2]}` : "";
-  need(/^(0[6-9]|1\d|2[01]):00$/.test(timeStart), "Giờ bắt đầu không hợp lệ");
-  need(/^(0[7-9]|1\d|2[0-2]):00$/.test(timeEnd) && timeEnd > timeStart, "Giờ kết thúc phải sau giờ bắt đầu");
   const limits = walkInLimits(date);
   if (!limits.allowed) throw fail(limits.reason);
-  if (timeStart < limits.startMin) {
-    throw fail(`Khung ${timeStart} đã qua giờ. Chỉ được đặt từ ${limits.startMin} trở đi`);
+
+  let rawSlots = null;
+  if (body.slots != null && String(body.slots).trim() !== "") {
+    try {
+      rawSlots = typeof body.slots === "string" ? JSON.parse(body.slots) : body.slots;
+    } catch (error) {
+      throw fail("Danh sách sân không hợp lệ");
+    }
+    need(Array.isArray(rawSlots) && rawSlots.length, "Vui lòng chọn ít nhất một sân");
+  } else {
+    rawSlots = [{ court: body.court, timeStart: body.timeStart, timeEnd: body.timeEnd }];
   }
+  need(rawSlots.length <= 20, "Mỗi lần chỉ đặt tối đa 20 sân");
+  const slots = rawSlots.map((slot) => readSlot(slot, limits));
+  const seen = new Set();
+  slots.forEach((slot) => {
+    need(!seen.has(slot.courtId), "Mỗi sân chỉ đặt một khoảng giờ trong cùng một lần");
+    seen.add(slot.courtId);
+  });
+
   const customer = String(body.customer || "").trim();
   const phone = String(body.phone || "").replace(/\D/g, "");
   need(customer, "Vui lòng nhập tên khách");
   need(/^0\d{9}$/.test(phone), "Số điện thoại phải gồm 10 số và bắt đầu bằng 0");
   return {
-    courtId, date, timeStart, timeEnd, customer, phone,
+    slots, date, customer, phone,
     paymentMethod: body.paymentMethod === "cash" ? "cash" : "vnpay",
     voucherCodes: [...new Set(
       ["voucherCourt", "voucherOrder"].map((field) => String(body[field] || "").trim().toUpperCase()).filter(Boolean),
@@ -381,81 +414,118 @@ function readWalkIn(body) {
   };
 }
 
+function bookingCode(index) {
+  return `SPZ${Date.now()}${String(index).padStart(2, "0")}`;
+}
+
 async function createWalkIn(ownerId, body) {
   const input = readWalkIn(body);
   const venues = await venuesOf(ownerId);
-  const court = await Court.findOne({
-    _id: input.courtId,
-    venue_id: { $in: venueIds(venues) },
-    deleted: { $ne: true },
-    status: "active",
-  }).lean();
-  need(court, "Sân không tồn tại hoặc đang bảo trì");
-
-  const dayType = dayTypeOf(input.date);
-  const courtPrice = quoteRange(
-    await loadRules(`price:${court._id}:${dayType}`, dayType, { court: court._id }, "timeStart timeEnd pricePerHour"),
-    input.timeStart,
-    input.timeEnd,
+  const ownedVenueIds = venueIds(venues);
+  await assertVoucherScopes(
+    input.voucherCodes,
+    ["court", "order", "account"],
+    "Đặt sân tại quầy chỉ áp dụng voucher tiền sân, hoá đơn hoặc tài khoản",
   );
-  need(courtPrice != null, "Khung giờ chưa có bảng giá");
-  await assertVoucherScopes(input.voucherCodes, ["court", "order", "account"], "Đặt sân tại quầy chỉ áp dụng voucher tiền sân, hoá đơn hoặc tài khoản");
-  const quote = await quotePrice({
-    courtPrice, drinks: [], drinkTotal: 0, date: input.date, timeStart: input.timeStart,
-    venueId: court.venue_id, voucherCodes: input.voucherCodes,
-  });
-
-  await expireStablePending();
-  const overlap = await Booking.findOne({
-    courtId: court._id,
-    date: input.date,
-    status: { $in: ACTIVE },
-    timeStart: { $lt: input.timeEnd },
-    timeEnd: { $gt: input.timeStart },
-  }).select("_id").lean();
-  need(!overlap, "Khung giờ này đã có người đặt");
+  await assertVoucherCapacity(input.voucherCodes, input.slots.length);
 
   const user = await User.findOne({ phone: input.phone }).select("_id").lean();
-  const venue = venues.find((item) => String(item._id) === String(court.venue_id));
-  const consumed = await consumeVoucherUses(quote.voucherCodes);
-  try {
-    const booking = await Booking.create({
-      ...(user ? { userId: user._id } : {}),
-      guestName: input.customer,
-      guestPhone: input.phone,
-      code: `SPZ${Date.now()}`,
-      status: "upcoming",
-      statusLabel: "SẮP DIỄN RA",
-      facilityId: court.venue_id,
-      facilityName: venue ? venue.name : "",
+  const dayType = dayTypeOf(input.date);
+  await expireStablePending();
+
+  const prepared = [];
+  for (const slot of input.slots) {
+    const court = await Court.findOne({
+      _id: slot.courtId,
+      venue_id: { $in: ownedVenueIds },
+      deleted: { $ne: true },
+      status: "active",
+    }).lean();
+    need(court, "Sân không tồn tại hoặc đang bảo trì");
+
+    const courtPrice = quoteRange(
+      await loadRules(`price:${court._id}:${dayType}`, dayType, { court: court._id }, "timeStart timeEnd pricePerHour"),
+      slot.timeStart,
+      slot.timeEnd,
+    );
+    need(courtPrice != null, `Sân ${court.name} chưa có bảng giá cho khung giờ đã chọn`);
+
+    const overlap = await Booking.findOne({
       courtId: court._id,
-      courtName: court.name,
       date: input.date,
-      timeStart: input.timeStart,
-      timeEnd: input.timeEnd,
-      time: `${input.timeStart} - ${input.timeEnd}`,
+      status: { $in: ACTIVE },
+      timeStart: { $lt: slot.timeEnd },
+      timeEnd: { $gt: slot.timeStart },
+    }).select("_id").lean();
+    need(!overlap, `Sân ${court.name} đã có người đặt trong khung giờ này`);
+
+    const quote = await quotePrice({
       courtPrice,
-      discount: quote.discount,
-      amount: quote.amount,
-      voucherCode: quote.voucherCode || "",
-      paymentMethod: input.paymentMethod,
-      paidAt: new Date(),
-      bookedAt: new Intl.DateTimeFormat("vi-VN").format(new Date()),
+      drinks: [],
+      drinkTotal: 0,
+      date: input.date,
+      timeStart: slot.timeStart,
+      venueId: court.venue_id,
+      courtId: court._id,
+      userId: user ? user._id : null,
+      voucherCodes: input.voucherCodes,
     });
+    const venue = venues.find((item) => String(item._id) === String(court.venue_id));
+    prepared.push({ slot, court, venue, courtPrice, quote });
+  }
+
+  const created = [];
+  const consumed = [];
+  try {
+    for (let index = 0; index < prepared.length; index += 1) {
+      const item = prepared[index];
+      const used = await consumeVoucherUses(item.quote.voucherCodes, user ? user._id : null);
+      consumed.push(...used);
+      const booking = await Booking.create({
+        ...(user ? { userId: user._id } : {}),
+        guestName: input.customer,
+        guestPhone: input.phone,
+        code: bookingCode(index),
+        status: "upcoming",
+        statusLabel: "SẮP DIỄN RA",
+        facilityId: item.court.venue_id,
+        facilityName: item.venue ? item.venue.name : "",
+        courtId: item.court._id,
+        courtName: item.court.name,
+        date: input.date,
+        timeStart: item.slot.timeStart,
+        timeEnd: item.slot.timeEnd,
+        time: `${item.slot.timeStart} - ${item.slot.timeEnd}`,
+        courtPrice: item.courtPrice,
+        discount: item.quote.discount,
+        amount: item.quote.amount,
+        voucherCode: item.quote.voucherCode || "",
+        paymentMethod: input.paymentMethod,
+        paidAt: new Date(),
+        bookedAt: new Intl.DateTimeFormat("vi-VN").format(new Date()),
+      });
+      created.push(booking);
+    }
+  } catch (error) {
+    await releaseVoucherUses(consumed);
+    if (created.length) {
+      await Booking.deleteMany({ _id: { $in: created.map((booking) => booking._id) } });
+    }
+    if (error.code === 11000) throw fail("Khung giờ này đã có người đặt");
+    throw error;
+  }
+
+  for (const booking of created) {
     try {
       await ledger.recordPaidBooking(booking);
     } catch (error) {
       console.error(error);
     }
-    try {
-      require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-    } catch (_) { }
-    return booking;
-  } catch (error) {
-    await releaseVoucherUses(consumed);
-    if (error.code === 11000) throw fail("Khung giờ này đã có người đặt");
-    throw error;
   }
+  try {
+    require("./dashboard.service").invalidateOwnerDashboard(ownerId);
+  } catch (_) { }
+  return created;
 }
 
 async function checkIn(ownerId, code) {

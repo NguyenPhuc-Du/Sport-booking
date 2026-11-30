@@ -465,7 +465,7 @@ body.bk-modal-open {
 }
 
 .bk-walkin-card {
-  width: min(520px, 100%);
+  width: min(640px, 100%);
   padding: 22px 22px 18px;
 }
 
@@ -477,13 +477,83 @@ body.bk-modal-open {
 }
 
 .bk-walkin-summary {
-  margin: 0 36px 14px 0;
+  margin: 0 0 16px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #ecfdf5;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bk-walkin-summary.is-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 228px;
+  padding: 0;
+  overflow: auto;
+  background: transparent;
+}
+
+.bk-bill {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid #d1fae5;
+  border-radius: 12px;
+  background: #f0fdf4;
+}
+
+.bk-bill-no {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 999px;
+  background: #059669;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bk-bill-name {
+  display: block;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.bk-bill-meta {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.bk-bill-price {
   color: #047857;
   font-size: 13px;
   font-weight: 800;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bk-bill-price b {
+  font-weight: 800;
+}
+
+.bk-bill-cut {
+  display: block;
+  margin-top: 2px;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .bk-walkin-grid {

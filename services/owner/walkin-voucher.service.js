@@ -106,6 +106,26 @@ async function listUsableVouchers(venueIds) {
     });
 }
 
+async function assertVoucherCapacity(codes, times) {
+  const unique = [...new Set((codes || []).filter(Boolean))];
+  const count = Number(times) || 1;
+  if (!unique.length || count <= 1) return;
+  const docs = await Voucher.find({ code: { $in: unique }, deleted: false })
+    .select("code quantity used_count apply_scope")
+    .lean();
+  for (const code of unique) {
+    const doc = docs.find((item) => item.code === code);
+    if (!doc) throw fail(`Mã ${code} không hợp lệ`);
+    if (doc.apply_scope === "account") {
+      throw fail(`Mã ${code} chỉ dùng 1 lần cho mỗi tài khoản, không áp dụng khi đặt nhiều sân`);
+    }
+    const left = Math.max(0, (Number(doc.quantity) || 0) - (Number(doc.used_count) || 0));
+    if (left < count) {
+      throw fail(`Mã ${code} chỉ còn ${left} lượt, không đủ cho ${count} sân`);
+    }
+  }
+}
+
 async function assertVoucherScopes(codes, allowed, message) {
   const unique = [...new Set((codes || []).filter(Boolean))];
   if (!unique.length) return;
@@ -120,12 +140,14 @@ async function assertVoucherScopes(codes, allowed, message) {
 }
 
 async function releaseVoucherUses(codes) {
-  const unique = [...new Set((codes || []).filter(Boolean))];
-  if (!unique.length) return;
-  await Voucher.updateMany(
-    { code: { $in: unique }, used_count: { $gt: 0 } },
-    { $inc: { used_count: -1 } },
-  );
+  const list = (codes || []).filter(Boolean);
+  if (!list.length) return;
+  const counts = new Map();
+  list.forEach((code) => counts.set(code, (counts.get(code) || 0) + 1));
+  await Promise.all([...counts.entries()].map(([code, times]) => Voucher.updateOne(
+    { code, used_count: { $gte: times } },
+    { $inc: { used_count: -times } },
+  )));
 }
 
 async function consumeVoucherUses(codes, userId = null) {
@@ -173,6 +195,7 @@ module.exports = {
   advanceDateMax,
   listUsableVouchers,
   assertVoucherScopes,
+  assertVoucherCapacity,
   consumeVoucherUses,
   releaseVoucherUses,
 };

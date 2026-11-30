@@ -1,5 +1,5 @@
 (function () {
-  var IDLE_HINT = "Bấm các ô trống liền nhau trên cùng một sân. 08 → 09 → 10 được, 08 → 10 thì không.";
+  var IDLE_HINT = "Có thể chọn nhiều sân cùng lúc. Trên mỗi sân, các ô phải liền nhau (08 → 09 → 10). Mỗi sân tạo một bill riêng.";
   var modal = document.getElementById("bookingModal");
   var walkIn = document.getElementById("walkInModal");
   var pickBar = document.getElementById("pickBar");
@@ -73,23 +73,39 @@
     return true;
   }
 
-  function sortedHours() {
-    return selected.map(function (item) { return item.hour; }).sort(function (a, b) { return a - b; });
+  function hoursOf(court) {
+    return selected
+      .filter(function (item) { return item.court === court; })
+      .map(function (item) { return item.hour; })
+      .sort(function (a, b) { return a - b; });
   }
 
-  function selectionRange() {
-    if (!selected.length) return null;
-    var court = selected[0].court;
-    if (selected.some(function (item) { return item.court !== court; })) return null;
-    var hours = sortedHours();
-    if (!isContiguous(hours)) return null;
-    return {
-      court: court,
-      label: selected[0].label,
-      start: pad(hours[0]) + ":00",
-      end: pad(hours[hours.length - 1] + 1) + ":00",
-      count: hours.length,
-    };
+  function selectionRanges() {
+    if (!selected.length) return [];
+    var order = [];
+    var byCourt = {};
+    selected.forEach(function (item) {
+      if (!byCourt[item.court]) {
+        byCourt[item.court] = item;
+        order.push(item.court);
+      }
+    });
+    var ranges = [];
+    for (var i = 0; i < order.length; i += 1) {
+      var court = order[i];
+      var hours = hoursOf(court);
+      if (!isContiguous(hours)) return null;
+      var sample = byCourt[court];
+      ranges.push({
+        court: court,
+        label: sample.label,
+        venue: sample.venue || "",
+        start: pad(hours[0]) + ":00",
+        end: pad(hours[hours.length - 1] + 1) + ":00",
+        count: hours.length,
+      });
+    }
+    return ranges;
   }
 
   function hourCovered(courtId, hour) {
@@ -138,24 +154,37 @@
 
   function refreshBar() {
     paint();
-    var range = selectionRange();
-    var priced = range ? quoteSelection(range) : null;
-    if (pickBook) pickBook.disabled = !(priced && priced.ok);
-    if (!range) {
+    var ranges = selectionRanges();
+    var quotes = ranges ? ranges.map(quoteSelection) : [];
+    var pricedOk = ranges && ranges.length && quotes.every(function (quote) { return quote.ok; });
+    if (pickBook) pickBook.disabled = !pricedOk;
+    if (!ranges || !ranges.length) {
       if (pickTitle) pickTitle.textContent = "Chọn ô giờ trên sơ đồ";
       if (!hintLock && pickHint) {
         pickBar.classList.remove("is-bad");
-        pickHint.textContent = allowed ? IDLE_HINT : (pickBar.dataset.reason || "Không thể đặt sân cho ngày này.");
+        pickHint.textContent = !ranges
+          ? "Trên mỗi sân, các ô phải liền nhau."
+          : (allowed ? IDLE_HINT : (pickBar.dataset.reason || "Không thể đặt sân cho ngày này."));
       }
       return;
     }
-    if (pickTitle) pickTitle.textContent = range.label + " · " + range.start + " – " + range.end;
+    if (pickTitle) {
+      pickTitle.textContent = ranges.length === 1
+        ? ranges[0].label + " · " + ranges[0].start + " – " + ranges[0].end
+        : "Đã chọn " + ranges.length + " sân";
+    }
     if (hintLock) return;
-    pickBar.classList.toggle("is-bad", !priced.ok);
+    var failed = quotes.find(function (quote) { return !quote.ok; });
+    pickBar.classList.toggle("is-bad", !!failed);
     if (pickHint) {
-      pickHint.textContent = priced.ok
-        ? "Đã chọn " + range.count + " giờ liên tiếp (" + range.start + "–" + range.end + ")."
-        : priced.message;
+      if (failed) {
+        pickHint.textContent = failed.message;
+        return;
+      }
+      var total = quotes.reduce(function (sum, quote) { return sum + quote.total; }, 0);
+      pickHint.textContent = ranges.length === 1
+        ? "Đã chọn " + ranges[0].count + " giờ liên tiếp (" + ranges[0].start + "–" + ranges[0].end + ")."
+        : "Đã chọn " + ranges.length + " sân, mỗi sân một bill. Tổng tiền sân " + formatMoney(total) + ".";
     }
   }
 
@@ -227,35 +256,30 @@
     refreshBar();
   }
 
-  function addHour(court, label, hour) {
+  function addHour(court, label, hour, venue) {
     if (hourHasStarted(hour)) {
       setError(pastSlotMessage());
       return false;
     }
-    if (!selected.length) {
-      selected.push({ court: court, label: label, hour: hour });
-      hintLock = false;
-      refreshBar();
-      return true;
+    var hours = hoursOf(court);
+    if (hours.indexOf(hour) !== -1) return true;
+    if (hours.length) {
+      var min = hours[0];
+      var max = hours[hours.length - 1];
+      if (hour !== min - 1 && hour !== max + 1) {
+        refreshBar();
+        setError("Trên mỗi sân, các ô phải liền nhau, không được ngắt khoảng.");
+        return false;
+      }
     }
-    if (selected[0].court !== court) return false;
-    if (selected.some(function (item) { return item.hour === hour; })) return true;
-    var hours = sortedHours();
-    var min = hours[0];
-    var max = hours[hours.length - 1];
-    if (hour !== min - 1 && hour !== max + 1) {
-      refreshBar();
-      setError("Các ô phải liền nhau, không được ngắt khoảng.");
-      return false;
-    }
-    selected.push({ court: court, label: label, hour: hour });
+    selected.push({ court: court, label: label, hour: hour, venue: venue || "" });
     hintLock = false;
     refreshBar();
     return true;
   }
 
   function removeEndpoint(court, hour) {
-    var hours = sortedHours();
+    var hours = hoursOf(court);
     if (hour !== hours[0] && hour !== hours[hours.length - 1]) {
       refreshBar();
       setError("Không bỏ ô ở giữa khoảng đã chọn. Bỏ từ hai đầu hoặc bấm Bỏ chọn.");
@@ -274,26 +298,19 @@
     var court = btn.dataset.court;
     var label = btn.dataset.label;
     var hour = Number(btn.dataset.hour);
-    if (selected.length && selected[0].court !== court) {
-      selected = [{ court: court, label: label, hour: hour }];
-      hintLock = false;
-      refreshBar();
-      return;
-    }
     if (selected.some(function (item) { return item.court === court && item.hour === hour; })) {
       if (!removeEndpoint(court, hour)) flash(btn);
       return;
     }
-    if (!addHour(court, label, hour)) flash(btn);
+    if (!addHour(court, label, hour, btn.dataset.venue)) flash(btn);
   }
 
   function commitStart(btn) {
     if (btn.disabled) return false;
     var court = btn.dataset.court;
     var hour = Number(btn.dataset.hour);
-    if (selected.length && selected[0].court !== court) selected = [];
     if (selected.some(function (item) { return item.court === court && item.hour === hour; })) return true;
-    var ok = addHour(court, btn.dataset.label, hour);
+    var ok = addHour(court, btn.dataset.label, hour, btn.dataset.venue);
     if (!ok) flash(btn);
     return ok;
   }
@@ -331,12 +348,18 @@
     return day === 0 || day === 6 ? "weekend" : "weekday";
   }
 
-  function voucherFits(voucher, venueId, date, timeStart, scope) {
+  function courtFits(voucher, courtId) {
+    if (!Array.isArray(voucher.courtIds) || !voucher.courtIds.length) return true;
+    return voucher.courtIds.indexOf(String(courtId)) !== -1;
+  }
+
+  function voucherFits(voucher, venueId, date, timeStart, scope, courtId) {
     if (!voucher || voucher.applyScope !== scope) return false;
     var hasVenue = Array.isArray(voucher.venueIds) && voucher.venueIds.length
       ? voucher.venueIds.indexOf(String(venueId)) !== -1
       : voucher.venueId === venueId;
     if (!hasVenue) return false;
+    if (!courtFits(voucher, courtId)) return false;
     if (voucher.dayType && voucher.dayType !== "all" && voucher.dayType !== dayKind(date)) return false;
     if (voucher.timeStart && voucher.timeEnd) {
       var minute = toMin(timeStart);
@@ -345,7 +368,7 @@
     return true;
   }
 
-  function fillVoucherSelect(select, scope, venueId, date, timeStart) {
+  function fillVoucherSelect(select, scope, ranges, date) {
     if (!select) return;
     var current = select.value;
     select.replaceChildren();
@@ -354,7 +377,10 @@
     none.textContent = "Không dùng";
     select.appendChild(none);
     vouchers.forEach(function (voucher) {
-      if (!voucherFits(voucher, venueId, date, timeStart, scope)) return;
+      var fitsAll = ranges.every(function (range) {
+        return voucherFits(voucher, range.venue, date, range.start, scope, range.court);
+      });
+      if (!fitsAll) return;
       var option = document.createElement("option");
       option.value = voucher.code;
       option.textContent = voucher.code + " · " + voucher.name;
@@ -375,22 +401,28 @@
     return null;
   }
 
-  function stackCourtQuote(gross) {
+  function stackCourtQuote(ranges) {
     var courtV = selectedVoucher("walkInVoucherCourt");
     var orderV = selectedVoucher("walkInVoucherOrder");
     if (courtV && orderV) {
       return { ok: false, message: "Chỉ được chọn một loại voucher: tiền sân hoặc hoá đơn." };
     }
     var voucher = courtV || orderV;
-    if (voucher && gross < (Number(voucher.minOrderAmount) || 0)) {
-      return { ok: false, message: "Đơn chưa đủ điều kiện áp dụng mã " + voucher.code };
+    var discount = 0;
+    var payable = 0;
+    var gross = 0;
+    for (var i = 0; i < ranges.length; i += 1) {
+      var priced = quoteSelection(ranges[i]);
+      if (!priced.ok) return priced;
+      gross += priced.total;
+      if (voucher && priced.total < (Number(voucher.minOrderAmount) || 0)) {
+        return { ok: false, message: ranges[i].label + " chưa đủ điều kiện áp dụng mã " + voucher.code };
+      }
+      var cut = voucher ? rawDiscount(voucher, priced.total) : 0;
+      discount += cut;
+      payable += Math.max(priced.total - cut, 0);
     }
-    var discount = voucher ? rawDiscount(voucher, gross) : 0;
-    return {
-      ok: true,
-      discount: discount,
-      payable: Math.max(gross - discount, 0),
-    };
+    return { ok: true, discount: discount, payable: payable, gross: gross };
   }
 
   function lockOtherVoucher(chosenId) {
@@ -402,10 +434,62 @@
     if (chosen && chosen.value) other.value = "";
   }
 
-  function paintVoucherQuote() {
+  function splitLabel(label) {
+    var parts = String(label || "").split(" — ");
+    if (parts.length < 2) return { venue: "", court: label || "Sân" };
+    return { venue: parts[0], court: parts.slice(1).join(" — ") };
+  }
+
+  function paintSummary(ranges, voucher) {
+    var summary = document.getElementById("walkInSummary");
+    if (!summary) return;
+    summary.replaceChildren();
+    summary.classList.add("is-list");
+    ranges.forEach(function (range, index) {
+      var priced = quoteSelection(range);
+      var parts = splitLabel(range.label);
+      var row = document.createElement("div");
+      row.className = "bk-bill";
+      var no = document.createElement("span");
+      no.className = "bk-bill-no";
+      no.textContent = String(index + 1);
+      var body = document.createElement("div");
+      var name = document.createElement("strong");
+      name.className = "bk-bill-name";
+      name.textContent = parts.court;
+      var meta = document.createElement("span");
+      meta.className = "bk-bill-meta";
+      meta.textContent = (parts.venue ? parts.venue + " · " : "") + range.start + " – " + range.end;
+      body.appendChild(name);
+      body.appendChild(meta);
+      var price = document.createElement("div");
+      price.className = "bk-bill-price";
+      if (!priced.ok) {
+        price.textContent = priced.message;
+      } else {
+        var cut = voucher ? rawDiscount(voucher, priced.total) : 0;
+        var pay = Math.max(priced.total - cut, 0);
+        var amount = document.createElement("b");
+        amount.textContent = formatMoney(pay);
+        price.appendChild(amount);
+        if (cut) {
+          var off = document.createElement("span");
+          off.className = "bk-bill-cut";
+          off.textContent = "−" + formatMoney(cut);
+          price.appendChild(off);
+        }
+      }
+      row.appendChild(no);
+      row.appendChild(body);
+      row.appendChild(price);
+      summary.appendChild(row);
+    });
+  }
+
+  function paintVoucherQuote(ranges) {
     var hint = document.getElementById("walkInVoucherHint");
     var amount = document.getElementById("walkInAmount");
-    var quote = stackCourtQuote(grossAmount);
+    var quote = stackCourtQuote(ranges);
     if (!quote.ok) {
       if (amount) amount.value = "";
       if (hint) {
@@ -415,63 +499,64 @@
       setError(quote.message);
       return false;
     }
+    grossAmount = quote.gross;
+    paintSummary(ranges, selectedVoucher("walkInVoucherCourt") || selectedVoucher("walkInVoucherOrder"));
     if (amount) amount.value = String(quote.payable);
     if (hint) {
       hint.classList.remove("is-warn");
-      hint.textContent = quote.discount
-        ? "Giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + "."
-        : "Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn.";
+      if (quote.discount) {
+        hint.textContent = ranges.length > 1
+          ? "Voucher tính riêng trên từng bill. Tổng giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + "."
+          : "Giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + ".";
+      } else {
+        hint.textContent = ranges.length > 1
+          ? "Mỗi sân một bill. Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn."
+          : "Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn.";
+      }
     }
     return true;
   }
 
-  function applyRange(range) {
-    if (hourHasStarted(Number(String(range.start).slice(0, 2)))) {
+  function applyRanges(ranges) {
+    if (!ranges || !ranges.length) return false;
+    if (ranges.some(function (range) { return hourHasStarted(Number(String(range.start).slice(0, 2))); })) {
       setError(pastSlotMessage());
       return false;
     }
-    var priced = quoteSelection(range);
+    var slotsInput = document.getElementById("walkInSlots");
     var court = document.getElementById("walkInCourt");
     var start = document.getElementById("walkInStart");
     var end = document.getElementById("walkInEnd");
-    var amount = document.getElementById("walkInAmount");
-    var summary = document.getElementById("walkInSummary");
     var hint = document.getElementById("walkInPriceHint");
-    if (court) court.value = range.court;
-    if (start) start.value = range.start;
-    if (end) end.value = range.end;
-    if (summary) {
-      summary.textContent = range.label + " · " + range.start + " – " + range.end + " · " + range.count + " giờ";
+    if (slotsInput) {
+      slotsInput.value = JSON.stringify(ranges.map(function (range) {
+        return { court: range.court, timeStart: range.start, timeEnd: range.end };
+      }));
     }
-    if (!priced.ok) {
-      if (amount) amount.value = "";
-      if (hint) hint.textContent = priced.message;
-      setError(priced.message);
+    if (court) court.value = ranges[0].court;
+    if (start) start.value = ranges[0].start;
+    if (end) end.value = ranges[0].end;
+    paintSummary(ranges, null);
+    var failed = ranges.map(quoteSelection).find(function (priced) { return !priced.ok; });
+    if (failed) {
+      if (hint) hint.textContent = failed.message;
+      setError(failed.message);
       return false;
     }
-    if (amount) amount.value = String(priced.total);
-    if (hint) hint.textContent = priced.message;
-    grossAmount = priced.total;
+    var total = ranges.reduce(function (sum, range) { return sum + quoteSelection(range).total; }, 0);
+    if (hint) {
+      hint.textContent = ranges.length > 1
+        ? "Tổng tiền sân " + formatMoney(total) + ", chia thành " + ranges.length + " bill."
+        : "Theo bảng giá: " + formatMoney(total);
+    }
     var dateInput = document.getElementById("bookingDate");
-    var venueBtn = document.querySelector('.sz-hour-pick[data-court="' + range.court + '"]');
-    fillVoucherSelect(
-      document.getElementById("walkInVoucherCourt"),
-      "court",
-      venueBtn ? venueBtn.dataset.venue || "" : "",
-      dateInput ? dateInput.value : "",
-      range.start,
-    );
-    fillVoucherSelect(
-      document.getElementById("walkInVoucherOrder"),
-      "order",
-      venueBtn ? venueBtn.dataset.venue || "" : "",
-      dateInput ? dateInput.value : "",
-      range.start,
-    );
+    var date = dateInput ? dateInput.value : "";
+    fillVoucherSelect(document.getElementById("walkInVoucherCourt"), "court", ranges, date);
+    fillVoucherSelect(document.getElementById("walkInVoucherOrder"), "order", ranges, date);
     lockOtherVoucher(document.getElementById("walkInVoucherCourt") && document.getElementById("walkInVoucherCourt").value
       ? "walkInVoucherCourt"
       : "walkInVoucherOrder");
-    return paintVoucherQuote();
+    return paintVoucherQuote(ranges);
   }
 
   function formatViDate(iso) {
@@ -555,14 +640,14 @@
 
   function openWalkIn() {
     if (!walkIn || !allowed) return;
-    var range = selectionRange();
-    if (!range) {
-      setError("Hãy chọn các ô giờ trống liền nhau trên sơ đồ.");
+    var ranges = selectionRanges();
+    if (!ranges || !ranges.length) {
+      setError(ranges ? "Hãy chọn các ô giờ trống trên sơ đồ." : "Trên mỗi sân, các ô phải liền nhau.");
       var wrap = document.querySelector(".sz-timeline-wrap");
       if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ block: "nearest", behavior: "smooth" });
       return;
     }
-    if (!applyRange(range)) return;
+    if (!applyRanges(ranges)) return;
     if (modal.classList.contains("is-open")) closeModal();
     walkIn.classList.add("is-open");
     walkIn.setAttribute("aria-hidden", "false");
@@ -577,7 +662,11 @@
     walkIn.setAttribute("aria-hidden", "true");
     if (walkInForm) walkInForm.reset();
     var summary = document.getElementById("walkInSummary");
-    if (summary) summary.textContent = "Chọn ô giờ trên sơ đồ trước khi đặt.";
+    if (summary) {
+      summary.classList.remove("is-list");
+      summary.replaceChildren();
+      summary.textContent = "Chọn ô giờ trên sơ đồ trước khi đặt.";
+    }
     var hint = document.getElementById("walkInPriceHint");
     if (hint) hint.textContent = "";
     lockBody();
@@ -628,7 +717,9 @@
     select.addEventListener("change", function () {
       lockOtherVoucher(id);
       if (!grossAmount) return;
-      if (paintVoucherQuote()) {
+      var ranges = selectionRanges();
+      if (!ranges || !ranges.length) return;
+      if (paintVoucherQuote(ranges)) {
         hintLock = false;
         refreshBar();
       }
@@ -637,8 +728,8 @@
 
   if (walkInForm) {
     walkInForm.addEventListener("submit", function (event) {
-      var range = selectionRange();
-      if (!range || !applyRange(range)) event.preventDefault();
+      var ranges = selectionRanges();
+      if (!ranges || !ranges.length || !applyRanges(ranges)) event.preventDefault();
     });
   }
 
@@ -695,7 +786,7 @@
       }
       if (btn.dataset.court !== drag.startBtn.dataset.court) {
         flash(btn);
-        setError("Chỉ chọn các ô trên cùng một sân.");
+        setError("Kéo chọn trên cùng một sân. Bấm sân khác để chọn thêm.");
         drag.blocked = true;
         return;
       }
