@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.round
 
 private val DATE_FMT = DateTimeFormatter.ISO_LOCAL_DATE
-private val VALID_SCOPES = setOf("court", "drink", "order")
+private val VALID_SCOPES = setOf("court", "drink", "order", "account")
 
 fun normalizeVoucherScope(scope: String?): String {
     val value = scope?.trim()?.lowercase().orEmpty()
@@ -95,7 +95,7 @@ fun Voucher.isUsableNow(
             val base = drinkEligibleTotal(drinks, drinkQty, productIds)
             base > 0L && base >= minOrderAmount
         }
-        "order" -> (courtPrice + drinkTotal) >= minOrderAmount
+        "order", "account" -> (courtPrice + drinkTotal) >= minOrderAmount
         else -> courtPrice >= minOrderAmount
     }
 }
@@ -191,6 +191,18 @@ fun computeOptimisticQuote(
             ?: previousDiscounts[code]?.discount?.coerceIn(0L, remaining)
             ?: 0L
         voucherDiscounts += VoucherDiscount(code = code, applyScope = "order", discount = d)
+    }
+
+    // Account vouchers are exclusive with order (same as backend).
+    if (selectedByScope["order"].isNullOrBlank()) {
+        selectedByScope["account"]?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }?.let { code ->
+            val remaining = (orderTotal - courtDiscount - drinkDiscount).coerceAtLeast(0L)
+            val voucher = catalog[code]
+            val d = voucher?.computeDiscount(remaining)
+                ?: previousDiscounts[code]?.discount?.coerceIn(0L, remaining)
+                ?: 0L
+            voucherDiscounts += VoucherDiscount(code = code, applyScope = "account", discount = d)
+        }
     }
 
     val totalDiscount = voucherDiscounts.sumOf { it.discount }

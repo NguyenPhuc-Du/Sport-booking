@@ -10,26 +10,16 @@ const policy = require("./rbac-policy");
 const rbac = require("./rbac.service");
 const Venue = require("../../models/facilities.model");
 const Booking = require("../../models/booking.model");
-const { motDieuKien, ghepHai } = require("./tim-nang-cao");
-const { huyCache, nho, PHIEN_MS } = require("./bo-nho");
+const { buildCondition, combineConditions } = require("./advanced-search");
+const { clearCache, remember, SESSION_TTL_MS } = require("./admin-cache");
+const { escapeRegex } = require("../../helpers/query-filter");
 
-const { phanTrang, ganLink } = require("../../helpers/phanTrang");
+const { paginateModel, attachPaginationLinks } = require("../../helpers/admin-pagination");
 const ADMIN_ROLE_CODES = ["SUPER_ADMIN", "ADMIN", "ACCOUNT_ADMIN", "COMMISSION_ADMIN"];
 const USER_ROLE_ENUM = ["OWNER", "ADMIN", "USER", "SUPER_ADMIN"];
 
-/**
- * Đổi mã vai trò console sang giá trị cột users.role.
- * Schema user dùng chung chỉ có OWNER, ADMIN, USER, SUPER_ADMIN.
- * Vai trò thật (Quản trị tài khoản, hoa hồng) vẫn lưu ở user_roles.
- * @param {string} code Mã trong collection roles.
- * @returns {string}
- */
-function vaiTroLuuUser(code) {
+function mapUserRoleColumn(code) {
   return USER_ROLE_ENUM.includes(code) ? code : "ADMIN";
-}
-
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function isId(value) {
@@ -109,47 +99,49 @@ const TRUONG_TAI_KHOAN = {
  * @param {object} query t1, o1, v1, t2, o2, v2, l2.
  * @returns {Promise<object|null>}
  */
-async function nangCaoTaiKhoan(query) {
-  async function mot(truong, toan, raw) {
-    const giaTri = String(raw || "").trim();
-    if (!truong || !giaTri) return null;
-    if (truong === "thanhPho" || truong === "tinh") {
-      const thoat = escapeRegex(giaTri);
-      const re = toan === "eq"
-        ? new RegExp(`^${thoat}$`, "i")
-        : toan === "starts"
-          ? new RegExp(`^${thoat}`, "i")
-          : new RegExp(thoat, "i");
-      const phu = toan === "ne" || toan === "ncontains";
-      if (truong === "thanhPho") {
-        const ids = await Venue.find({ city: re, deleted: { $ne: true } }).distinct("owner_id");
-        return phu ? { _id: { $nin: ids } } : { _id: { $in: ids } };
+async function buildAdvancedAccountFilter(query) {
+  async function singleClause(field, op, raw) {
+    const val = String(raw || "").trim();
+    if (!field || !val) return null;
+    if (field === "thanhPho" || field === "tinh") {
+      const escaped = escapeRegex(val);
+      const re =
+        op === "eq"
+          ? new RegExp(`^${escaped}$`, "i")
+          : op === "starts"
+            ? new RegExp(`^${escaped}`, "i")
+            : new RegExp(escaped, "i");
+      const negate = op === "ne" || op === "ncontains";
+      if (field === "thanhPho") {
+        const ids = await Venue.find({ city: re, deleted: { $ne: true } }).distinct(
+          "owner_id",
+        );
+        return negate ? { _id: { $nin: ids } } : { _id: { $in: ids } };
       }
-      const san = await Venue.find({ city: re, deleted: { $ne: true } }).distinct("_id");
-      const ids = await Booking.find({ facilityId: { $in: san } }).distinct("userId");
-      return phu ? { _id: { $nin: ids } } : { _id: { $in: ids } };
+      const venues = await Venue.find({ city: re, deleted: { $ne: true } }).distinct(
+        "_id",
+      );
+      const ids = await Booking.find({ facilityId: { $in: venues } }).distinct("userId");
+      return negate ? { _id: { $nin: ids } } : { _id: { $in: ids } };
     }
-    return motDieuKien(truong, toan, giaTri, TRUONG_TAI_KHOAN[truong]);
+    return buildCondition(field, op, val, TRUONG_TAI_KHOAN[field]);
   }
-  const a = await mot(query.t1, query.o1, query.v1);
-  const b = await mot(query.t2, query.o2, query.v2);
-  return ghepHai(a, b, query.l2);
+  const a = await singleClause(query.t1, query.o1, query.v1);
+  const b = await singleClause(query.t2, query.o2, query.v2);
+  return combineConditions(a, b, query.l2);
 }
 
-/**
- * Bộ lọc danh sách. Gộp từ khóa và tìm nâng cao, không nhận object lạ từ query.
- * @param {object} query Query của trang.
- * @param {string|string[]|null} forcedRole Vai trò cố định.
- * @returns {Promise<object>}
- */
-async function filterCua(query, forcedRole) {
+async function buildUserFilter(query, forcedRole) {
   const q = String(query.q || "").trim();
   const status = STATUS_CODES.includes(query.status) ? query.status : "";
   const roleCode = forcedRole || (/^[A-Z0-9_]+$/.test(query.role || "") ? query.role : "");
   const parts = [{ deleted_at: null }];
   let ids = query.ids;
   if (typeof ids === "string") {
-    ids = ids.split(",").map((item) => item.trim()).filter((item) => mongoose.isValidObjectId(item));
+    ids = ids
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => mongoose.isValidObjectId(item));
   }
   if (Array.isArray(ids) && ids.length) parts.push({ _id: { $in: ids } });
   if (status) parts.push({ status });
@@ -164,8 +156,8 @@ async function filterCua(query, forcedRole) {
     const regex = new RegExp(escapeRegex(q), "i");
     parts.push({ $or: [{ fullName: regex }, { email: regex }, { phone: regex }] });
   }
-  const nang = await nangCaoTaiKhoan(query);
-  if (nang) parts.push(nang);
+  const advanced = await buildAdvancedAccountFilter(query);
+  if (advanced) parts.push(advanced);
   return {
     filter: parts.length === 1 ? parts[0] : { $and: parts },
     q,
@@ -185,17 +177,21 @@ async function filterCua(query, forcedRole) {
 }
 
 async function list(query, forcedRole) {
-  const sortField = ["fullName", "email", "createdAt"].includes(query.sort) ? query.sort : "createdAt";
+  const sortField = ["fullName", "email", "createdAt"].includes(query.sort)
+    ? query.sort
+    : "createdAt";
   const dir = query.dir === "asc" ? 1 : -1;
-  const idKey = Array.isArray(query.ids) ? query.ids.map(String).sort().join(".") : String(query.ids || "");
-  const tam = await filterCua(query, forcedRole);
-  const data = await nho(
-    `users:${query.path || ""}:${tam.roleCode}:${tam.status}:${tam.ky}:${tam.q}:${query.page}:${query.pageSize}:${sortField}:${dir}:${idKey}:${tam.tim.t1}:${tam.tim.o1}:${tam.tim.v1}:${tam.tim.t2}:${tam.tim.o2}:${tam.tim.v2}:${tam.tim.l2}`,
-    PHIEN_MS,
+  const idKey = Array.isArray(query.ids)
+    ? query.ids.map(String).sort().join(".")
+    : String(query.ids || "");
+  const parsed = await buildUserFilter(query, forcedRole);
+  const data = await remember(
+    `users:${query.path || ""}:${parsed.roleCode}:${parsed.status}:${parsed.ky}:${parsed.q}:${query.page}:${query.pageSize}:${sortField}:${dir}:${idKey}:${parsed.tim.t1}:${parsed.tim.o1}:${parsed.tim.v1}:${parsed.tim.t2}:${parsed.tim.o2}:${parsed.tim.v2}:${parsed.tim.l2}`,
+    SESSION_TTL_MS,
     () =>
-      phanTrang({
+      paginateModel({
         model: User,
-        filter: tam.filter,
+        filter: parsed.filter,
         sort: { [sortField]: dir },
         page: query.page,
         pageSize: query.pageSize,
@@ -208,36 +204,34 @@ async function list(query, forcedRole) {
     page: data.page,
     pages: data.totalPages,
     total: data.total,
-    q: tam.q,
-    status: tam.status,
-    ky: tam.ky,
+    q: parsed.q,
+    status: parsed.status,
+    ky: parsed.ky,
     sort: sortField,
     dir: dir === 1 ? "asc" : "desc",
     pageSize: data.pageSize,
-    role: Array.isArray(tam.roleCode) ? "" : tam.roleCode,
-    ...tam.tim,
-    pagination: ganLink(data, path, {
-      q: tam.q,
-      status: tam.status,
-      ky: tam.ky,
-      role: Array.isArray(tam.roleCode) ? "" : tam.roleCode,
+    role: Array.isArray(parsed.roleCode) ? "" : parsed.roleCode,
+    ...parsed.tim,
+    pagination: attachPaginationLinks(data, path, {
+      q: parsed.q,
+      status: parsed.status,
+      ky: parsed.ky,
+      role: Array.isArray(parsed.roleCode) ? "" : parsed.roleCode,
       sort: sortField,
       dir: dir === 1 ? "asc" : "desc",
       pageSize: data.pageSize,
-      ...tam.tim,
+      ...parsed.tim,
     }),
   };
 }
 
-/**
- * Toàn bộ dòng đang lọc, dùng để xuất Excel. Tối đa 2000 dòng.
- * @param {object} query Cùng bộ lọc với danh sách.
- * @param {string} forcedRole OWNER hoặc USER.
- * @returns {Promise<object[]>}
- */
-async function xuatDanhSach(query, forcedRole) {
-  const { filter } = await filterCua(query, forcedRole);
-  return User.find(filter).sort({ createdAt: -1 }).limit(2000).select("fullName email phone status createdAt").lean();
+async function exportUserList(query, forcedRole) {
+  const { filter } = await buildUserFilter(query, forcedRole);
+  return User.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(2000)
+    .select("fullName email phone status createdAt")
+    .lean();
 }
 
 /**
@@ -333,11 +327,11 @@ async function create(actorId, body, meta) {
     const user = await User.create({
       ...profile,
       password_hash: await bcrypt.hash(password, 10),
-      role: vaiTroLuuUser(role.code),
+      role: mapUserRoleColumn(role.code),
       status: "active",
     });
     await UserRole.create({ user_id: user._id, role_id: role._id });
-    huyCache();
+    clearCache();
   } catch (error) {
     rethrowDuplicate(error);
   }
@@ -352,7 +346,7 @@ async function updateProfile(actorId, targetId, body, meta) {
   target.phone = profile.phone;
   try {
     await target.save();
-    huyCache();
+    clearCache();
   } catch (error) {
     rethrowDuplicate(error);
   }
@@ -364,7 +358,7 @@ async function resetPassword(actorId, targetId, password, meta) {
   target.password_hash = await bcrypt.hash(password, 10);
   endOldSessions(target);
   await target.save();
-  huyCache();
+  clearCache();
 }
 
 async function changeRole(actorId, targetId, roleCode, meta) {
@@ -388,10 +382,10 @@ async function changeRole(actorId, targetId, roleCode, meta) {
     { user_id: target._id, role_id: next._id },
     { upsert: true },
   );
-  target.role = vaiTroLuuUser(next.code);
+  target.role = mapUserRoleColumn(next.code);
   endOldSessions(target);
   await target.save();
-  huyCache();
+  clearCache();
 }
 
 async function changeStatus(actorId, targetId, status, meta) {
@@ -414,7 +408,7 @@ async function changeStatus(actorId, targetId, status, meta) {
   target.status = status;
   endOldSessions(target);
   await target.save();
-  huyCache();
+  clearCache();
 }
 
 async function rolesActorMayAssign(actorId) {
@@ -475,7 +469,7 @@ async function changeOwnPassword(userId, body) {
   if (!matched) throw new ServiceError("Mật khẩu hiện tại không đúng");
   user.password_hash = await bcrypt.hash(next, 10);
   await user.save();
-  huyCache();
+  clearCache();
 }
 
 /**
@@ -501,7 +495,7 @@ async function removeAdmin(actorId, targetId) {
   }
   await UserRole.deleteOne({ user_id: target._id });
   await User.deleteOne({ _id: target._id });
-  huyCache();
+  clearCache();
 }
 
 async function updateSelf(userId, body) {
@@ -512,14 +506,14 @@ async function updateSelf(userId, body) {
   user.email = profile.email;
   user.phone = profile.phone;
   await user.save();
-  huyCache();
+  clearCache();
   return user;
 }
 
 module.exports = {
-  vaiTroLuuUser,
+  mapUserRoleColumn,
   list,
-  xuatDanhSach,
+  exportUserList,
   listAdmins,
   profileOf,
   updateSelf,

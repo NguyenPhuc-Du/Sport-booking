@@ -1,6 +1,6 @@
 extends ../../layouts/admin.pug
 include ../../../mixins/alert.pug
-include ../../../mixins/phan-trang.pug
+include ../../../mixins/admin-pagination.pug
 
 block main
   +alert-success(3000)
@@ -76,7 +76,7 @@ block main
                         button.sz-btn.sz-btn-sm(type="submit" class=u.status === "active" ? "sz-btn-outline-danger" : "sz-btn-green")
                           = u.status === "active" ? "Khóa" : "Mở khóa"
 
-      +phanTrang(pagination)
+      +adminPagination(pagination)
     else
       .pf-empty
         strong Không có tài khoản

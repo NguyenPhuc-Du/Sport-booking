@@ -1,8 +1,10 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
+include ../../../mixins/owner-adv-filter.pug
 
 block head
   link(rel="stylesheet" href="/admin/css/bookings.css?v=20261129c")
+  link(rel="stylesheet" href="/admin/css/admin.css")
 
 block main
   +alert-success(5000)
@@ -63,6 +65,19 @@ block main
       label.bk-field
         span Tiền đến (VND)
         input.sz-input(type="number" name="maxAmount" min="0" step="1000" placeholder="Không giới hạn" value=f.maxAmount)
+      label.bk-field
+        span Sắp xếp theo
+        select.sz-input(name="sort")
+          option(value="" selected=(!f.sort)) Mặc định
+          option(value="code" selected=(f.sort === "code")) Mã đơn
+          option(value="guestName" selected=(f.sort === "guestName")) Tên khách
+          option(value="amount" selected=(f.sort === "amount")) Số tiền
+          option(value="date" selected=(f.sort === "date")) Ngày đặt
+      label.bk-field
+        span Thứ tự
+        select.sz-input(name="dir")
+          option(value="desc" selected=(f.dir !== "asc")) Z→A / Cao→Thấp
+          option(value="asc" selected=(f.dir === "asc")) A→Z / Thấp→Cao
       .bk-filter-foot
         .bk-day-count
           | Tổng của bộ lọc 
@@ -70,6 +85,7 @@ block main
           |  (#{totalCount} đơn)
         .bk-filter-actions
           button.sz-btn.sz-btn-green(type="submit") Lọc
+          +ownerAdvFilter('[{"key":"code","label":"Mã đơn","type":"text"},{"key":"guestName","label":"Tên khách","type":"text"},{"key":"guestPhone","label":"SĐT","type":"text"},{"key":"courtName","label":"Sân","type":"text"},{"key":"facilityName","label":"Cơ sở","type":"text"},{"key":"amount","label":"Số tiền","type":"number"},{"key":"date","label":"Ngày đặt","type":"date"},{"key":"createdAt","label":"Ngày tạo","type":"date"}]', "bookings")
           a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list`) Xóa lọc
           a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list/export?${qs({})}`) Xuất Excel
 
@@ -129,6 +145,8 @@ block script
   -
     const bookingsPayload = JSON.stringify(typeof bookings !== "undefined" ? bookings : []).replace(/</g, "\\u003c")
   script#bk-list-data(type="application/json")!= bookingsPayload
+  script(src="/owner/js/filter-logic.js" defer)
+  script(src="/owner/js/filter-modal.js" defer)
   script.
     (function () {
       const table = document.getElementById("bk-list-table");
@@ -189,7 +207,7 @@ block script
         const root = el("div", "bk-side-bill");
         const head = el("div", "bk-side-head");
         const total = el("div", "bk-side-total");
-        total.append(el("span", null, "Tổng tiền"), el("strong", null, booking.amount));
+        total.append(el("span", null, "Giá sau giảm"), el("strong", null, booking.amount));
         const close = el("button", "bk-side-close");
         close.type = "button";
         close.setAttribute("aria-label", "Đóng chi tiết");
@@ -208,6 +226,14 @@ block script
         meta(root, "Sân", booking.court);
         meta(root, "Cơ sở", booking.venue);
         meta(root, "Trạng thái", booking.statusLabel);
+        meta(root, "Giá sân", booking.courtPrice || "—");
+        if (booking.drinkTotal) meta(root, "Đồ uống", booking.drinkTotal);
+        meta(root, "Giá trước giảm", booking.subtotal || booking.courtPrice || "—");
+        if (booking.voucherCode) meta(root, "Voucher áp dụng", booking.voucherCode);
+        if (booking.discount && booking.discount !== "0đ" && booking.discount !== 0) {
+          meta(root, "Giảm giá", "-" + booking.discount);
+        }
+        meta(root, "Sau giảm", booking.amount || booking.total || "—");
         const pdf = el("a", "sz-btn sz-btn-detail bk-pdf-btn", "Xuất PDF đơn này");
         pdf.href = pdfBase + encodeURIComponent(booking.code) + "/pdf";
         pdf.target = "_blank";

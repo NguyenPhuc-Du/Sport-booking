@@ -332,7 +332,11 @@
   }
 
   function voucherFits(voucher, venueId, date, timeStart, scope) {
-    if (!voucher || voucher.venueId !== venueId || voucher.applyScope !== scope) return false;
+    if (!voucher || voucher.applyScope !== scope) return false;
+    var hasVenue = Array.isArray(voucher.venueIds) && voucher.venueIds.length
+      ? voucher.venueIds.indexOf(String(venueId)) !== -1
+      : voucher.venueId === venueId;
+    if (!hasVenue) return false;
     if (voucher.dayType && voucher.dayType !== "all" && voucher.dayType !== dayKind(date)) return false;
     if (voucher.timeStart && voucher.timeEnd) {
       var minute = toMin(timeStart);

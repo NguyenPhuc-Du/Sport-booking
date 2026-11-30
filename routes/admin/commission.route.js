@@ -20,7 +20,7 @@ router.post(
   validate.close,
   controller.collect,
 );
-router.post("/cau-hinh", authorize("commission:update"), controller.luuCauHinh);
+router.post("/cau-hinh", authorize("commission:update"), controller.saveRateConfig);
 router.post(
   "/payouts/:id/status",
   authorize("commission:update"),

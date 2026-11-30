@@ -329,20 +329,31 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    /** Order voucher is exclusive; court+drink may stack. */
+    /** Order/account vouchers are exclusive; court+drink may stack with each other. */
     private fun applyExclusiveSelection(
         current: Map<String, String>,
         scope: String,
         code: String,
     ): Map<String, String> {
         val next = current.toMutableMap()
-        if (scope == "order") {
-            next.remove("court")
-            next.remove("drink")
-            next["order"] = code
-        } else {
-            next.remove("order")
-            next[scope] = code
+        when (scope) {
+            "order" -> {
+                next.remove("court")
+                next.remove("drink")
+                next.remove("account")
+                next["order"] = code
+            }
+            "account" -> {
+                next.remove("court")
+                next.remove("drink")
+                next.remove("order")
+                next["account"] = code
+            }
+            else -> {
+                next.remove("order")
+                next.remove("account")
+                next[scope] = code
+            }
         }
         return next
     }

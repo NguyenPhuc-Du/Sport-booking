@@ -1,6 +1,6 @@
 extends ../../layouts/admin.pug
 include ../../../mixins/alert.pug
-include ../../../mixins/phan-trang.pug
+include ../../../mixins/admin-pagination.pug
 
 block main
   -
@@ -121,7 +121,7 @@ block main
                             input(id=`san-ngay-${san.id}` type="date" name="effectiveFrom" required value=mai)
                           button.hh-btn.is-secondary(type="submit") Lưu tỷ lệ sân
         .ad-pager-row
-          +phanTrang(phanChu)
+          +adminPagination(phanChu)
           label.ad-size Số dòng
             select(aria-label="Số dòng mỗi trang" data-page-size)
               option(value="10" selected=String(pageSize) === "10") 10
@@ -182,7 +182,7 @@ block main
                   td(data-nhan="Lý do")= dong.lyDo || "—"
                   td(data-nhan="Người thực hiện")= dong.nguoi || "—"
         .ad-pager-row
-          +phanTrang(phanLog)
+          +adminPagination(phanLog)
           label.ad-size Số dòng
             select(aria-label="Số dòng mỗi trang" data-page-size)
               option(value="10" selected=String(pageSize) === "10") 10
@@ -410,7 +410,7 @@ block main
                 td.ad-num(data-nhan="Thực chuyển")= tien(tong.netPayout)
                 td(data-nhan="" colspan="2")
         .ad-pager-row
-          +phanTrang(pagination)
+          +adminPagination(pagination)
           label.ad-size Số dòng
             select(aria-label="Số dòng mỗi trang" data-page-size)
               option(value="10" selected=String(pageSize) === "10") 10
@@ -488,8 +488,8 @@ block main
         button.hh-btn.is-primary(type="button" data-ds-ok) Xác nhận
 
 block script
-  script(src="/admin/js/danh-sach.js" defer)
+  script(src="/admin/js/table-list.js" defer)
   if tab === "cau-hinh"
-    script(src="/admin/js/cau-hinh.js" defer)
+    script(src="/admin/js/commission-config.js" defer)
   else
-    script(src="/admin/js/doi-soat.js" defer)
+    script(src="/admin/js/commission-settlement.js" defer)

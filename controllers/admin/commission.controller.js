@@ -1,7 +1,7 @@
 const asyncHandler = require("../../middlewares/admin/async-handler");
 const commission = require("../../services/admin/commission.service");
 const rate = require("../../services/admin/rate.service");
-const { catMang, ganLink } = require("../../helpers/phanTrang");
+const { paginateArray, attachPaginationLinks } = require("../../helpers/admin-pagination");
 const { ServiceError } = require("../../services/admin/auth.service");
 
 function fail(req, res, error) {
@@ -11,7 +11,7 @@ function fail(req, res, error) {
   return res.redirect(req.get("Referrer") || "/admin/commissions");
 }
 
-function tongKy(rows) {
+function summarizePeriodTotals(rows) {
   return rows.reduce(
     (sum, row) => {
       sum.revenue += row.revenue || 0;
@@ -39,18 +39,18 @@ const index = asyncHandler(async (req, res) => {
   if (req.query.xemJson === "1") {
     const xem =
       req.query.sua && req.query.tyLe
-        ? await rate.xemTruoc(req.query.sua, req.query.tyLe)
+        ? await rate.previewRateImpact(req.query.sua, req.query.tyLe)
         : null;
     return res.json({ xem });
   }
   const tab = req.query.tab === "cau-hinh" ? "cau-hinh" : "doi-soat";
   const [data, cauHinh] = await Promise.all([
     commission.page(req.query),
-    tab === "cau-hinh" ? rate.bangCauHinh(req.query) : null,
+    tab === "cau-hinh" ? rate.getRateConfigTable(req.query) : null,
   ]);
-  const tong = tongKy(data.rows);
-  const pagination = ganLink(
-    catMang(data.rows, req.query.page, req.query.pageSize),
+  const tong = summarizePeriodTotals(data.rows);
+  const pagination = attachPaginationLinks(
+    paginateArray(data.rows, req.query.page, req.query.pageSize),
     "/admin/commissions",
     {
       from: data.period.fromInput,
@@ -59,7 +59,7 @@ const index = asyncHandler(async (req, res) => {
       pageSize: req.query.pageSize || "",
     },
   );
-  const loc = cauHinh ? rate.locBang(cauHinh, req.query) : null;
+  const loc = cauHinh ? rate.filterRateConfigTable(cauHinh, req.query) : null;
   res.render("admin/pages/platform/commissions", {
     pageTitle: "Hoa hồng và đối soát",
     activeMenu: "commissions",
@@ -83,9 +83,9 @@ const index = asyncHandler(async (req, res) => {
   });
 });
 
-const luuCauHinh = asyncHandler(async (req, res) => {
+const saveRateConfig = asyncHandler(async (req, res) => {
   try {
-    await rate.luu(req.body, req.user._id);
+    await rate.saveRateSetting(req.body, req.user._id);
     req.flash(
       "success",
       "Đã lưu tỷ lệ. Chỉ giao dịch sau ngày hiệu lực dùng tỷ lệ mới.",
@@ -118,7 +118,7 @@ const close = asyncHandler(async (req, res) => {
 
 const collect = asyncHandler(async (req, res) => {
   try {
-    const count = await commission.danhDauDaThu(req.body.ownerId, req.body);
+    const count = await commission.markCommissionCollected(req.body.ownerId, req.body);
     req.flash(
       "success",
       count
@@ -168,7 +168,7 @@ module.exports = {
   index,
   close,
   collect,
-  luuCauHinh,
+  saveRateConfig,
   updatePayout,
   completeRefund,
 };

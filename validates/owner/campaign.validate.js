@@ -1,13 +1,20 @@
+function normalizeList(raw) {
+  if (!raw) return [];
+  const list = Array.isArray(raw) ? raw : [raw];
+  return [...new Set(list.map((v) => String(v || "").trim()).filter(Boolean))];
+}
+
 function validateCampaign(req, res, next) {
-  const { name, venue_id, start_date, end_date } = req.body;
+  const { name, start_date, end_date } = req.body;
+  const venueIds = normalizeList(req.body.venue_ids || req.body.venue_id);
 
   if (!name || !name.trim()) {
     req.flash("error", "Vui lòng nhập tên chương trình khuyến mãi");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 
-  if (!venue_id || !venue_id.trim()) {
-    req.flash("error", "Vui lòng chọn cơ sở áp dụng chương trình");
+  if (!venueIds.length) {
+    req.flash("error", "Vui lòng chọn ít nhất 1 cơ sở áp dụng chương trình");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 

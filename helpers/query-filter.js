@@ -1,22 +1,29 @@
 const mongoose = require("mongoose");
+const { isValidIsoDate, parseBoundaryDate } = require("./format");
 
-function objectIds(ids) {
-  return (ids || [])
-    .map((id) => String(id && id._id ? id._id : id))
-    .filter((id) => mongoose.Types.ObjectId.isValid(id))
-    .map((id) => new mongoose.Types.ObjectId(id));
+function escapeRegex(value) {
+  return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function validDate(value) {
-  const text = String(value || "");
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+function objectIds(ids) {
+  return [
+    ...new Set(
+      (ids || [])
+        .map((id) => String(id && id._id ? id._id : id || ""))
+        .filter((id) => mongoose.Types.ObjectId.isValid(id)),
+    ),
+  ].map((id) => new mongoose.Types.ObjectId(id));
+}
+
+function facilityMatch(venueIds) {
+  const ids = objectIds(venueIds);
+  return { $in: [...ids, ...ids.map(String)] };
 }
 
 function moneyAmount(value) {
   if (value == null || String(value).trim() === "") return null;
   const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return null;
-  return n;
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 function applyRange(find, field, from, to) {
@@ -27,8 +34,8 @@ function applyRange(find, field, from, to) {
 }
 
 function applyAmountRange(find, query) {
-  const minAmount = moneyAmount(query.minAmount);
-  const maxAmount = moneyAmount(query.maxAmount);
+  const minAmount = moneyAmount(query.minAmount ?? query.amountMin ?? query.soTu);
+  const maxAmount = moneyAmount(query.maxAmount ?? query.amountMax ?? query.soDen);
   if (minAmount != null || maxAmount != null) {
     find.amount = {};
     if (minAmount != null) find.amount.$gte = minAmount;
@@ -41,13 +48,13 @@ function applyAmountRange(find, query) {
 }
 
 function applyDateAndAmount(find, query, dateField) {
-  const from = validDate(query.from);
-  const to = validDate(query.to);
+  const from = isValidIsoDate(query.from);
+  const to = isValidIsoDate(query.to);
   applyRange(
     find,
     dateField,
-    from ? new Date(`${from}T00:00:00.000+07:00`) : "",
-    to ? new Date(`${to}T23:59:59.999+07:00`) : "",
+    from ? parseBoundaryDate(from, false) : "",
+    to ? parseBoundaryDate(to, true) : "",
   );
   return { from, to, ...applyAmountRange(find, query) };
 }
@@ -72,11 +79,11 @@ function listDocs(Model, find, pagination) {
 async function sumAmount(Model, find, countKey) {
   const rows = await Model.aggregate([
     { $match: find },
-    { $group: { _id: null, soLuong: { $sum: 1 }, tongTien: { $sum: "$amount" } } },
+    { $group: { _id: null, count: { $sum: 1 }, totalAmount: { $sum: "$amount" } } },
   ]);
-  const soLuong = rows.length ? rows[0].soLuong : 0;
-  const tongTien = rows.length ? rows[0].tongTien : 0;
-  return { [countKey]: soLuong, tongTien };
+  const count = rows.length ? rows[0].count : 0;
+  const totalAmount = rows.length ? rows[0].totalAmount : 0;
+  return { [countKey]: count, totalAmount, tongTien: totalAmount };
 }
 
 function findByVenue(Model, id, venueIds) {
@@ -85,7 +92,12 @@ function findByVenue(Model, id, venueIds) {
 }
 
 module.exports = {
+  escapeRegex,
   objectIds,
+  asObjectIds: objectIds,
+  facilityMatch,
+  validDate: isValidIsoDate,
+  moneyAmount,
   applyRange,
   applyDateAndAmount,
   applyAmountRange,

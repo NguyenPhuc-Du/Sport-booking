@@ -4,6 +4,29 @@ include ../../../mixins/alert.pug
 block main
   +alert-success(5000)
   +alert-error(5000)
+  style.
+    .vc-venue-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .vc-venue-btn-link {
+      border: 0;
+      background: #ecfdf5;
+      color: #047857;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .vc-venue-btn-link:hover {
+      background: #d1fae5;
+    }
   .vc-modal-page
     .vc-modal
       .vc-modal-head
@@ -25,7 +48,7 @@ block main
             input.vc-input(type="text" value=campaign.name disabled)
             small.sz-muted
               | Thời hạn: #{campaign.start_date_display} → #{campaign.end_date_display}
-              |  · Cơ sở: #{campaign.venue_name}
+              |  · Cơ sở áp dụng: #{campaign.venue_name}
 
         .vc-field
           label.vc-label(for="voucherCode")
@@ -59,6 +82,7 @@ block main
                 option(value="court" selected=(voucher.apply_scope === "court")) Tiền sân
                 option(value="drink" selected=(voucher.apply_scope === "drink")) Đồ uống
                 option(value="order" selected=(voucher.apply_scope === "order")) Hoá đơn (sân + nước)
+                option(value="account" selected=(voucher.apply_scope === "account")) 1 lần / tài khoản
           .vc-field
             label.vc-label(for="dayType") Ngày áp dụng
             .vc-select-wrap
@@ -87,9 +111,11 @@ block main
 
         - const selectedProducts = (voucher.product_ids || []).map(String)
         .vc-field#productField(style=(voucher.apply_scope === "drink" ? "" : "display:none"))
-          label.vc-label(for="productIds")
-            | Sản phẩm đồ uống
-            span.vc-req *
+          .vc-venue-head
+            label.vc-label(for="productIds" style="margin-bottom:0")
+              | Sản phẩm đồ uống
+              span.vc-req *
+            button.vc-venue-btn-link#btnSelectAllDrinks(type="button") Chọn tất cả đồ uống
           select#productIds.vc-input(
             name="product_ids"
             multiple
@@ -101,10 +127,10 @@ block main
                 option(
                   value=d._id
                   selected=(selectedProducts.includes(String(d._id)))
-                )= `${d.name} (${d.price}đ)`
+                )= `${d.name}${d.venueName ? " — " + d.venueName : ""} (${Number(d.price || 0).toLocaleString("vi-VN")}đ)`
             else
               option(value="" disabled) Cơ sở chưa có đồ uống
-          small.sz-muted Giữ Ctrl (Windows) hoặc Cmd (Mac) để chọn nhiều món
+          small.sz-muted Giữ Ctrl/Cmd để chọn nhiều món hoặc bấm "Chọn tất cả đồ uống".
 
         .vc-field-row
           .vc-field
@@ -178,6 +204,19 @@ block main
       (function () {
         var scope = document.getElementById("applyScope");
         var productField = document.getElementById("productField");
+        var productSelect = document.getElementById("productIds");
+        var btnSelectAllDrinks = document.getElementById("btnSelectAllDrinks");
+
+        if (btnSelectAllDrinks && productSelect) {
+          btnSelectAllDrinks.addEventListener("click", function () {
+            var activeOpts = Array.prototype.filter.call(productSelect.options, function (opt) {
+              return !opt.disabled && !opt.hidden && opt.value;
+            });
+            var allSelected = activeOpts.length > 0 && activeOpts.every(function (opt) { return opt.selected; });
+            activeOpts.forEach(function (opt) { opt.selected = !allSelected; });
+          });
+        }
+
         function syncScope() {
           if (productField && scope) {
             productField.style.display = scope.value === "drink" ? "" : "none";

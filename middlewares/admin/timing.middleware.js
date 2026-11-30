@@ -3,17 +3,13 @@ const mongoose = require("mongoose");
 
 const als = new AsyncLocalStorage();
 
-/**
- * Bật nghe thời gian lệnh Mongo khi DEBUG_TIMING=1.
- * Không làm gì nếu biến môi trường tắt, để request thường không tốn thêm.
- */
-function batNgheDb() {
+function attachDbTimingListener() {
   if (process.env.DEBUG_TIMING !== "1") return;
-  const gan = () => {
+  const attach = () => {
     const client = mongoose.connection.getClient();
     if (!client || client.__adTiming) return;
     client.__adTiming = true;
-    const cong = (event) => {
+    const recordDuration = (event) => {
       const store = als.getStore();
       if (!store) return;
       const began = store.starts.get(event.requestId);
@@ -25,20 +21,16 @@ function batNgheDb() {
       const store = als.getStore();
       if (store) store.starts.set(event.requestId, Date.now());
     });
-    client.on("commandSucceeded", cong);
-    client.on("commandFailed", cong);
+    client.on("commandSucceeded", recordDuration);
+    client.on("commandFailed", recordDuration);
   };
-  if (mongoose.connection.readyState === 1) gan();
-  else mongoose.connection.once("connected", gan);
+  if (mongoose.connection.readyState === 1) attach();
+  else mongoose.connection.once("connected", attach);
 }
 
-batNgheDb();
+attachDbTimingListener();
 
-/**
- * Gắn header thời gian tổng và thời gian DB.
- * Nhận request, trả next. Chỉ chạy khi DEBUG_TIMING=1.
- */
-function doThoiGian(req, res, next) {
+function requestTimingMiddleware(req, res, next) {
   if (process.env.DEBUG_TIMING !== "1") return next();
   const store = { db: 0, starts: new Map() };
   const began = Date.now();
@@ -58,4 +50,4 @@ function doThoiGian(req, res, next) {
   });
 }
 
-module.exports = doThoiGian;
+module.exports = requestTimingMiddleware;

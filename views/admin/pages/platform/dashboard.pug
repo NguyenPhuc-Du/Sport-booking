@@ -68,16 +68,17 @@ block head
     }
     .db-split {
       display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 16px;
+      grid-template-columns: minmax(320px, 1fr) minmax(0, 1.5fr);
+      gap: 18px;
       align-items: stretch;
     }
     .db-panel {
+      min-width: 0;
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 18px;
       padding: 22px 24px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -103,7 +104,7 @@ block head
     }
     .db-ribbon {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
       margin-bottom: 18px;
     }
@@ -123,17 +124,21 @@ block head
     }
     .db-ribbon-box strong {
       display: block;
-      margin-top: 3px;
-      font-size: 17px;
+      margin-top: 4px;
+      font-size: 16px;
       font-weight: 800;
       color: #0f172a;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .db-chart-area {
       position: relative;
-      padding: 14px 14px 10px;
-      background: #ffffff;
-      border-top: 1px solid #f1f5f9;
+      padding: 16px 14px 10px;
+      background: #fafbfc;
+      border: 1px solid #f1f5f9;
+      border-radius: 14px;
     }
     .db-svg-chart {
       width: 100%;
@@ -157,9 +162,9 @@ block head
       display: inline-block;
     }
     .db-rank-wrap {
-      max-height: 375px;
+      max-height: 455px;
       overflow-y: auto;
-      padding-right: 4px;
+      padding-right: 6px;
     }
     .db-rank-wrap::-webkit-scrollbar {
       width: 5px;
@@ -244,6 +249,33 @@ block main
         div
           .db-panel-head
             div
+              h2.db-panel-title Top 10 Chủ sân đóng góp hoa hồng
+              p.db-panel-sub= topFees.length ? `Xếp hạng ${topFees.length} đối tác chủ sân dẫn đầu toàn sàn` : "Chưa có phát sinh"
+            a.pf-top-link(href="/admin/commissions") Xem đối soát →
+          if topFees.length
+            .db-rank-wrap
+              ol.pf-rank
+                each item in topFees
+                  li
+                    span.pf-rank-no(class=`is-${item.rank}`)= item.rank
+                    .pf-rank-body
+                      .pf-rank-line
+                        strong= item.name
+                        span= item.amountLabel
+                      span.pf-rank-track
+                        span.pf-rank-fill(style=`width:${item.share}%`)
+          else
+            .pf-empty
+              strong Chưa có hoa hồng.
+              p Đơn đã thanh toán sẽ hiện chủ sân ở đây.
+        .db-chart-foot
+          span Xếp hạng cộng dồn theo tổng phí hoa hồng phát sinh
+          a.pf-top-link(href="/admin/accounts/owners") Quản lý chủ sân →
+
+      section.db-panel
+        div
+          .db-panel-head
+            div
               h2.db-panel-title Biểu đồ doanh thu Hoa hồng sàn
               p.db-panel-sub Thống kê hoa hồng ròng thu được theo từng mốc thời gian
             nav.pf-tabs(style="margin:0;")
@@ -257,9 +289,9 @@ block main
             .db-ribbon-box
               span Đỉnh cao nhất kỳ
               strong= peakBucket && Number(peakBucket.amount) > 0 ? `${peakBucket.amountLabel} (${peakBucket.label})` : "0 ₫"
-            .db-ribbon-box
-              span Mốc có phát sinh dương
-              strong #{positiveCount} / #{buckets.length} mốc
+            //- .db-ribbon-box
+            //-   span Mốc có phát sinh dương
+            //-   strong #{positiveCount} / #{buckets.length} mốc
 
         if hasChart
           -
@@ -394,31 +426,4 @@ block main
           span
             i.bi.bi-info-circle(style="margin-right:5px;color:#059669;")
             | Số liệu đã trừ hoàn tiền từ các đơn hủy hợp lệ trong kỳ.
-          a.pf-top-link(href="/admin/thong-ke") Xem báo cáo thống kê chi tiết →
-
-      section.db-panel
-        div
-          .db-panel-head
-            div
-              h2.db-panel-title Top 10 Chủ sân đóng góp hoa hồng
-              p.db-panel-sub= topFees.length ? `Xếp hạng ${topFees.length} đối tác chủ sân dẫn đầu toàn sàn` : "Chưa có phát sinh"
-            a.pf-top-link(href="/admin/commissions") Xem đối soát →
-          if topFees.length
-            .db-rank-wrap
-              ol.pf-rank
-                each item in topFees
-                  li
-                    span.pf-rank-no(class=`is-${item.rank}`)= item.rank
-                    .pf-rank-body
-                      .pf-rank-line
-                        strong= item.name
-                        span= item.amountLabel
-                      span.pf-rank-track
-                        span.pf-rank-fill(style=`width:${item.share}%`)
-          else
-            .pf-empty
-              strong Chưa có hoa hồng.
-              p Đơn đã thanh toán sẽ hiện chủ sân ở đây.
-        .db-chart-foot
-          span Xếp hạng cộng dồn theo tổng phí hoa hồng phát sinh
-          a.pf-top-link(href="/admin/accounts/owners") Quản lý chủ sân →
+          a.pf-top-link(href="/admin/analytics") Xem báo cáo thống kê chi tiết →

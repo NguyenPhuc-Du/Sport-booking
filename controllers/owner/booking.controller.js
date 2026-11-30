@@ -1,7 +1,8 @@
 const systemConfig = require("../../config/system");
 const bookingService = require("../../services/owner/booking.service");
-const { taiExcel } = require("../../helpers/xuat-excel");
-const { xuatPhieu, tien } = require("../../helpers/xuat-pdf");
+const { downloadExcel } = require("../../helpers/excel-export");
+const { exportReceiptPdf, formatCurrency } = require("../../helpers/pdf-receipt");
+const { isValidIsoDate, formatIsoDate: vnDate } = require("../../helpers/format");
 
 const base = `${systemConfig.prefixOwner}/bookings`;
 
@@ -10,13 +11,7 @@ function timelineUrl(date) {
 }
 
 function formDate(body) {
-  const date = String(body.date || "");
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
-}
-
-function vnDate(iso) {
-  const [year, month, day] = String(iso || "").split("-");
-  return year && month && day ? `${day}/${month}/${year}` : "";
+  return isValidIsoDate(body.date);
 }
 
 module.exports.index = async (req, res) => {
@@ -71,7 +66,7 @@ module.exports.list = async (req, res) => {
 
 module.exports.exportList = async (req, res) => {
   const rows = await bookingService.listBookingsForExport(res.locals.user.id, req.query);
-  await taiExcel(res, "dat-san.xlsx", [
+  await downloadExcel(res, "dat-san.xlsx", [
     { header: "Mã đơn", key: "code", width: 22 },
     { header: "Ngày", key: "date", width: 14 },
     { header: "Giờ", key: "time", width: 16 },
@@ -89,13 +84,13 @@ module.exports.bookingPdf = async (req, res) => {
   if (!booking) return res.status(404).type("text/plain").send("Không thấy đơn đặt sân");
 
   const drinks = booking.drinks || [];
-  const phanTien = [["Tiền sân", tien(booking.courtPrice)]];
-  if (Number(booking.discount) > 0) phanTien.push(["Giảm giá", "− " + tien(booking.discount)]);
-  if (drinks.length) phanTien.push(["Tiền nước", tien(booking.drinkTotal)]);
+  const subtotals = [["Tiền sân", formatCurrency(booking.courtPrice)]];
+  if (Number(booking.discount) > 0) subtotals.push(["Giảm giá", "− " + formatCurrency(booking.discount)]);
+  if (drinks.length) subtotals.push(["Tiền nước", formatCurrency(booking.drinkTotal)]);
 
-  xuatPhieu(res, `${booking.code}.pdf`, {
-    tieuDe: "Phiếu đặt sân",
-    thongTin: [
+  exportReceiptPdf(res, `${booking.code}.pdf`, {
+    title: "Phiếu đặt sân",
+    info: [
       ["Mã đơn", booking.code],
       ["Khách", booking.customerName],
       ["Số điện thoại", booking.customerPhone],
@@ -105,15 +100,15 @@ module.exports.bookingPdf = async (req, res) => {
       ["Giờ", `${booking.timeStart} - ${booking.timeEnd}`],
       ["Trạng thái", bookingService.STATUS_LABEL[booking.status] || booking.statusLabel || booking.status],
     ],
-    tieuDeMon: drinks.length ? "Đồ uống" : undefined,
-    mon: drinks.length ? drinks.map((line) => ({
-      ten: line.name,
-      sl: line.qty,
-      tien: tien((Number(line.price) || 0) * (Number(line.qty) || 0)),
+    itemsTitle: drinks.length ? "Đồ uống" : undefined,
+    items: drinks.length ? drinks.map((line) => ({
+      name: line.name,
+      qty: line.qty,
+      amount: formatCurrency((Number(line.price) || 0) * (Number(line.qty) || 0)),
     })) : undefined,
-    phanTien,
-    tongNhan: "Tổng tiền",
-    tong: tien(booking.amount),
+    subtotals,
+    totalLabel: "Tổng tiền",
+    total: formatCurrency(booking.amount),
   });
 };
 

@@ -22,6 +22,7 @@ block main
     a.sz-tab(href=`${prefixOwner}/dashboard/courts?${qs({ range: "7d", page: 1 })}` class=(f.range === "7d" ? "active" : undefined)) 7 ngày qua
     a.sz-tab(href=`${prefixOwner}/dashboard/courts?${qs({ range: "month", page: 1 })}` class=(f.range === "month" ? "active" : undefined)) Tháng này
     a.sz-tab(href=`${prefixOwner}/dashboard/courts?${qs({ range: "quarter", page: 1 })}` class=(f.range === "quarter" ? "active" : undefined)) Quý này
+    a.sz-tab(href=`${prefixOwner}/dashboard/courts?${qs({ range: "year", page: 1 })}` class=(f.range === "year" ? "active" : undefined)) Năm này
 
   .row.g-3.mb-3
     .col-12.col-md-4

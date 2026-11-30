@@ -1,6 +1,6 @@
 extends ../../layouts/admin.pug
 include ../../../mixins/alert.pug
-include ../../../mixins/phan-trang.pug
+include ../../../mixins/admin-pagination.pug
 
 block main
   +alert-success(4000)
@@ -231,7 +231,7 @@ block main
                       if can("user:update")
                         button.ad-danger(type="button" data-open-delete data-action=deleteAction data-name=item.fullName data-next=dongLai) Xóa
       .ad-pager-row
-        +phanTrang(pagination)
+        +adminPagination(pagination)
         label.ad-size Số dòng
           select(aria-label="Số dòng mỗi trang" data-page-size)
             option(value="10" selected=String(pageSize) === "10") 10
@@ -438,7 +438,7 @@ block main
                       button.ad-btn.is-danger(type="button" data-open-delete data-action=`/admin/admins/${item._id}/delete` data-name=item.fullName style="padding:6px 10px;font-size:13px;" title="Xóa quản trị viên")
                         i.bi.bi-trash
       .ad-pager-row
-        +phanTrang(pagination)
+        +adminPagination(pagination)
     else
       .ad-empty
         i.bi.bi-shield-check
@@ -524,9 +524,9 @@ block main
 
 block script
   if loai
-    script(src="/admin/js/danh-sach.js" defer)
+    script(src="/admin/js/table-list.js" defer)
   if loai === "owners"
     script#bo-loc-schema(type="application/json").
       [{"key":"fullName","label":"Họ tên","type":"text"},{"key":"email","label":"Email","type":"text"},{"key":"phone","label":"Số điện thoại","type":"text"},{"key":"thanhPho","label":"Thành phố","type":"text"},{"key":"createdAt","label":"Ngày tạo","type":"date"}]
-    script(src="/admin/js/bo-loc-logic.js" defer)
-    script(src="/admin/js/bo-loc.js" defer)
+    script(src="/admin/js/filter-logic.js" defer)
+    script(src="/admin/js/filter-modal.js" defer)

@@ -1,29 +1,22 @@
 const mongoose = require("mongoose");
 const Ledger = require("../../models/ledger-entry.model");
 const User = require("../../models/user.model");
-const { phanTrang, ganLink } = require("../../helpers/phanTrang");
-const { formatVnd, formatNgayGio, formatNgayIso, rutGonMa } = require("./present");
-const { motDieuKien, ghepHai } = require("./tim-nang-cao");
-const { nho, PHIEN_MS } = require("./bo-nho");
+const { paginateModel, attachPaginationLinks } = require("../../helpers/admin-pagination");
+const { formatVnd, formatDateTime, formatIsoDate, shortenCode } = require("./present");
+const { parseBoundaryDate } = require("../../helpers/format");
+const { escapeRegex, applyRange } = require("../../helpers/query-filter");
+const { buildCondition, combineConditions } = require("./advanced-search");
+const { remember, SESSION_TTL_MS } = require("./admin-cache");
 
-const TRUONG_THANH_TOAN = {
+const PAYMENT_FIELDS = {
   amount: "so",
   created_at: "ngay",
   code: "chu",
   booking_code: "chu",
 };
 
-/**
- * Thoát ký tự đặc biệt của regex.
- * @param {string} value Chuỗi người dùng gõ.
- * @returns {string}
- */
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function timQuery(query) {
-  const tim = {
+function normalizeAdvancedQuery(query) {
+  const adv = {
     t1: query.t1 || "",
     o1: query.o1 || "",
     v1: query.v1 || "",
@@ -32,38 +25,26 @@ function timQuery(query) {
     v2: query.v2 || "",
     l2: query.l2 || "and",
   };
-  // Ô "Từ / Đến" trên giao diện mới đi vào đúng hai chỗ điều kiện cũ.
-  if (!tim.t1 && query.soTu) {
-    tim.t1 = "amount";
-    tim.o1 = "gte";
-    tim.v1 = String(query.soTu);
+  if (!adv.t1 && query.soTu) {
+    adv.t1 = "amount";
+    adv.o1 = "gte";
+    adv.v1 = String(query.soTu);
   }
-  if (!tim.t2 && query.soDen) {
-    tim.t2 = "amount";
-    tim.o2 = "lte";
-    tim.v2 = String(query.soDen);
+  if (!adv.t2 && query.soDen) {
+    adv.t2 = "amount";
+    adv.o2 = "lte";
+    adv.v2 = String(query.soDen);
   }
-  return tim;
+  return adv;
 }
 
-function hinhThucCua(effect) {
+function resolvePaymentChannel(effect) {
   return Number(effect) > 0
     ? { ma: "nen-tang", nhan: "Nền tảng" }
     : { ma: "tien-mat", nhan: "Tiền mặt" };
 }
 
-/**
- * Bộ lọc giao dịch thanh toán. Chỉ nhận chuỗi, không nhận object từ query.
- * @param {object} query q, from, to và hai điều kiện nâng cao.
- * @returns {object} Filter MongoDB.
- */
-/**
- * Filter thanh toán, chưa dò tên người. Tách ra để test không cần database.
- * @param {object} query
- * @param {Array} nguoiIds Id người có tên khớp từ khóa.
- * @returns {object}
- */
-function filterOf(query, nguoiIds) {
+function filterOf(query, userIds) {
   const filter = { type: "payment" };
   if (mongoose.isValidObjectId(query.owner)) filter.owner_id = query.owner;
   if (query.hinhThuc === "tien-mat") filter.effect = 0;
@@ -75,26 +56,27 @@ function filterOf(query, nguoiIds) {
       { code: regex },
       { booking_code: regex },
       { note: regex },
-      { user_id: { $in: nguoiIds || [] } },
-      { owner_id: { $in: nguoiIds || [] } },
+      { user_id: { $in: userIds || [] } },
+      { owner_id: { $in: userIds || [] } },
     ];
   }
-  if (query.from || query.to) {
-    filter.created_at = {};
-    if (query.from) filter.created_at.$gte = new Date(`${query.from}T00:00:00+07:00`);
-    if (query.to) filter.created_at.$lte = new Date(`${query.to}T23:59:59+07:00`);
-  }
-  const tim = timQuery(query);
-  const nang = ghepHai(
-    motDieuKien(tim.t1, tim.o1, String(tim.v1).trim(), TRUONG_THANH_TOAN[tim.t1]),
-    motDieuKien(tim.t2, tim.o2, String(tim.v2).trim(), TRUONG_THANH_TOAN[tim.t2]),
-    tim.l2,
+  applyRange(
+    filter,
+    "created_at",
+    query.from ? parseBoundaryDate(query.from, false) : "",
+    query.to ? parseBoundaryDate(query.to, true) : "",
   );
-  return nang ? { $and: [filter, nang] } : filter;
+  const adv = normalizeAdvancedQuery(query);
+  const combined = combineConditions(
+    buildCondition(adv.t1, adv.o1, String(adv.v1).trim(), PAYMENT_FIELDS[adv.t1]),
+    buildCondition(adv.t2, adv.o2, String(adv.v2).trim(), PAYMENT_FIELDS[adv.t2]),
+    adv.l2,
+  );
+  return combined ? { $and: [filter, combined] } : filter;
 }
 
-function giuLoc(query) {
-  const tim = timQuery(query);
+function preserveFilterParams(query) {
+  const adv = normalizeAdvancedQuery(query);
   return {
     q: query.q || "",
     from: query.from || "",
@@ -112,29 +94,26 @@ function giuLoc(query) {
     t2: query.t2 || "",
     o2: query.o2 || "",
     v2: query.v2 || "",
-    l2: query.t2 ? tim.l2 : "",
+    l2: query.t2 ? adv.l2 : "",
   };
 }
 
-/**
- * Danh sách thanh toán và số liệu theo bộ lọc.
- * @param {object} query Trang, tìm kiếm, khoảng ngày.
- * @returns {Promise<object>}
- * Gọi từ trang Giao dịch thanh toán.
- */
-async function danhSach(query) {
+async function listPayments(query) {
   const q = String(query.q || "").trim();
-  const nguoi = q
-    ? await User.find({ fullName: new RegExp(escapeRegex(q), "i"), deleted_at: null }).select("_id").limit(40).lean()
+  const matchedUsers = q
+    ? await User.find({ fullName: new RegExp(escapeRegex(q), "i"), deleted_at: null })
+        .select("_id")
+        .limit(40)
+        .lean()
     : [];
-  const filter = filterOf(query, nguoi.map((item) => item._id));
-  const cot = query.sort === "amount" ? "amount" : "created_at";
-  const chieu = query.dir === "asc" ? 1 : -1;
+  const filter = filterOf(query, matchedUsers.map((item) => item._id));
+  const sortField = query.sort === "amount" ? "amount" : "created_at";
+  const sortDir = query.dir === "asc" ? 1 : -1;
   const [data, summary, owner] = await Promise.all([
-    phanTrang({
+    paginateModel({
       model: Ledger,
       filter,
-      sort: { [cot]: chieu },
+      sort: { [sortField]: sortDir },
       page: query.page,
       pageSize: query.pageSize,
       populate: [
@@ -161,29 +140,36 @@ async function danhSach(query) {
       ? User.findById(query.owner).select("fullName").lean()
       : null,
   ]);
-  const row = summary[0] || { total: 0, count: 0, nenTang: 0, nenTangSo: 0, mat: 0, matSo: 0 };
-  const tyLe = (so) => (row.count ? Math.round((so / row.count) * 100) : 0);
-  const giu = giuLoc(query);
+  const row = summary[0] || {
+    total: 0,
+    count: 0,
+    nenTang: 0,
+    nenTangSo: 0,
+    mat: 0,
+    matSo: 0,
+  };
+  const calcRatio = (n) => (row.count ? Math.round((n / row.count) * 100) : 0);
+  const preserved = preserveFilterParams(query);
   return {
     items: data.items.map((item) => {
-      const luc = formatNgayGio(item.created_at);
-      const hinh = hinhThucCua(item.effect);
-      const tenNguoi = item.user_id && item.user_id.fullName ? item.user_id.fullName : "";
-      const tenChu = item.owner_id && item.owner_id.fullName ? item.owner_id.fullName : "";
+      const dt = formatDateTime(item.created_at);
+      const channel = resolvePaymentChannel(item.effect);
+      const userName = item.user_id && item.user_id.fullName ? item.user_id.fullName : "";
+      const ownerName = item.owner_id && item.owner_id.fullName ? item.owner_id.fullName : "";
       return {
         id: String(item._id),
         code: item.code,
-        codeNgan: rutGonMa(item.code),
+        codeNgan: shortenCode(item.code),
         booking: item.booking_code || "",
-        bookingNgan: rutGonMa(item.booking_code || ""),
-        account: tenChu || tenNguoi || "—",
-        phu: tenChu && tenNguoi && tenChu !== tenNguoi ? tenNguoi : "",
+        bookingNgan: shortenCode(item.booking_code || ""),
+        account: ownerName || userName || "—",
+        phu: ownerName && userName && ownerName !== userName ? userName : "",
         amount: formatVnd(item.amount),
         note: item.note || "",
-        ngay: luc.ngay,
-        gio: luc.gio,
-        hinh: hinh.ma,
-        hinhNhan: hinh.nhan,
+        ngay: dt.ngay,
+        gio: dt.gio,
+        hinh: channel.ma,
+        hinhNhan: channel.nhan,
       };
     }),
     stats: {
@@ -191,84 +177,84 @@ async function danhSach(query) {
       tong: formatVnd(row.total),
       nenTang: formatVnd(row.nenTang),
       nenTangSo: row.nenTangSo,
-      nenTangTy: tyLe(row.nenTangSo),
+      nenTangTy: calcRatio(row.nenTangSo),
       mat: formatVnd(row.mat),
       matSo: row.matSo,
-      matTy: tyLe(row.matSo),
-      khoang: query.from || query.to
-        ? `${formatNgayIso(query.from) || "…"} – ${formatNgayIso(query.to) || "…"}`
-        : "Tất cả thời gian",
+      matTy: calcRatio(row.matSo),
+      khoang:
+        query.from || query.to
+          ? `${formatIsoDate(query.from) || "…"} – ${formatIsoDate(query.to) || "…"}`
+          : "Tất cả thời gian",
     },
     q,
     from: query.from || "",
     to: query.to || "",
-    fromHien: formatNgayIso(query.from),
-    toHien: formatNgayIso(query.to),
+    fromHien: formatIsoDate(query.from),
+    toHien: formatIsoDate(query.to),
     hinhThuc: query.hinhThuc || "",
     soTu: query.soTu || (query.t1 === "amount" && query.o1 === "gte" ? query.v1 : ""),
-    soDen: query.soDen || (query.t2 === "amount" && (!query.o2 || query.o2 === "lte") ? query.v2 : ""),
-    sort: cot,
-    dir: chieu === 1 ? "asc" : "desc",
+    soDen:
+      query.soDen ||
+      (query.t2 === "amount" && (!query.o2 || query.o2 === "lte") ? query.v2 : ""),
+    sort: sortField,
+    dir: sortDir === 1 ? "asc" : "desc",
     owner: query.owner || "",
     ownerName: owner ? owner.fullName : "",
-    locCu: Boolean(query.t1 || query.t2 || query.l2) && !(
-      (!query.t1 || (query.t1 === "amount" && query.o1 === "gte"))
-      && (!query.t2 || (query.t2 === "amount" && (!query.o2 || query.o2 === "lte")))
-      && (!query.l2 || query.l2 === "and")
-    ),
-    pagination: ganLink(data, "/admin/payments", giu),
+    locCu:
+      Boolean(query.t1 || query.t2 || query.l2) &&
+      !(
+        (!query.t1 || (query.t1 === "amount" && query.o1 === "gte")) &&
+        (!query.t2 || (query.t2 === "amount" && (!query.o2 || query.o2 === "lte"))) &&
+        (!query.l2 || query.l2 === "and")
+      ),
+    pagination: attachPaginationLinks(data, "/admin/payments", preserved),
   };
 }
 
-/**
- * Một hóa đơn thanh toán để hiện ngay dưới danh sách.
- * @param {string} id Id dòng sổ cái.
- * @returns {Promise<object|null>}
- */
-async function mot(id) {
+async function getPaymentById(id) {
   if (!mongoose.isValidObjectId(id)) return null;
-  return nho(`payment:mot:${id}`, PHIEN_MS, async () => {
+  return remember(`payment:detail:${id}`, SESSION_TTL_MS, async () => {
     const item = await Ledger.findOne({ _id: id, type: "payment" })
       .populate("user_id", "fullName email phone")
       .populate("owner_id", "fullName")
       .lean();
     if (!item) return null;
-    const khach = item.user_id || {};
-    const chu = item.owner_id || {};
-    const luc = formatNgayGio(item.created_at);
-    const hinh = hinhThucCua(item.effect);
+    const customer = item.user_id || {};
+    const owner = item.owner_id || {};
+    const dt = formatDateTime(item.created_at);
+    const channel = resolvePaymentChannel(item.effect);
     return {
       id: String(item._id),
       code: item.code,
       booking: item.booking_code || "—",
-      account: chu.fullName || khach.fullName || "—",
-      nguoi: khach.fullName || "—",
-      email: khach.email || "—",
-      phone: khach.phone || "—",
+      account: owner.fullName || customer.fullName || "—",
+      nguoi: customer.fullName || "—",
+      email: customer.email || "—",
+      phone: customer.phone || "—",
       amount: formatVnd(item.amount),
       amountNumber: Number(item.amount || 0),
       note: item.note || "—",
-      when: luc.day,
+      when: dt.day,
       createdAt: item.created_at,
-      hinh: hinh.ma,
-      hinhNhan: hinh.nhan,
+      hinh: channel.ma,
+      hinhNhan: channel.nhan,
     };
   });
 }
 
-async function xuatDanhSach(query = {}) {
+async function exportPaymentList(query = {}) {
   const q = String(query.q || "").trim();
-  const nguoi = q
+  const matchedUsers = q
     ? await User.find({ fullName: new RegExp(escapeRegex(q), "i"), deleted_at: null })
         .select("_id")
         .limit(40)
         .lean()
     : [];
-  const filter = filterOf(query, nguoi.map((item) => item._id));
-  const cot = query.sort === "amount" ? "amount" : "created_at";
-  const chieu = query.dir === "asc" ? 1 : -1;
+  const filter = filterOf(query, matchedUsers.map((item) => item._id));
+  const sortField = query.sort === "amount" ? "amount" : "created_at";
+  const sortDir = query.dir === "asc" ? 1 : -1;
   const rows = await Ledger.find(filter)
-    .sort({ [cot]: chieu })
+    .sort({ [sortField]: sortDir })
     .limit(2000)
     .populate([
       { path: "user_id", select: "fullName email phone" },
@@ -278,22 +264,28 @@ async function xuatDanhSach(query = {}) {
     .lean();
 
   return rows.map((item) => {
-    const luc = formatNgayGio(item.created_at);
-    const hinh = hinhThucCua(item.effect);
-    const khach = item.user_id || {};
-    const chu = item.owner_id || {};
+    const dt = formatDateTime(item.created_at);
+    const channel = resolvePaymentChannel(item.effect);
+    const customer = item.user_id || {};
+    const owner = item.owner_id || {};
     return {
       code: item.code || "",
       bookingCode: item.booking_code || "—",
-      time: `${luc.ngay} ${luc.gio}`,
-      ownerName: chu.fullName || "—",
-      customerName: khach.fullName || "—",
-      phone: khach.phone || "—",
-      method: hinh.nhan,
+      time: `${dt.ngay} ${dt.gio}`,
+      ownerName: owner.fullName || "—",
+      customerName: customer.fullName || "—",
+      phone: customer.phone || "—",
+      method: channel.nhan,
       amount: Number(item.amount || 0),
       note: item.note || "",
     };
   });
 }
 
-module.exports = { danhSach, mot, xuatDanhSach, filterOf, timQuery };
+module.exports = {
+  listPayments,
+  getPaymentById,
+  exportPaymentList,
+  filterOf,
+  normalizeAdvancedQuery,
+};

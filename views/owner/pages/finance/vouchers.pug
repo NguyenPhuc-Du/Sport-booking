@@ -1,16 +1,19 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 include ../../../mixins/pagination.pug
+include ../../../mixins/owner-adv-filter.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/voucher.css")
+  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130adv")
 
 block main
   +alert-success(5000)
   +alert-error(5000)
 
   - const f = typeof filter !== "undefined" ? filter : {}
-  - const hasFilter = Boolean(f.keyword || f.status || f.apply_scope || f.discount_type || f.day_type)
+  - const hasFilter = Boolean(f.keyword || f.status || f.apply_scope || f.discount_type || f.day_type || f.t1 || f.v1)
   - const removeFilterUrl = (key) => { const p = Object.assign({}, f); delete p[key]; delete p.page; const q = Object.keys(p).filter(k => p[k]).map(k => k + "=" + encodeURIComponent(p[k])).join("&"); return q ? "?" + q : ""; }
 
   .vc-page
@@ -86,6 +89,7 @@ block main
               option(value="court" selected=(f.apply_scope === "court")) Tiền sân
               option(value="drink" selected=(f.apply_scope === "drink")) Đồ uống
               option(value="order" selected=(f.apply_scope === "order")) Hoá đơn
+              option(value="account" selected=(f.apply_scope === "account")) 1 lần / tài khoản
 
         //- Hình thức giảm giá
         .vc-filter-item
@@ -114,6 +118,7 @@ block main
           button.vc-btn-filter(type="submit")
             i.bi.bi-search
             | Lọc kết quả
+          +ownerAdvFilter('[{"key":"code","label":"Mã voucher","type":"text"},{"key":"name","label":"Tiêu đề","type":"text"},{"key":"apply_scope","label":"Phạm vi","type":"text"},{"key":"used_count","label":"Đã dùng","type":"number"},{"key":"quantity","label":"Tổng lượt","type":"number"},{"key":"start_date","label":"Ngày bắt đầu","type":"date"},{"key":"end_date","label":"Ngày kết thúc","type":"date"}]', "vouchers")
           a.vc-btn-reset(
             href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers`
             title="Xóa toàn bộ bộ lọc"
@@ -143,7 +148,7 @@ block main
                 i.bi.bi-x
           if f.apply_scope
             span.vc-tag
-              | Phạm vi: #{f.apply_scope === "court" ? "Tiền sân" : (f.apply_scope === "drink" ? "Đồ uống" : "Hoá đơn")}
+              | Phạm vi: #{f.apply_scope === "court" ? "Tiền sân" : (f.apply_scope === "drink" ? "Đồ uống" : (f.apply_scope === "account" ? "1 lần / tài khoản" : "Hoá đơn"))}
               a.vc-tag-remove(href=removeFilterUrl("apply_scope") title="Xóa lọc phạm vi")
                 i.bi.bi-x
           if f.discount_type
@@ -172,7 +177,7 @@ block main
           | Thêm voucher
 
       .vc-table-wrap
-        table.vc-table
+        table.vc-table.sl-split-table#vc-voucher-table
           thead
             tr
               th Mã code
@@ -182,18 +187,19 @@ block main
               th Mức giảm
               th Đã dùng
               th.text-center Trạng thái
-              th Hành động
+              th.sl-col-fold Hành động
+              th.sl-detail-head CHI TIẾT
           tbody
             if voucher && voucher.length
-              each item in voucher
-                tr
+              each item, index in voucher
+                tr.sl-row.vc-voucher-row(data-voucher-id=String(item._id) tabindex="0")
                   td
                     span.vc-code #{item.code}
                   td
                     strong #{item.name}
                     if item.min_order_amount > 0
                       .sz-muted(style="font-size: 12px") Đơn từ #{item.display_minorder}
-                  td
+                  td.text-center
                     if item.apply_scope === "court"
                       span.vc-badge-scope.court
                         i.bi.bi-grid-fill
@@ -202,6 +208,10 @@ block main
                       span.vc-badge-scope.drink
                         i.bi.bi-cup-straw
                         | Đồ uống
+                    else if item.apply_scope === "account"
+                      span.vc-badge-scope.account
+                        i.bi.bi-person-check
+                        | 1 lần / TK
                     else
                       span.vc-badge-scope.order
                         i.bi.bi-receipt
@@ -226,17 +236,16 @@ block main
                       span.vc-status.vc-status-danger tạm ngưng
                     else
                       span.vc-status hoạt động
-                  td
-                    .vc-actions
+                  td.sl-col-fold
+                    .vc-actions(onclick="event.stopPropagation()")
                       a.vc-btn-edit(href=`${prefixAdmin}/finance/edit/${item._id}`) Sửa
-                      button.vc-btn-del(
-                        type="button"
-                        button-delete
-                        data-id=item._id
-                      ) Xóa
+                      button.vc-btn-del(type="button" button-delete data-id=item._id) Xóa
+                  if index === 0
+                    td.sl-detail-cell(rowspan=voucher.length)
+                      .sl-bill-slot
             else
               tr
-                td(colspan="8")
+                td(colspan="9")
                   .vc-empty-box
                     .vc-empty-icon
                       i.bi.bi-ticket-detailed
@@ -265,3 +274,120 @@ block main
     )
     script(src="/admin/js/finance.js")
     script(src="/js/script.js")
+
+block script
+  -
+    const voucherPayload = JSON.stringify((typeof voucher !== "undefined" ? voucher : []).map((v) => ({
+      id: String(v._id),
+      code: v.code || "",
+      name: v.name || "",
+      apply_scope: v.apply_scope || "",
+      time_label: v.time_label || "",
+      display_value: v.display_value || "",
+      discount_type: v.discount_type || "",
+      discount_value: v.discount_value || 0,
+      max_discount: v.max_discount || 0,
+      display_minorder: v.display_minorder || "",
+      used_count: v.used_count || 0,
+      quantity: v.quantity || 0,
+      redeemed_count: v.redeemed_count || 0,
+      percentUsed: v.percentUsed || 0,
+      status: v.status || "",
+      status_label: v.status_label || "",
+      editUrl: `${prefixAdmin}/finance/edit/${v._id}`,
+    }))).replace(/</g, "\\u003c")
+  script#vc-voucher-data(type="application/json")!= voucherPayload
+  script.
+    (function () {
+      const table = document.getElementById("vc-voucher-table");
+      const dataNode = document.getElementById("vc-voucher-data");
+      if (!table || !dataNode) return;
+      const vouchers = JSON.parse(dataNode.textContent || "[]");
+      const rows = Array.from(table.querySelectorAll(".vc-voucher-row"));
+      const scopeLabel = { court: "Tiền sân", drink: "Đồ uống", order: "Hoá đơn", account: "1 lần / tài khoản" };
+      let openId = null;
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text != null) node.textContent = text;
+        return node;
+      }
+
+      function meta(parent, label, value) {
+        const row = el("div", "sl-meta-row");
+        row.append(el("span", null, label), el("strong", null, value || "—"));
+        parent.appendChild(row);
+      }
+
+      function clearPanel() {
+        openId = null;
+        table.classList.remove("is-open");
+        table.querySelectorAll(".sl-bill-slot").forEach((slot) => slot.replaceChildren());
+      }
+
+      function render(item) {
+        const root = el("div", "sl-side-bill sl-sale-bill");
+        const head = el("div", "sl-side-bill-head");
+        const total = el("div", "sl-total");
+        const discount =
+          item.discount_type === "fixed"
+            ? item.display_value
+            : `${item.discount_value}%` + (item.max_discount > 0 ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)` : "");
+        total.append(el("span", null, "Mức giảm"), el("strong", null, discount));
+        const close = el("button", "sl-bill-close");
+        close.type = "button";
+        close.setAttribute("aria-label", "Đóng chi tiết");
+        close.innerHTML = '<i class="bi bi-x-lg"></i>';
+        close.addEventListener("click", (event) => {
+          event.stopPropagation();
+          clearPanel();
+        });
+        head.append(total, close);
+        root.appendChild(head);
+        meta(root, "Mã code", item.code);
+        meta(root, "Tiêu đề", item.name);
+        meta(root, "Phạm vi", scopeLabel[item.apply_scope] || item.apply_scope);
+        meta(root, "Khung giờ / ngày", item.time_label);
+        meta(root, "Đã dùng", `${item.used_count}/${item.quantity}`);
+        if (item.apply_scope === "account") {
+          meta(root, "Tài khoản đã dùng", String(item.redeemed_count || 0));
+        }
+        meta(root, "Trạng thái", item.status_label || item.status);
+        if (item.display_minorder) meta(root, "Đơn tối thiểu", item.display_minorder);
+        const links = el("div", "sz-form-actions");
+        const e = el("a", "sz-btn-outline", "Sửa voucher");
+        e.href = item.editUrl;
+        links.appendChild(e);
+        root.appendChild(links);
+        return root;
+      }
+
+      function openPanel(id) {
+        const item = vouchers.find((v) => v.id === id);
+        const slot = table.querySelector(".sl-bill-slot");
+        if (!item || !slot) return;
+        openId = id;
+        table.classList.add("is-open");
+        slot.replaceChildren(render(item));
+      }
+
+      rows.forEach((row) => {
+        row.addEventListener("click", () => {
+          const id = row.dataset.voucherId;
+          if (openId === id) clearPanel();
+          else openPanel(id);
+        });
+        row.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          const id = row.dataset.voucherId;
+          if (openId === id) clearPanel();
+          else openPanel(id);
+        });
+      });
+      const detailCell = table.querySelector(".sl-detail-cell");
+      if (detailCell) detailCell.addEventListener("click", (event) => event.stopPropagation());
+    })();
+  script(src="/owner/js/filter-logic.js" defer)
+  script(src="/owner/js/filter-modal.js" defer)

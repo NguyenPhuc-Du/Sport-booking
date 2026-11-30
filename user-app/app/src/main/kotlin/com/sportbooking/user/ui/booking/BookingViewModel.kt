@@ -8,13 +8,18 @@ import com.sportbooking.domain.common.DomainResult
 import com.sportbooking.domain.model.Court
 import com.sportbooking.domain.model.FacilityDetail
 import com.sportbooking.domain.model.TimeSlot
+import com.sportbooking.data.local.CartCourtItem
+import com.sportbooking.data.local.CourtCartStore
 import com.sportbooking.domain.usecase.GetFacilityUseCase
 import com.sportbooking.domain.usecase.GetSlotsUseCase
 import com.sportbooking.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
+import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,6 +36,7 @@ data class BookingUiState(
     val slotsLoading: Boolean = false,
     val error: String? = null,
     val selectionHint: String? = null,
+    val cartMessage: String? = null,
 ) {
     val courts: List<Court>
         get() {
@@ -46,11 +52,14 @@ class BookingViewModel @Inject constructor(
     private val app: Application,
     private val getFacility: GetFacilityUseCase,
     private val getSlots: GetSlotsUseCase,
+    private val cartStore: CourtCartStore,
 ) : ViewModel() {
     private val facilityId: String = checkNotNull(savedStateHandle["facilityId"])
     private val initialCourtId: String = savedStateHandle.get<String>("courtId").orEmpty()
     private val _state = MutableStateFlow(BookingUiState(courtLocked = initialCourtId.isNotBlank()))
     val state = _state.asStateFlow()
+    private val _cartAdded = MutableSharedFlow<String>()
+    val cartAdded = _cartAdded.asSharedFlow()
 
     private fun str(resId: Int): String = app.getString(resId)
 
@@ -200,6 +209,29 @@ class BookingViewModel @Inject constructor(
                     it.copy(slotsLoading = false, slots = emptyList(), error = result.message)
                 }
             }
+        }
+    }
+
+    fun addCurrentSelectionToCart() {
+        val current = _state.value
+        val facility = current.facility ?: return
+        val court = current.courts.find { it.id == current.courtId } ?: return
+        val times = current.selectedTimes
+        if (times.isEmpty()) return
+        viewModelScope.launch {
+            cartStore.add(
+                CartCourtItem(
+                    id = UUID.randomUUID().toString(),
+                    facilityId = facilityId,
+                    facilityName = facility.name,
+                    courtId = court.id,
+                    courtName = court.name,
+                    date = current.date.toString(),
+                    time = times.first(),
+                    hours = times.size,
+                ),
+            )
+            _cartAdded.emit(app.getString(R.string.cart_add))
         }
     }
 

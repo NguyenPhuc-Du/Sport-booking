@@ -20,7 +20,7 @@ function clientIp(req) {
 
 module.exports.quote = async (req, res) => {
   try {
-    return res.json(await bookingService.quote(req.body));
+    return res.json(await bookingService.quote(req.body, req.auth?.userId || null));
   } catch (error) {
     return handle(res, error, "Không tính được giá");
   }

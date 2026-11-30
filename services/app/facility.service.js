@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Venue = require("../../models/facilities.model");
 const Court = require("../../models/court.model");
 const CourtType = require("../../models/court-types.model");
+const Campaign = require("../../models/campaign.model");
 const Voucher = require("../../models/finance.model");
 const drinkService = require("./drink.service");
 const reviewService = require("./review.service");
@@ -195,11 +196,20 @@ async function listCheckoutOptions(facilityId) {
   }
 
   const now = new Date();
+  const campaignIds = await Campaign.find({
+    deleted: false,
+    status: "active",
+    $or: [{ venue_ids: facilityId }, { venue_id: facilityId }],
+  }).distinct("_id");
   const [vouchers, drinks] = await Promise.all([
     Voucher.find({
       deleted: false,
       status: "active",
-      venue_id: facilityId,
+      $or: [
+        { venue_ids: facilityId },
+        { venue_id: facilityId },
+        ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
+      ],
       start_date: { $lte: now },
       end_date: { $gte: now },
     })
@@ -210,10 +220,13 @@ async function listCheckoutOptions(facilityId) {
     drinkService.listForVenue(facilityId),
   ]);
 
+  const venueDrinkIds = new Set((drinks || []).map((d) => String(d.id)));
+
   const scopeLabel = {
     court: "tiền sân",
     drink: "đồ uống",
     order: "hoá đơn",
+    account: "1 lần/tài khoản",
   };
   const dayLabel = {
     all: "mọi ngày",
@@ -233,6 +246,11 @@ async function listCheckoutOptions(facilityId) {
         v.discount_type === "percent"
           ? `Giảm ${v.discount_value}%${v.max_discount ? ` tối đa ${Number(v.max_discount).toLocaleString("vi-VN")}đ` : ""}`
           : `Giảm ${Number(v.discount_value || 0).toLocaleString("vi-VN")}đ`;
+      const rawProducts = (v.product_ids || []).map(String).filter(Boolean);
+      const localProducts = rawProducts.filter((id) => venueDrinkIds.has(id));
+      // Nếu voucher đồ uống áp dụng nhiều cơ sở mà cơ sở hiện tại có sản phẩm khác ID, cho phép áp dụng toàn bộ nước tại cơ sở này
+      const effectiveProductIds =
+        rawProducts.length > 0 && localProducts.length > 0 ? localProducts : [];
       return {
         code: v.code,
         name: v.name,
@@ -245,7 +263,7 @@ async function listCheckoutOptions(facilityId) {
         dayType: v.day_type || "all",
         timeStart: v.time_start || "",
         timeEnd: v.time_end || "",
-        productIds: (v.product_ids || []).map(String),
+        productIds: effectiveProductIds,
         valueText,
         remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
       };

@@ -13,8 +13,8 @@ const {
 } = require("./catalog");
 const policy = require("./rbac-policy");
 const rbac = require("./rbac.service");
-const { vaiTroLuuUser } = require("./user.service");
-const { huyCache, nho, PHIEN_MS } = require("./bo-nho");
+const { mapUserRoleColumn } = require("./user.service");
+const { clearCache, remember, SESSION_TTL_MS } = require("./admin-cache");
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,40}$/;
 
@@ -54,14 +54,14 @@ async function mustFind(id) {
 }
 
 async function choices() {
-  return nho("roles:choices", PHIEN_MS, async () => {
+  return remember("roles:choices", SESSION_TTL_MS, async () => {
     const rows = await Role.find().select("code name").sort({ name: 1 }).lean();
     return rows.map((row) => ({ _id: row._id, code: row.code, label: row.name }));
   });
 }
 
 async function list() {
-  return nho("roles", PHIEN_MS, docDanhSachVaiTro);
+  return remember("roles", SESSION_TTL_MS, loadRoleList);
 }
 
 const ROLE_PRIORITY = {
@@ -72,7 +72,7 @@ const ROLE_PRIORITY = {
   USER: 91,
 };
 
-async function docDanhSachVaiTro() {
+async function loadRoleList() {
   const [roles, counts, links, permissions] = await Promise.all([
     Role.find({ code: { $nin: ["ADMIN", "HOTRO"] } }).lean(),
     UserRole.aggregate([{ $group: { _id: "$role_id", total: { $sum: 1 } } }]),
@@ -176,7 +176,7 @@ async function create(actorId, body, ip) {
   const existed = await Role.findOne({ code: input.code }).lean();
   if (existed) throw new ServiceError("Mã vai trò đã có");
   const role = await Role.create({ ...input, is_system: false, is_protected: false });
-  huyCache();
+  clearCache();
   return role;
 }
 
@@ -188,7 +188,7 @@ async function update(actorId, roleId, body, ip) {
   role.name = input.name;
   role.description = input.description;
   await role.save();
-  huyCache();
+  clearCache();
 }
 
 async function savePermissions(actorId, roleId, rawCodes, ip) {
@@ -210,7 +210,7 @@ async function savePermissions(actorId, roleId, rawCodes, ip) {
   const holders = await UserRole.find({ role_id: role._id }).select("user_id").lean();
   const ids = holders.map((row) => row.user_id);
   if (ids.length) await User.updateMany({ _id: { $in: ids } }, { $inc: { token_version: 1 } });
-  huyCache();
+  clearCache();
 }
 
 async function remove(actorId, roleId, transferRoleId, ip) {
@@ -234,13 +234,13 @@ async function remove(actorId, roleId, transferRoleId, ip) {
     await UserRole.updateMany({ role_id: role._id }, { role_id: next._id });
     await User.updateMany(
       { _id: { $in: ids } },
-      { $set: { role: vaiTroLuuUser(next.code) }, $inc: { token_version: 1 } },
+      { $set: { role: mapUserRoleColumn(next.code) }, $inc: { token_version: 1 } },
     );
   }
 
   await RolePermission.deleteMany({ role_id: role._id });
   await role.deleteOne();
-  huyCache();
+  clearCache();
 }
 
 module.exports = { choices, list, matrix, create, update, savePermissions, remove };

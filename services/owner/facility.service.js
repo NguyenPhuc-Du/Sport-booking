@@ -10,14 +10,6 @@ module.exports.getAllVenueByOwnerId = async (id) => {
     return Venues.find({ deleted: false, owner_id: id }).lean();
   });
 };
-module.exports.findVenuesByOwnerId = async (id, pagination) => {
-  const venues = await module.exports.getAllVenueByOwnerId(id);
-  if (!pagination) return venues;
-  return venues.slice(
-    pagination.skipPage,
-    pagination.skipPage + pagination.limitPage,
-  );
-};
 module.exports.createOwner = async (body) => {
   const venues = new Venues(body);
   await venues.save();
@@ -27,11 +19,6 @@ module.exports.getAllCourtTypes = async () => {
   return cache.remember("catalog:court-types", TTL, () =>
     CourtsType.find({}).lean(),
   );
-};
-module.exports.createCourts = async (body) => {
-  const courts = new Courts(body);
-  await courts.save();
-  cache.clearCatalog();
 };
 module.exports.deleteVenues = async (id, ownerId) => {
   const result = await Venues.updateOne(
@@ -74,15 +61,6 @@ module.exports.findCourtsByOwnerId = async (userId, pagination) => {
     .lean();
 };
 
-module.exports.getActiveVenuesByOwnerId = async (ownerId) => {
-  return cache.remember(`owner:venues:active:${ownerId}`, TTL, () => {
-    return Venues.find({
-      owner_id: ownerId,
-      status: "active",
-      deleted: false,
-    }).lean();
-  });
-};
 module.exports.getCourtsByVenueIds = async (venueIds) => {
   const key = [...venueIds].map(String).sort().join(",");
   return cache.remember(`owner:courts:${key}`, TTL, () => {
@@ -96,10 +74,6 @@ module.exports.countCourtsByOwner = async (userId) => {
   const venueIds = await venueIdsOf(userId);
   if (!venueIds.length) return 0;
   return Courts.countDocuments(activeCourtFilter(venueIds));
-};
-module.exports.countVenuesByOwner = async (userId) => {
-  const venues = await module.exports.getAllVenueByOwnerId(userId);
-  return venues.length;
 };
 module.exports.countCourtsByVenue = async (venueId, userId) => {
   const venues = await module.exports.getAllVenueByOwnerId(userId);

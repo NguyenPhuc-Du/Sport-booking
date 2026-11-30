@@ -1,9 +1,9 @@
 const Drink = require("../../models/drink.model");
 const facilityService = require("./facility.service");
-const { nho, xoa } = require("../../helpers/nho-chu-san");
+const { rememberOwnerCache, clearOwnerCache } = require("../../helpers/owner-cache");
 
 function clearDrinkCache(ownerId) {
-  xoa(ownerId ? `owner:drinks:${ownerId}` : "owner:drinks:");
+  clearOwnerCache(ownerId ? `owner:drinks:${ownerId}` : "owner:drinks:");
 }
 
 function venueIdOf(value) {
@@ -24,7 +24,7 @@ function toCatalog(drinks, withCostPrice = false) {
 }
 
 function listCachedDrinks(ownerId) {
-  return nho(`owner:drinks:${ownerId}`, async () => {
+  return rememberOwnerCache(`owner:drinks:${ownerId}`, async () => {
     const venues = await facilityService.getAllVenueByOwnerId(ownerId);
     const venueIds = venues.map((item) => item._id);
     const drinks = await Drink.find({ venueId: { $in: venueIds } })

@@ -42,6 +42,7 @@ import com.sportbooking.user.ui.auth.RegisterScreen
 import com.sportbooking.user.ui.auth.ResetPasswordScreen
 import com.sportbooking.user.ui.booking.BookingScreen
 import com.sportbooking.user.ui.bookings.BookingsScreen
+import com.sportbooking.user.ui.cart.CartScreen
 import com.sportbooking.user.ui.checkout.CheckoutScreen
 import com.sportbooking.user.ui.components.AppBottomNavBar
 import com.sportbooking.user.ui.components.LoadingScreen
@@ -227,6 +228,21 @@ private fun MainNavHost(
             }
             composable("bookings") {
                 BookingsScreen()
+            }
+            composable("cart") {
+                CartScreen(
+                    onReselect = { facilityId, courtId ->
+                        navController.navigate(
+                            "booking/$facilityId?courtId=${Uri.encode(courtId)}",
+                        )
+                    },
+                    onCheckout = { facilityId, courtId, date, time, hours ->
+                        val encodedTime = Uri.encode(time)
+                        navController.navigate(
+                            "checkout?facilityId=$facilityId&courtId=$courtId&date=$date&time=$encodedTime&hours=$hours",
+                        )
+                    },
+                )
             }
             composable("account") {
                 ProfileScreen(
