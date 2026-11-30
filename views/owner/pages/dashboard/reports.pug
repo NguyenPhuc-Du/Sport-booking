@@ -4,12 +4,7 @@ block head
   link(rel="stylesheet" href="/admin/css/drinks.css")
   link(rel="stylesheet" href="/admin/css/drink-index.css")
   style.
-    .rp-hero {
-      display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px;
-      padding:18px 20px; border-radius:20px;
-      background:linear-gradient(120deg, rgba(15,118,110,.1), rgba(255,255,255,.95) 46%, #f8fafc);
-      border:1px solid rgba(148,163,184,.28);
-    }
+    .rp-hero { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
     .rp-actions { display:flex; flex-wrap:wrap; gap:10px; }
     .rp-btn {
       display:inline-flex; align-items:center; gap:8px; border-radius:12px;
@@ -69,21 +64,6 @@ block head
     .rp-detail-btn.is-open i { transform:rotate(180deg); }
     .rp-detail-row { display:none; background:#f8fafc; }
     .rp-detail-row.is-open { display:table-row; }
-    .rp-main-row { cursor:pointer; }
-    .rp-main-row:hover td { background:#f0fdfa; }
-    .rp-main-row.is-open td { background:#ecfdf5; }
-    .rp-main-label {
-      display:inline-flex; align-items:center; gap:8px; font-weight:700; color:#0f172a;
-    }
-    .rp-main-label i {
-      font-size:12px; color:#0f766e; transition:transform .18s ease;
-    }
-    .rp-main-row.is-open .rp-main-label i { transform:rotate(180deg); }
-    .rp-main-hint {
-      margin-left:6px; font-size:11.5px; font-weight:600; color:#64748b;
-    }
-    .rp-split { display:grid; grid-template-columns:1.25fr .75fr; gap:16px; align-items:start; }
-    @media (max-width:992px) { .rp-split { grid-template-columns:1fr; } }
     .rp-detail-row td {
       padding-top:10px !important; padding-bottom:10px !important;
       border-top:1px dashed #e2e8f0 !important; color:#334155; font-size:13.5px;
@@ -153,12 +133,10 @@ block main
   - const qm = typeof quarterMatrix !== "undefined" ? quarterMatrix : { year: f.year, thu: {}, chi: {}, profit: {} }
   - const cust = typeof customerStats !== "undefined" ? customerStats : { rows: [], all: { name: "TẤT CẢ", total: 0 }, totalCount: 0 }
   - const prod = typeof productStats !== "undefined" ? productStats : { rows: [], all: { name: "Tất cả", total: 0 }, totalCount: 0, showQuarters: false }
-  - const chartProd = typeof productChart !== "undefined" ? productChart : []
-  - const chartOverview = typeof overviewChart !== "undefined" ? overviewChart : []
-  - const chartCust = typeof customerChart !== "undefined" ? customerChart : []
   - const money = (n) => `${Number(n || 0).toLocaleString("vi-VN")}đ`
   - const qs = (o = {}) => { const p = Object.assign({}, f, o, { run: 1 }); return Object.keys(p).filter((k) => p[k] !== undefined && p[k] !== "" && p[k] !== false).map((k) => k + "=" + encodeURIComponent(p[k] === true ? "1" : p[k])).join("&"); }
   - const tab = f.tab || "overview"
+  - const overviewLabel = f.compareYears ? "Tổng hợp các năm" : f.periodType === "quarter" ? "Tổng hợp quý" : f.periodType === "year" ? "Tổng hợp năm" : "Tổng hợp tháng"
   - const showAll = !!f.expand
   - const custRows = showAll ? cust.rows : cust.rows.slice(0, 10)
   - const prodRows = showAll ? prod.rows : prod.rows.slice(0, 10)
@@ -167,10 +145,10 @@ block main
   - const custChart = (cust.rows || []).slice(0, 10).map((r) => ({ label: r.name || "Khách", value: Number(r.total || 0) }))
   - const prodChart = (prod.rows || []).slice(0, 10).map((r) => ({ label: r.name || "Sản phẩm", value: Number(r.total || 0) }))
 
-  .rp-hero.d-flex.justify-content-between.align-items-start.flex-wrap.gap-3
+  .rp-hero
     div
       h1.sz-title Báo cáo tài chính
-      p.sz-subtitle Chọn kiểu kỳ, khoảng thời gian rồi Lọc — tổng hợp theo ngày / tháng / quý / năm, khách hàng và sản phẩm
+      p.sz-subtitle Chọn bộ lọc rồi bấm Lọc để xem tổng hợp, khách hàng và sản phẩm
     if showResults
       .rp-actions
         a.rp-btn.rp-btn-primary(href=`${prefixOwner}/dashboard/reports/export.xlsx?${qs()}`)
@@ -185,12 +163,6 @@ block main
     form#report-filter(method="GET" action=`${prefixOwner}/dashboard/reports`)
       input(type="hidden" name="run" value="1")
       input(type="hidden" name="tab" value=tab)
-      input#periodType(type="hidden" name="periodType" value=(f.periodType || "date"))
-      .rp-period-pills#periodPills(role="tablist" aria-label="Kiểu thời gian")
-        button.rp-period-pill(type="button" data-period="date" class=(f.periodType === "date" || !f.periodType ? "is-on" : undefined)) Theo ngày
-        button.rp-period-pill(type="button" data-period="month" class=(f.periodType === "month" ? "is-on" : undefined)) Theo tháng
-        button.rp-period-pill(type="button" data-period="quarter" class=(f.periodType === "quarter" ? "is-on" : undefined)) Theo quý
-        button.rp-period-pill(type="button" data-period="year" class=(f.periodType === "year" ? "is-on" : undefined)) Theo năm
       .rp-grid.mb-3
         .rp-field
           label Cơ sở
@@ -223,52 +195,28 @@ block main
             label Năm
             input.sz-input#monthYear(type="number" min="2020" max="2100" value=f.year)
 
-      #period-month.rp-period-box(class=(f.periodType === "month" ? "is-on" : undefined))
-        .rp-grid.mb-3
-          .rp-field
-            label Từ năm
-            input.sz-input(type="number" name="yearFrom" min="2020" max="2100" value=(f.yearFrom || f.year))
-          .rp-field
-            label Từ tháng
-            select.sz-input(name="monthFrom")
-              - for (let m = 1; m <= 12; m++)
-                option(value=m selected=(Number(f.monthFrom || f.month || new Date().getMonth() + 1) === m)) Tháng #{m}
-          .rp-field
-            label Đến năm
-            input.sz-input(type="number" name="yearTo" min="2020" max="2100" value=(f.yearTo || f.year))
-          .rp-field
-            label Đến tháng
-            select.sz-input(name="monthTo")
-              - for (let m = 1; m <= 12; m++)
-                option(value=m selected=(Number(f.monthTo || f.month || new Date().getMonth() + 1) === m)) Tháng #{m}
-
       #period-quarter.rp-period-box(class=(f.periodType === "quarter" ? "is-on" : undefined))
-        .rp-grid.mb-3
-          .rp-field
-            label Từ năm
-            input.sz-input(type="number" name="yearFrom" min="2020" max="2100" value=(f.yearFrom || f.year))
-          .rp-field
-            label Từ quý
-            select.sz-input(name="quarterFrom")
-              - for (let q = 1; q <= 4; q++)
-                option(value=q selected=(Number(f.quarterFrom || f.quarter || 1) === q)) Quý #{q}
-          .rp-field
-            label Đến năm
-            input.sz-input(type="number" name="yearTo" min="2020" max="2100" value=(f.yearTo || f.year))
-          .rp-field
-            label Đến quý
-            select.sz-input(name="quarterTo")
-              - for (let q = 1; q <= 4; q++)
-                option(value=q selected=(Number(f.quarterTo || f.quarter || 1) === q)) Quý #{q}
-
-      #period-year.rp-period-box(class=(f.periodType === "year" ? "is-on" : undefined))
         .rp-grid-3.mb-3
           .rp-field
+            label Năm
+            input.sz-input(type="number" name="year" min="2020" max="2100" value=f.year)
+          .rp-field
+            label Quý
+            select.sz-input(name="quarter")
+              option(value="1" selected=(Number(f.quarter) === 1)) Quý 1
+              option(value="2" selected=(Number(f.quarter) === 2)) Quý 2
+              option(value="3" selected=(Number(f.quarter) === 3)) Quý 3
+              option(value="4" selected=(Number(f.quarter) === 4)) Quý 4
+
+      #period-year.rp-period-box(class=(f.periodType === "year" ? "is-on" : undefined))
+        .rp-grid-3.mb-2
+          .rp-field
             label Từ năm
-            input.sz-input#yearFromOnly(type="number" name="yearFrom" min="2020" max="2100" value=(f.yearFrom || f.year) disabled=(f.periodType !== "year"))
+            input.sz-input#yearFrom(type="number" name="yearFrom" min="2020" max="2100" value=(f.yearFrom || f.year))
           .rp-field
             label Đến năm
-            input.sz-input#yearToOnly(type="number" name="yearTo" min="2020" max="2100" value=(f.yearTo || f.year) disabled=(f.periodType !== "year"))
+            input.sz-input#yearTo(type="number" name="yearTo" min="2020" max="2100" value=(f.yearTo || f.year))
+        p.rp-note.mb-3 Cùng một năm thì xem 4 quý. Hai năm khác nhau thì bảng và biểu đồ so sánh từng năm, tối đa 12 năm.
 
       .d-flex.flex-wrap.gap-2
         button.rp-btn.rp-btn-primary(type="submit")
@@ -284,29 +232,29 @@ block main
 
   else
     .row.g-3.mb-3
-      .col-12.col-md-4.col-lg
+      .col-12.col-md-3
         .rp-stat
-          span.rp-stat-label Kỳ báo cáo · #{s.invoiceCount} hóa đơn
+          span.rp-stat-label Kỳ báo cáo
           .rp-stat-value(style="font-size:1rem")= periodLabel
-      .col-6.col-md-4.col-lg
+      .col-12.col-md-3
+        .rp-stat
+          span.rp-stat-label Số hóa đơn
+          .rp-stat-value= s.invoiceCount
+      .col-12.col-md-3
         .rp-stat
           span.rp-stat-label Tổng thu
           .rp-stat-value= s.revenueText
           if s.courtRevenueText || s.drinkRevenueText
             .rp-stat-sub Sân: #{s.courtRevenueText || "0đ"} · Nước: #{s.drinkRevenueText || "0đ"}
-      .col-6.col-md-4.col-lg
-        .rp-stat
-          span.rp-stat-label Tổng chi
-          .rp-stat-value= s.expenseText
-          if s.receiptCount != null
-            .rp-stat-sub #{s.receiptCount} phiếu nhập kho
-      .col-12.col-md-4.col-lg
+      .col-12.col-md-3
         .rp-stat.is-profit
-          span.rp-stat-label Thu − chi
+          span.rp-stat-label Lợi nhuận
           .rp-stat-value= s.profitText
+          if s.expenseText
+            .rp-stat-sub Tổng chi nhập nước: #{s.expenseText}
 
     .rp-tabs
-      a.rp-tab(href=`?${qs({ tab: "overview", expand: showAll ? 1 : "" })}` class=(tab === "overview" ? "active" : undefined))= overviewHeading
+      a.rp-tab(href=`?${qs({ tab: "overview", expand: showAll ? 1 : "" })}` class=(tab === "overview" ? "active" : undefined))= overviewLabel
       a.rp-tab(href=`?${qs({ tab: "customers", expand: showAll ? 1 : "" })}` class=(tab === "customers" ? "active" : undefined)) Theo khách hàng
       a.rp-tab(href=`?${qs({ tab: "products", expand: showAll ? 1 : "" })}` class=(tab === "products" ? "active" : undefined)) Theo sản phẩm
 
@@ -346,7 +294,10 @@ block main
                 i(style="background:#0284c7")
                 | Lợi nhuận
             #rpFinChart.rp-col-chart(data-rows=JSON.stringify(fb.chart || []))
-            p.rp-note.mb-0 Mỗi nhóm cột là một kỳ trong bộ lọc. Đưa chuột lên cột để xem số tiền.
+            if f.compareYears
+              p.rp-note.mb-0 Mỗi nhóm cột là một năm, từ #{f.yearFrom} đến #{f.yearTo}. Đưa chuột lên cột để xem số tiền.
+            else
+              p.rp-note.mb-0 Mỗi nhóm cột là một kỳ trong bộ lọc. Đưa chuột lên cột để xem số tiền.
 
         .rp-panel.rp-matrix
           .rp-section-head
@@ -663,7 +614,6 @@ block main
             p.rp-note.mb-0 10 sản phẩm có doanh thu cao nhất trong kỳ đang lọc.
 
 block script
-  script(src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js")
   script.
     (function () {
       var select = document.getElementById("periodType");
@@ -673,7 +623,6 @@ block script
         quarter: document.getElementById("period-quarter"),
         year: document.getElementById("period-year"),
       };
-      var yearOnly = document.getElementById("yearOnly");
       var quarterYear = document.querySelector("#period-quarter input.sz-input");
       var monthYear = document.getElementById("monthYear");
 
@@ -692,19 +641,12 @@ block script
           boxes[key].classList.toggle("is-on", on);
           setDisabled(boxes[key], !on);
         });
-        if (yearOnly) yearOnly.removeAttribute("name");
         if (quarterYear) quarterYear.removeAttribute("name");
         if (monthYear) monthYear.removeAttribute("name");
-        var activeYear = type === "year" ? yearOnly : type === "quarter" ? quarterYear : monthYear;
+        var activeYear = type === "quarter" ? quarterYear : type === "month" ? monthYear : null;
         if (activeYear) activeYear.setAttribute("name", "year");
       }
-
-      pills.forEach(function (pill) {
-        pill.addEventListener("click", function () {
-          select.value = pill.getAttribute("data-period") || "date";
-          sync();
-        });
-      });
+      select.addEventListener("change", sync);
       sync();
     })();
 
