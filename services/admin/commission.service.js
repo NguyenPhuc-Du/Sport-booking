@@ -603,6 +603,7 @@ async function completeTransactionRefund(actorId, txId, body = {}) {
           cancelledBy: booking.cancelledBy || "user",
           cancelledAt: tx.refundedAt,
           cancelReason: tx.refundReason || booking.cancelReason,
+          items: booking.items || [],
         });
       }
     } catch (error) {

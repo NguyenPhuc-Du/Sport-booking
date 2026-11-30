@@ -36,6 +36,48 @@ const bookingSchema = new mongoose.Schema(
       default: [],
     },
     drinkTotal: { type: Number, default: 0, min: 0 },
+    /** Multi-court merge: mỗi phần tử = 1 sân/cơ sở. Top-level fields = item đầu (compat). */
+    items: {
+      type: [
+        {
+          facilityId: { type: mongoose.Schema.Types.ObjectId, ref: "Venue" },
+          facilityName: { type: String, default: "" },
+          courtId: { type: mongoose.Schema.Types.ObjectId, ref: "Court" },
+          courtName: { type: String, default: "" },
+          date: { type: String, required: true },
+          timeStart: { type: String, required: true },
+          timeEnd: { type: String, required: true },
+          time: { type: String, required: true },
+          hours: { type: Number, default: 1 },
+          courtPrice: { type: Number, default: 0 },
+          discount: { type: Number, default: 0 },
+          drinkTotal: { type: Number, default: 0 },
+          drinks: {
+            type: [
+              {
+                drinkId: { type: mongoose.Schema.Types.ObjectId, ref: "Drink" },
+                name: { type: String, required: true },
+                price: { type: Number, required: true, min: 0 },
+                qty: { type: Number, required: true, min: 1 },
+              },
+            ],
+            default: [],
+          },
+          voucherCodes: { type: [String], default: [] },
+          voucherDiscounts: {
+            type: [
+              {
+                code: { type: String },
+                applyScope: { type: String },
+                discount: { type: Number, default: 0 },
+              },
+            ],
+            default: [],
+          },
+        },
+      ],
+      default: [],
+    },
     stockReleased: { type: Boolean, default: false },
     voucherReserved: { type: Boolean, default: false },
     voucherReleased: { type: Boolean, default: false },
@@ -43,7 +85,20 @@ const bookingSchema = new mongoose.Schema(
     paymentAttempts: { type: Number, default: 0 },
     latestTxnRef: { type: String, default: null },
     amount: { type: Number, required: true },
+    /** Tổng trước giảm (court + drinks tất cả items) */
+    subtotal: { type: Number, default: 0, min: 0 },
     voucherCode: { type: String, default: null },
+    voucherCodes: { type: [String], default: [] },
+    voucherDiscounts: {
+      type: [
+        {
+          code: { type: String },
+          applyScope: { type: String },
+          discount: { type: Number, default: 0 },
+        },
+      ],
+      default: [],
+    },
     paymentMethod: { 
       type: String, 
       enum: ["vnpay", "cash"],

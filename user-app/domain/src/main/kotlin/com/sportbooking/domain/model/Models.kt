@@ -135,6 +135,20 @@ data class CheckoutOptions(
     val drinks: List<Drink> = emptyList(),
 )
 
+data class BookingQuoteItem(
+    val facilityId: String,
+    val facilityName: String,
+    val courtId: String,
+    val courtName: String,
+    val date: String,
+    val time: String,
+    val hours: Int = 1,
+    val courtPrice: Long = 0,
+    val discount: Long = 0,
+    val drinks: List<DrinkLine> = emptyList(),
+    val drinkTotal: Long = 0,
+)
+
 data class BookingQuote(
     val facilityId: String,
     val facilityName: String,
@@ -150,6 +164,21 @@ data class BookingQuote(
     val drinkTotal: Long = 0,
     val voucherCodes: List<String> = emptyList(),
     val voucherDiscounts: List<VoucherDiscount> = emptyList(),
+    val subtotal: Long = 0,
+    val items: List<BookingQuoteItem> = emptyList(),
+) {
+    val isMulti: Boolean get() = items.size > 1
+    val displaySubtotal: Long
+        get() = if (subtotal > 0) subtotal else courtPrice + drinkTotal
+}
+
+data class BookingDraftItem(
+    val facilityId: String,
+    val courtId: String,
+    val date: String,
+    val time: String,
+    val hours: Int = 1,
+    val drinks: List<DrinkSelection> = emptyList(),
 )
 
 data class BookingDraft(
@@ -163,6 +192,8 @@ data class BookingDraft(
     val paymentMethod: String? = null,
     val drinks: List<DrinkSelection> = emptyList(),
     val idempotencyKey: String? = null,
+    /** Khi multi: gửi items[] + voucherCodes cấp đơn; drinks theo từng item. */
+    val items: List<BookingDraftItem> = emptyList(),
 )
 
 data class BookingReviewSummary(

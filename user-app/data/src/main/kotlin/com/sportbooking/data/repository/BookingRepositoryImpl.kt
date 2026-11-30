@@ -3,6 +3,7 @@ package com.sportbooking.data.repository
 import com.sportbooking.data.remote.ApiCaller
 import com.sportbooking.data.remote.SportApi
 import com.sportbooking.data.remote.dto.BookingRequest
+import com.sportbooking.data.remote.dto.BookingRequestItemDto
 import com.sportbooking.data.remote.dto.DrinkOrderDto
 import com.sportbooking.data.remote.dto.toDomain
 import com.sportbooking.domain.common.DomainResult
@@ -69,6 +70,16 @@ class BookingRepositoryImpl @Inject constructor(
             !singleCode.isNullOrBlank() -> listOf(singleCode.trim().uppercase())
             else -> emptyList()
         }
+        val requestItems = items.takeIf { it.isNotEmpty() }?.map { item ->
+            BookingRequestItemDto(
+                facilityId = item.facilityId,
+                courtId = item.courtId,
+                date = item.date,
+                time = item.time,
+                hours = item.hours,
+                drinks = item.drinks.map { DrinkOrderDto(it.drinkId, it.qty) },
+            )
+        }
         return BookingRequest(
             facilityId = facilityId,
             courtId = courtId,
@@ -78,8 +89,9 @@ class BookingRepositoryImpl @Inject constructor(
             voucherCode = codes.firstOrNull(),
             voucherCodes = codes,
             paymentMethod = paymentMethod,
-            drinks = drinks.map { DrinkOrderDto(it.drinkId, it.qty) },
+            drinks = if (requestItems != null) emptyList() else drinks.map { DrinkOrderDto(it.drinkId, it.qty) },
             idempotencyKey = idempotencyKey,
+            items = requestItems,
         )
     }
 }

@@ -230,11 +230,35 @@ function buildOtpMailContent(code, purpose) {
   return { subject, text, html };
 }
 
+function bookingLineItems(booking) {
+  if (Array.isArray(booking.items) && booking.items.length) {
+    return booking.items;
+  }
+  return [
+    {
+      facilityName: booking.facilityName,
+      courtName: booking.courtName,
+      date: booking.date,
+      time: booking.time,
+      courtPrice: booking.courtPrice,
+      drinkTotal: booking.drinkTotal,
+      drinks: booking.drinks,
+      discount: 0,
+    },
+  ];
+}
+
 function buildBookingMailContent(booking) {
   const subject = `[SportZone] Xác nhận đặt sân & biên lai thanh toán #${booking.code}`;
-  const drinks = drinkLines(booking);
-  const dateFormatted = formatDateVi(booking.date);
   const customerName = booking.customerName || booking.guestName || "Quý khách";
+  const lineItems = bookingLineItems(booking);
+  const multi = lineItems.length > 1;
+  const subtotal =
+    booking.subtotal != null
+      ? Number(booking.subtotal)
+      : Number(booking.courtPrice || 0) + Number(booking.drinkTotal || 0);
+  const discount = Number(booking.discount || 0);
+  const dateFormatted = formatDateVi(booking.date);
 
   const lines = [
     `Xin chào ${customerName},`,
@@ -242,58 +266,94 @@ function buildBookingMailContent(booking) {
     `Đơn đặt sân của bạn tại SportZone đã được thanh toán và xác nhận thành công.`,
     `Mã đơn: ${booking.code}`,
     `Mã GD VNPay: ${booking.vnpTransactionNo || "—"}`,
-    `Cơ sở: ${booking.facilityName || "—"}`,
-    `Sân thi đấu: ${booking.courtName || "—"}`,
-    `Ngày thi đấu: ${dateFormatted}`,
-    `Khung giờ: ${booking.time || "—"}`,
-    `Giá thuê sân: ${money(booking.courtPrice)}`,
+    ``,
   ];
-  if (Number(booking.discount) > 0) {
-    lines.push(`Giảm giá ưu đãi: -${money(booking.discount)}`);
+  lineItems.forEach((item, idx) => {
+    lines.push(
+      multi ? `— Sân ${idx + 1} —` : `— Chi tiết sân —`,
+      `Cơ sở: ${item.facilityName || "—"}`,
+      `Sân: ${item.courtName || "—"}`,
+      `Ngày: ${formatDateVi(item.date)}`,
+      `Giờ: ${item.time || "—"}`,
+      `Giá thuê sân: ${money(item.courtPrice)}`,
+    );
+    const itemDrinks = drinkLines(item);
+    if (itemDrinks.length) {
+      lines.push(`Đồ uống: ${money(item.drinkTotal)}`);
+      itemDrinks.forEach((d) => lines.push(`  - ${d}`));
+    }
+    if (Number(item.discount) > 0) {
+      lines.push(`Giảm dòng: -${money(item.discount)}`);
+    }
+    lines.push(``);
+  });
+  lines.push(`Tạm tính (trước giảm): ${money(subtotal)}`);
+  if (discount > 0) {
+    lines.push(
+      `Giảm voucher${booking.voucherCode ? ` (${booking.voucherCode})` : ""}: -${money(discount)}`,
+    );
   }
-  if (drinks.length) {
-    lines.push(`Đồ uống kèm theo: ${money(booking.drinkTotal)}`);
-    drinks.forEach((line) => lines.push(`  - ${line}`));
-  }
-  lines.push(`Tổng đã thanh toán: ${money(booking.amount)}`);
+  lines.push(`Thanh toán (sau giảm): ${money(booking.amount)}`);
   lines.push(``);
-  lines.push(`Vui lòng đến sân trước 10-15 phút và xuất trình mã QR hoặc mã đơn ${booking.code} tại quầy để check-in.`);
+  lines.push(
+    `Vui lòng đến sân trước 10-15 phút và xuất trình mã QR hoặc mã đơn ${booking.code} tại quầy để check-in.`,
+  );
 
-  const scheduleRows = renderKeyValueRows([
-    ["Mã đặt sân", `<span style="font-family:monospace;font-size:15px;color:#059669;">#${esc(booking.code)}</span>`],
-    ["Cơ sở thể thao", esc(booking.facilityName || "—")],
-    ["Sân thi đấu", esc(booking.courtName || "—")],
-    ["Ngày thi đấu", esc(dateFormatted)],
-    ["Khung giờ", `<span style="color:#0284c7;">${esc(booking.time || "—")}</span>`],
-    ["Phương thức thanh toán", `VNPay${booking.vnpTransactionNo ? ` (Mã GD: ${esc(booking.vnpTransactionNo)})` : ""}`],
-  ]);
+  const scheduleBlocks = lineItems
+    .map((item, idx) => {
+      const rows = renderKeyValueRows([
+        multi ? [`Sân #${idx + 1}`, esc(item.courtName || "—")] : null,
+        ["Cơ sở thể thao", esc(item.facilityName || "—")],
+        ["Sân thi đấu", esc(item.courtName || "—")],
+        ["Ngày thi đấu", esc(formatDateVi(item.date))],
+        ["Khung giờ", `<span style="color:#0284c7;">${esc(item.time || "—")}</span>`],
+        ["Giá thuê sân", esc(money(item.courtPrice))],
+        Number(item.drinkTotal) > 0
+          ? [
+              "Đồ uống",
+              `<div>${esc(money(item.drinkTotal))}</div>${(item.drinks || [])
+                .map(
+                  (d) =>
+                    `<div style="font-size:13px;font-weight:500;color:#334155;margin-top:2px;">• ${esc(d.name)} × ${Number(d.qty || 0)}</div>`,
+                )
+                .join("")}`,
+            ]
+          : null,
+        Number(item.discount) > 0
+          ? [
+              "Giảm dòng",
+              `<span style="color:#059669;">− ${esc(money(item.discount))}</span>`,
+            ]
+          : null,
+      ]);
+      return `
+        <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin-bottom:12px;">
+          <div style="font-size:13px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;">
+            ${multi ? `Lịch đặt sân ${idx + 1}` : "Thông tin lịch đặt sân"}
+          </div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            ${rows}
+          </table>
+        </div>`;
+    })
+    .join("");
 
   const paymentItems = [
-    ["Giá thuê sân", esc(money(booking.courtPrice))],
+    ["Tạm tính (trước giảm)", esc(money(subtotal))],
   ];
-  if (drinks.length) {
-    const drinkBadges = (booking.drinks || [])
-      .map(
-        (d) =>
-          `<div style="font-size:13px;font-weight:500;color:#334155;margin-top:2px;">• ${esc(d.name)} × ${Number(d.qty || 0)} (${esc(money(Number(d.price || 0) * Number(d.qty || 0)))})</div>`,
-      )
-      .join("");
+  if (discount > 0) {
     paymentItems.push([
-      "Đồ uống đi kèm",
-      `<div>${esc(money(booking.drinkTotal))}</div>${drinkBadges}`,
+      `Giảm voucher${booking.voucherCode ? ` (${booking.voucherCode})` : ""}`,
+      `<span style="color:#059669;">− ${esc(money(discount))}</span>`,
     ]);
   }
-  if (Number(booking.discount) > 0) {
-    paymentItems.push([
-      `Mã giảm giá${booking.voucherCode ? ` (${booking.voucherCode})` : ""}`,
-      `<span style="color:#059669;">− ${esc(money(booking.discount))}</span>`,
-    ]);
-  }
-
+  paymentItems.push([
+    "Thanh toán (sau giảm)",
+    `<span style="color:#059669;font-weight:800;">${esc(money(booking.amount))}</span>`,
+  ]);
   const paymentRows = renderKeyValueRows(paymentItems);
 
   const bodyHtml = `
-    <!-- Summary Banner -->
     <div style="background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;padding:18px 20px;margin-bottom:22px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
         <tr>
@@ -307,42 +367,33 @@ function buildBookingMailContent(booking) {
           </td>
           <td align="right" style="vertical-align:middle;">
             <span style="display:inline-block;background-color:#059669;color:#ffffff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;">
-              ✓ ĐÃ GIỮ SÂN
+              ✓ ĐÃ GIỮ SÂN${multi ? ` · ${lineItems.length} SÂN` : ""}
             </span>
           </td>
         </tr>
       </table>
     </div>
 
-    <!-- Schedule Info -->
-    <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin-bottom:18px;">
-      <div style="font-size:13px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;">
-        Thông tin lịch đặt sân
-      </div>
+    <div style="margin-bottom:8px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-        ${scheduleRows}
+        ${renderKeyValueRows([
+          ["Mã đặt sân", `<span style="font-family:monospace;font-size:15px;color:#059669;">#${esc(booking.code)}</span>`],
+          ["Phương thức thanh toán", `VNPay${booking.vnpTransactionNo ? ` (Mã GD: ${esc(booking.vnpTransactionNo)})` : ""}`],
+        ])}
       </table>
     </div>
 
-    <!-- Payment Breakdown -->
+    ${scheduleBlocks}
+
     <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin-bottom:22px;">
       <div style="font-size:13px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;">
         Chi tiết biên lai
       </div>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
         ${paymentRows}
-        <tr>
-          <td style="padding:14px 0 4px 0;border-top:2px solid #cbd5e1;color:#0f172a;font-size:15px;font-weight:800;">
-            Tổng thanh toán
-          </td>
-          <td style="padding:14px 0 4px 0;border-top:2px solid #cbd5e1;color:#059669;font-size:18px;font-weight:800;text-align:right;">
-            ${esc(money(booking.amount))}
-          </td>
-        </tr>
       </table>
     </div>
 
-    <!-- QR Check-in Card -->
     <div style="background-color:#ffffff;border:2px dashed #94a3b8;border-radius:14px;padding:22px;text-align:center;margin-bottom:20px;">
       <div style="font-size:12px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">
         VÉ CHECK-IN ĐIỆN TỬ (QR CODE)
@@ -355,7 +406,6 @@ function buildBookingMailContent(booking) {
       </div>
     </div>
 
-    <!-- Cancellation Policy Note -->
     <div style="background-color:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;font-size:12.5px;line-height:1.6;color:#1e3a8a;">
       <strong>Chính sách hủy & hoàn tiền:</strong>
       Hủy trước giờ thi đấu <strong>≥ 24 giờ</strong> được hoàn <strong>100%</strong>;
@@ -364,14 +414,18 @@ function buildBookingMailContent(booking) {
     </div>
   `;
 
+  const subtitleFacilities = multi
+    ? `${lineItems.length} sân · ${booking.facilityName || "SportZone"}`
+    : booking.facilityName || "SportZone";
+
   const html = renderEmailLayout({
-    preheader: `Đặt sân thành công #${booking.code} tại ${booking.facilityName || "SportZone"} (${dateFormatted} · ${booking.time || ""})`,
+    preheader: `Đặt sân thành công #${booking.code} · ${subtitleFacilities} (${dateFormatted} · ${booking.time || ""})`,
     headerBg: "linear-gradient(135deg,#0f172a 0%,#065f46 100%)",
     badgeText: "THANH TOÁN THÀNH CÔNG",
     badgeBg: "rgba(16,185,129,0.22)",
     badgeColor: "#6ee7b7",
     title: "Xác nhận đặt sân thành công",
-    subtitle: `Mã đặt sân #${booking.code} · ${booking.facilityName || "SportZone"}`,
+    subtitle: `Mã đặt sân #${booking.code} · ${subtitleFacilities}`,
     greeting: `Xin chào ${customerName},`,
     introHtml:
       "Cảm ơn bạn đã đặt sân qua <strong>SportZone</strong>. Giao dịch thanh toán của bạn đã được ghi nhận và khung giờ thi đấu đã được giữ chỗ thành công.",
@@ -447,12 +501,24 @@ function buildBookingCancelledMailContent(booking) {
     }
   }
 
+  const cancelLines = bookingLineItems(booking);
+  const cancelCourtSummary =
+    cancelLines.length > 1
+      ? cancelLines
+          .map(
+            (item, idx) =>
+              `#${idx + 1} ${item.facilityName || "—"} · ${item.courtName || "—"} · ${formatDateVi(item.date)} · ${item.time || "—"}`,
+          )
+          .join("<br/>")
+      : null;
   const bookingRows = renderKeyValueRows([
     ["Mã đặt sân", `<span style="font-family:monospace;font-size:15px;color:#e11d48;">#${esc(booking.code)}</span>`],
-    ["Cơ sở thể thao", esc(booking.facilityName || "—")],
-    ["Sân thi đấu", esc(booking.courtName || "—")],
-    ["Ngày thi đấu", esc(dateFormatted)],
-    ["Khung giờ", esc(timeFormatted || "—")],
+    cancelCourtSummary
+      ? ["Các sân trong đơn", cancelCourtSummary]
+      : ["Cơ sở thể thao", esc(booking.facilityName || "—")],
+    cancelCourtSummary ? null : ["Sân thi đấu", esc(booking.courtName || "—")],
+    cancelCourtSummary ? null : ["Ngày thi đấu", esc(dateFormatted)],
+    cancelCourtSummary ? null : ["Khung giờ", esc(timeFormatted || "—")],
     ["Người thực hiện hủy", isOwnerCancel ? "Chủ sân / Cơ sở vận hành" : "Khách hàng"],
     ["Thời gian cập nhật", esc(formatDateTimeVi(booking.cancelledAt || new Date()))],
     ["Lý do hủy / Ghi chú", esc(booking.cancelReason || (isOwnerCancel ? "Hoàn 100% — cơ sở hủy đơn" : "Khách hàng hủy đơn"))],

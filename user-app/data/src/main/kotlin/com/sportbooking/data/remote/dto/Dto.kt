@@ -166,6 +166,15 @@ data class CheckoutOptionsDto(
     val drinks: List<DrinkDto>? = null,
 )
 
+data class BookingRequestItemDto(
+    val facilityId: String,
+    val courtId: String,
+    val date: String,
+    val time: String,
+    val hours: Int = 1,
+    val drinks: List<DrinkOrderDto> = emptyList(),
+)
+
 data class BookingRequest(
     val facilityId: String,
     val courtId: String,
@@ -177,6 +186,21 @@ data class BookingRequest(
     val paymentMethod: String?,
     val drinks: List<DrinkOrderDto> = emptyList(),
     val idempotencyKey: String? = null,
+    val items: List<BookingRequestItemDto>? = null,
+)
+
+data class BookingQuoteItemDto(
+    val facilityId: String? = null,
+    val facilityName: String? = null,
+    val courtId: String? = null,
+    val courtName: String? = null,
+    val date: String? = null,
+    val time: String? = null,
+    val hours: Int? = null,
+    val courtPrice: Long? = null,
+    val discount: Long? = null,
+    val drinks: List<DrinkLineDto>? = null,
+    val drinkTotal: Long? = null,
 )
 
 data class BookingQuoteDto(
@@ -194,6 +218,8 @@ data class BookingQuoteDto(
     val drinkTotal: Long? = null,
     val voucherCodes: List<String>? = null,
     val voucherDiscounts: List<VoucherDiscountDto>? = null,
+    val subtotal: Long? = null,
+    val items: List<BookingQuoteItemDto>? = null,
 )
 
 data class BookingReviewSummaryDto(

@@ -100,6 +100,20 @@ fun CheckoutOptionsDto.toDomain() = CheckoutOptions(
     drinks = drinks.orEmpty().map { it.toDomain() },
 )
 
+fun BookingQuoteItemDto.toDomain() = com.sportbooking.domain.model.BookingQuoteItem(
+    facilityId = facilityId.orEmpty(),
+    facilityName = facilityName.orEmpty(),
+    courtId = courtId.orEmpty(),
+    courtName = courtName.orEmpty(),
+    date = date.orEmpty(),
+    time = time.orEmpty(),
+    hours = hours ?: 1,
+    courtPrice = courtPrice ?: 0,
+    discount = discount ?: 0,
+    drinks = drinks.orEmpty().map { it.toDomain() },
+    drinkTotal = drinkTotal ?: 0,
+)
+
 fun BookingQuoteDto.toDomain() = BookingQuote(
     facilityId, facilityName, courtId, courtName, date, time, courtPrice, discount, amount, voucherCode,
     drinks = drinks.orEmpty().map { it.toDomain() },
@@ -109,6 +123,8 @@ fun BookingQuoteDto.toDomain() = BookingQuote(
     voucherDiscounts = voucherDiscounts.orEmpty().map {
         VoucherDiscount(it.code, it.applyScope, it.discount)
     },
+    subtotal = subtotal ?: (courtPrice + (drinkTotal ?: 0)),
+    items = items.orEmpty().map { it.toDomain() },
 )
 
 fun BookingDto.toDomain() = Booking(

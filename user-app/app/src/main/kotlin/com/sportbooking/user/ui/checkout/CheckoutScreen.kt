@@ -93,7 +93,11 @@ import com.sportbooking.user.ui.util.toVnd
 
 sealed interface CheckoutUiEvent {
     data class SelectPayment(val methodId: String) : CheckoutUiEvent
-    data class ChangeDrinkQty(val id: String, val qty: Int) : CheckoutUiEvent
+    data class ChangeDrinkQty(
+        val id: String,
+        val qty: Int,
+        val facilityId: String? = null,
+    ) : CheckoutUiEvent
     data class ToggleVoucherInline(val voucher: Voucher) : CheckoutUiEvent
     data class OpenVoucherSheet(val scope: String) : CheckoutUiEvent
     data object DismissVoucherSheet : CheckoutUiEvent
@@ -133,7 +137,8 @@ fun CheckoutScreen(
         onEvent = { event ->
             when (event) {
                 is CheckoutUiEvent.SelectPayment -> viewModel.onPaymentSelected(event.methodId)
-                is CheckoutUiEvent.ChangeDrinkQty -> viewModel.onDrinkQty(event.id, event.qty)
+                is CheckoutUiEvent.ChangeDrinkQty ->
+                    viewModel.onDrinkQty(event.id, event.qty, event.facilityId)
                 is CheckoutUiEvent.ToggleVoucherInline -> viewModel.toggleVoucherInline(event.voucher)
                 is CheckoutUiEvent.OpenVoucherSheet -> viewModel.openVoucherSheet(event.scope)
                 CheckoutUiEvent.DismissVoucherSheet -> viewModel.dismissVoucherSheet()
@@ -264,7 +269,65 @@ fun CheckoutContent(
                         }
                     }
 
-                    if (state.drinks.isNotEmpty()) {
+                    if (state.isMulti && state.facilityDrinkGroups.any { it.drinks.isNotEmpty() }) {
+                        state.facilityDrinkGroups
+                            .filter { it.drinks.isNotEmpty() }
+                            .forEach { group ->
+                                item(key = "checkout_drinks_${group.facilityId}") {
+                                    Card(
+                                        shape = MaterialTheme.shapes.large,
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                        ),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = MaterialTheme.spacing.normal),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(MaterialTheme.spacing.normal),
+                                            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.checkout_item_drinks,
+                                                    group.facilityName,
+                                                ),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            group.drinks.forEachIndexed { index, drink ->
+                                                if (index > 0) {
+                                                    HorizontalDivider(
+                                                        color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                                            alpha = 0.45f,
+                                                        ),
+                                                    )
+                                                }
+                                                DrinkRow(
+                                                    drink = drink,
+                                                    qty = state.drinkQty[
+                                                        drinkQtyKey(group.facilityId, drink.id),
+                                                    ] ?: 0,
+                                                    onQtyChange = { qty ->
+                                                        onEvent(
+                                                            CheckoutUiEvent.ChangeDrinkQty(
+                                                                id = drink.id,
+                                                                qty = qty,
+                                                                facilityId = group.facilityId,
+                                                            ),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                    } else if (state.drinks.isNotEmpty()) {
                         item(key = "checkout_drinks") {
                             Card(
                                 shape = MaterialTheme.shapes.large,
@@ -314,6 +377,7 @@ fun CheckoutContent(
                             vouchers = usableVouchers,
                             selectedByScope = state.selectedByScope,
                             discount = quote.discount,
+                            multiHint = state.isMulti,
                             onToggleVoucher = { voucher ->
                                 onEvent(CheckoutUiEvent.ToggleVoucherInline(voucher))
                             },
@@ -387,6 +451,7 @@ private fun VoucherSectionEntries(
     onToggleVoucher: (Voucher) -> Unit,
     onOpenScope: (String) -> Unit,
     modifier: Modifier = Modifier,
+    multiHint: Boolean = false,
 ) {
     val scopes = listOf(
         Triple("court", R.string.checkout_voucher_scope_court, R.string.checkout_voucher_pick_court),
@@ -425,7 +490,10 @@ private fun VoucherSectionEntries(
             }
         }
         Text(
-            text = stringResource(R.string.checkout_voucher_scope_hint),
+            text = stringResource(
+                if (multiHint) R.string.checkout_voucher_multi_hint
+                else R.string.checkout_voucher_scope_hint,
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

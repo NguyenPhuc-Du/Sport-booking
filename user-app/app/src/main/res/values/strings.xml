@@ -87,6 +87,18 @@
     <string name="cart_reselect">Choose again</string>
     <string name="cart_available">Still available</string>
     <string name="cart_remove">Remove</string>
+    <string name="cart_checkout_merge">Pay cart</string>
+    <string name="cart_merge_title">Select courts to checkout</string>
+    <string name="cart_merge_confirm">Continue (%1$d)</string>
+    <string name="cart_merge_need_one">Select at least one available court</string>
+    <string name="cart_count">%1$d saved</string>
+    <string name="cart_pay_n">Checkout %1$d court(s)</string>
+    <string name="cart_checkout_one">Book separately</string>
+    <string name="cart_hours">%1$dh</string>
+    <string name="cart_merge_subtitle">Pick courts to pay in one order</string>
+    <string name="cart_select_all">Select all available</string>
+    <string name="checkout_voucher_multi_hint">All vouchers from selected courts · 1 per type · court + one-time OK · invoice alone</string>
+    <string name="checkout_item_drinks">Drinks · %1$s</string>
     <string name="tab_cart">Cart</string>
     <string name="checkout_voucher_section">Promotion / Voucher</string>
     <string name="checkout_voucher_hint">Enter voucher code</string>
@@ -98,7 +110,7 @@
     <string name="checkout_voucher_scope_court">Court vouchers</string>
     <string name="checkout_voucher_scope_drink">Drink vouchers</string>
     <string name="checkout_voucher_scope_order">Order vouchers</string>
-    <string name="checkout_voucher_scope_hint">Court + drink can stack. Order/account vouchers are exclusive.</string>
+    <string name="checkout_voucher_scope_hint">Court + drink + one-time account can stack. Invoice voucher must be used alone.</string>
     <string name="checkout_voucher_pick_court">Pick court voucher</string>
     <string name="checkout_voucher_pick_drink">Pick drink voucher</string>
     <string name="checkout_voucher_pick_order">Pick order voucher</string>
