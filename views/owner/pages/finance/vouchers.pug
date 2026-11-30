@@ -320,16 +320,23 @@ block script
         parent.appendChild(row);
       }
 
+      function metaNode(parent, label, valueNode) {
+        const row = el("div", "sl-meta-row");
+        row.append(el("span", null, label), valueNode);
+        parent.appendChild(row);
+      }
+
       function sizeBill() {
+        const row = table.querySelector(".sl-row");
         const slot = table.querySelector(".sl-bill-slot");
         const wrap = table.closest(".vc-table-wrap");
         if (!slot || !wrap) return;
         slot.style.height = "auto";
         const bodyH = table.tBodies[0] ? table.tBodies[0].getBoundingClientRect().height : 0;
         const content = slot.firstElementChild;
-        const billH = Math.ceil(
-          (content ? content.getBoundingClientRect().height : slot.scrollHeight) + 24,
-        );
+        const contentH = content ? content.scrollHeight : slot.scrollHeight;
+        const rowH = row ? row.getBoundingClientRect().height : 60;
+        const billH = Math.max(contentH + 36, rowH * 6, 480);
         slot.style.height = billH + "px";
         const extra = Math.max(0, billH - bodyH);
         wrap.style.paddingBottom = extra ? extra + "px" : "";
@@ -354,11 +361,15 @@ block script
         const root = el("div", "sl-side-bill sl-sale-bill");
         const head = el("div", "sl-side-bill-head");
         const total = el("div", "sl-total");
-        const discount =
+        const discountVal =
           item.discount_type === "fixed"
             ? item.display_value
-            : `${item.discount_value}%` + (item.discount_value < 100 && item.max_discount > 0 ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)` : "");
-        total.append(el("span", null, "Mức giảm"), el("strong", null, discount));
+            : `${item.discount_value}%` + (
+              item.discount_value < 100 && item.max_discount > 0
+                ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)`
+                : ""
+            );
+        total.append(el("span", null, "MỨC GIẢM GIÁ"), el("strong", null, discountVal));
         const close = el("button", "sl-bill-close");
         close.type = "button";
         close.setAttribute("aria-label", "Đóng chi tiết");
@@ -369,19 +380,54 @@ block script
         });
         head.append(total, close);
         root.appendChild(head);
-        meta(root, "Mã code", item.code);
+
+        const scopeText = scopeLabel[item.apply_scope] || item.apply_scope || "Voucher";
+
+        const lineCard = el("div", "sl-side-line");
+        const lineLeft = el("div");
+        const lineName = el("div", "sl-side-line-name", item.name || item.code);
+        const lineMeta = el("div", "sl-side-line-meta");
+        lineMeta.innerHTML = `<span class="vc-code-badge">${item.code}</span> <span>· ${scopeText}</span>`;
+        lineLeft.append(lineName, lineMeta);
+        const lineRight = el("strong", "sz-price", discountVal);
+        lineCard.append(lineLeft, lineRight);
+        root.appendChild(lineCard);
+
+        const codeBadge = el("span", "vc-code-badge", item.code);
+        metaNode(root, "Mã code", codeBadge);
+
         meta(root, "Tiêu đề", item.name);
-        meta(root, "Phạm vi", scopeLabel[item.apply_scope] || item.apply_scope);
-        meta(root, "Sân áp dụng", item.court_names_label || "—");
-        meta(root, "Khung giờ / ngày", item.time_label);
+        meta(root, "Phạm vi", scopeText);
+        meta(root, "Sân áp dụng", item.court_names_label || "Tất cả các sân");
+        meta(root, "Khung giờ / ngày", item.time_label || "Mọi khung giờ");
         if (item.apply_scope === "account") {
           meta(root, "Lượt / tài khoản", "1 lần (cố định)");
-          meta(root, "Tài khoản đã dùng", String(item.redeemed_count || item.used_count || 0));
+          meta(root, "Tài khoản đã dùng", String(item.redeemed_count || item.used_count || 0) + " tài khoản");
         } else {
           meta(root, "Đã dùng", `${item.used_count}/${item.quantity}`);
         }
-        meta(root, "Trạng thái", item.status_label || item.status);
+
+        const statusBadge = el("span", "vc-status vc-status-sm");
+        if (item.status === "expired") {
+          statusBadge.classList.add("vc-status-muted");
+          statusBadge.textContent = "hết hạn";
+        } else if (item.status === "inactive") {
+          statusBadge.classList.add("vc-status-danger");
+          statusBadge.textContent = "tạm ngưng";
+        } else {
+          statusBadge.textContent = "hoạt động";
+        }
+        metaNode(root, "Trạng thái", statusBadge);
+
         if (item.display_minorder) meta(root, "Đơn tối thiểu", item.display_minorder);
+
+        const actions = el("div", "vc-detail-actions");
+        const btnEdit = el("a", "vc-panel-btn vc-panel-btn-primary");
+        btnEdit.href = item.editUrl;
+        btnEdit.innerHTML = `<i class="bi bi-pencil-square"></i> Chỉnh sửa voucher này`;
+        actions.appendChild(btnEdit);
+        root.appendChild(actions);
+
         return root;
       }
 
