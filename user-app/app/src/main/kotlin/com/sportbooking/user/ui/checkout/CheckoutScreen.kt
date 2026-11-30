@@ -812,6 +812,14 @@ private fun VoucherTicketCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (voucher.venueIds.size > 1) {
+                        Text(
+                            text = "· ${voucher.venueIds.size} cơ sở",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
 

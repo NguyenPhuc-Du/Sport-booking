@@ -424,7 +424,7 @@ block main
       .rp-panel
         .rp-section-head
           div
-            h2.sz-title(style="font-size:1.15rem;margin:0") Theo khách hàng
+            h2.sz-title(style="font-size:1.15rem;margin:0")= cust.showYears ? `Theo khách hàng và năm (${(cust.years || []).join(" - ")})` : "Theo khách hàng"
             p.rp-note.mb-0 #{cust.totalCount} khách · đang xem #{custRows.length} dòng
           if cust.totalCount > 10
             if showAll
@@ -434,22 +434,53 @@ block main
         .sz-table-wrap
           table.sz-table.rp-table
             thead
-              tr
-                th Khách hàng
-                th SĐT
-                th Tổng
+              if cust.showYears
+                tr
+                  th Khách hàng
+                  th SĐT
+                  each yCol in (cust.years || [])
+                    th= yCol
+                  th TỔNG
+              else
+                tr
+                  th Khách hàng
+                  th SĐT
+                  th Tổng
             tbody
               each row in custRows
+                if cust.showYears
+                  tr
+                    td= row.name
+                    td= row.phone || "—"
+                    td= money(row.y1)
+                    td= money(row.y2)
+                    td= money(row.y3)
+                    td
+                      strong= money(row.total)
+                else
+                  tr
+                    td= row.name
+                    td= row.phone || "—"
+                    td
+                      strong= money(row.total)
+              if cust.showYears
                 tr
-                  td= row.name
-                  td= row.phone || "—"
+                  td(colspan="2")
+                    strong= cust.all.name
                   td
-                    strong= money(row.total)
-              tr
-                td(colspan="2")
-                  strong= cust.all.name
-                td
-                  strong= money(cust.all.total)
+                    strong= money(cust.all.y1)
+                  td
+                    strong= money(cust.all.y2)
+                  td
+                    strong= money(cust.all.y3)
+                  td
+                    strong= money(cust.all.total)
+              else
+                tr
+                  td(colspan="2")
+                    strong= cust.all.name
+                  td
+                    strong= money(cust.all.total)
 
     else if tab === "products"
       .rp-panel

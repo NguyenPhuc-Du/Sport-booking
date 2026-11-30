@@ -92,6 +92,7 @@ fun VoucherDto.toDomain() = Voucher(
     timeStart = timeStart.orEmpty(),
     timeEnd = timeEnd.orEmpty(),
     productIds = productIds.orEmpty(),
+    venueIds = venueIds.orEmpty(),
 )
 
 fun CheckoutOptionsDto.toDomain() = CheckoutOptions(

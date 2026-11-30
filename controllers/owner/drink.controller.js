@@ -3,8 +3,8 @@ const drinkService = require("../../services/owner/drink.service");
 const saleService = require("../../services/owner/sale.service");
 const paginationHelper = require("../../helpers/pagination");
 const systemConfig = require("../../config/system");
-const { taiExcel } = require("../../helpers/xuat-excel");
-const { xuatPhieu, tien, gio } = require("../../helpers/xuat-pdf");
+const { downloadExcel } = require("../../helpers/excel-export");
+const { exportReceiptPdf, formatCurrency, formatDateTime } = require("../../helpers/pdf-receipt");
 
 function salesPath(suffix = "") {
   return `${systemConfig.prefixOwner}/drinks/sales${suffix}`;
@@ -111,7 +111,7 @@ function saleExportRow(sale) {
     const at = sale.paidAt || sale.createdAt;
     return {
         code: sale.code || "",
-        time: gio(at),
+        time: formatDateTime(at),
         guest: sale.guestName || "",
         phone: sale.guestPhone || "",
         venue: sale.venueName || "",
@@ -144,7 +144,7 @@ module.exports.sales = async (req, res) => {
 module.exports.exportSales = async (req, res) => {
     const { find } = await loadSaleFilter(req, res);
     const sales = await saleService.listAllSales(find);
-    await taiExcel(res, "phieu-ban.xlsx", [
+    await downloadExcel(res, "phieu-ban.xlsx", [
         { header: "Mã phiếu", key: "code", width: 22 },
         { header: "Thời gian", key: "time", width: 22 },
         { header: "Khách", key: "guest", width: 24 },
@@ -162,14 +162,14 @@ module.exports.salePdf = async (req, res) => {
     const sale = await saleService.findOwnedSale(res.locals.user.id, req.params.id);
     if (!sale) return res.status(404).type("text/plain").send("Không thấy phiếu bán");
     const row = saleExportRow(sale);
-    const phanTien = [];
+    const subtotals = [];
     if (Number(sale.discount) > 0) {
-        phanTien.push(["Tạm tính", tien(sale.subtotal || (Number(sale.amount) + Number(sale.discount)))]);
-        phanTien.push(["Giảm giá", "− " + tien(sale.discount)]);
+        subtotals.push(["Tạm tính", formatCurrency(sale.subtotal || (Number(sale.amount) + Number(sale.discount)))]);
+        subtotals.push(["Giảm giá", "− " + formatCurrency(sale.discount)]);
     }
-    xuatPhieu(res, `${sale.code}.pdf`, {
-        tieuDe: "Phiếu bán nước",
-        thongTin: [
+    exportReceiptPdf(res, `${sale.code}.pdf`, {
+        title: "Phiếu bán nước",
+        info: [
             ["Mã phiếu", row.code],
             ["Thời gian", row.time],
             ["Khách", row.guest],
@@ -178,14 +178,14 @@ module.exports.salePdf = async (req, res) => {
             ["Thanh toán", row.pay],
             ["Trạng thái", row.status],
         ],
-        mon: (sale.items || []).map((line) => ({
-            ten: line.name,
-            sl: line.qty,
-            tien: tien(line.lineTotal),
+        items: (sale.items || []).map((line) => ({
+            name: line.name,
+            qty: line.qty,
+            amount: formatCurrency(line.lineTotal),
         })),
-        phanTien: phanTien.length ? phanTien : undefined,
-        tongNhan: "Tổng thu",
-        tong: tien(sale.amount),
+        subtotals: subtotals.length ? subtotals : undefined,
+        totalLabel: "Tổng thu",
+        total: formatCurrency(sale.amount),
     });
 };
 

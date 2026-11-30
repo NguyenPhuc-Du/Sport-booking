@@ -7,9 +7,10 @@ const PaymentTransaction = require("../../models/payment-transaction.model");
 const { ServiceError } = require("./auth.service");
 const ledger = require("./ledger.service");
 const rate = require("./rate.service");
-const { formatVnd, percentLabel } = require("./present");
+const { formatVnd, percentLabel, formatIsoDate } = require("./present");
+const { formatDateTime } = require("../../helpers/format");
 const { CYCLES, byCode, isoDate } = require("./catalog");
-const { nho, huyCache, PHIEN_MS } = require("./bo-nho");
+const { remember, clearCache, SESSION_TTL_MS } = require("./admin-cache");
 const { toUpperNoAccent } = require("../../helpers/vietnam-banks");
 
 const PAYOUT_STATUS_LABELS = {
@@ -161,7 +162,7 @@ function openParts(lines, marks, statuses = new Map()) {
  * @param {{open: number, closed: boolean, collected: number}} row
  * @returns {{ten: string, lop: string}}
  */
-function nhanTrangThaiKy(row) {
+function getPeriodStatusLabel(row) {
   if (row.open > 0) return { ten: "Còn nợ", lop: "is-no" };
   if (!row.closed) return { ten: "Chưa chốt", lop: "is-cho" };
   if (row.collected > 0) return { ten: "Đã thu đủ", lop: "is-du" };
@@ -228,7 +229,7 @@ function reportRow(owner, lines, marks, statuses = new Map(), onDemandConsumed =
       parts.openCash.length === 0 &&
       parts.pendingBalance === 0,
   };
-  dong.thai = nhanTrangThaiKy(dong);
+  dong.thai = getPeriodStatusLabel(dong);
   return dong;
 }
 
@@ -299,12 +300,6 @@ async function report(period) {
   });
 }
 
-function formatDateVi(iso) {
-  const raw = String(iso || "").trim();
-  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : raw || "—";
-}
-
 function presentPayout(doc) {
   const bank = doc.bankSnapshot || {};
   const bankName = String(bank.bankName || "").trim();
@@ -314,8 +309,8 @@ function presentPayout(doc) {
     .filter(Boolean)
     .join(" · ");
   const isOnDemand = doc.cycle === "on_demand";
-  const fromVi = formatDateVi(doc.periodFrom);
-  const toVi = formatDateVi(doc.periodTo);
+  const fromVi = formatIsoDate(doc.periodFrom) || doc.periodFrom || "—";
+  const toVi = formatIsoDate(doc.periodTo) || doc.periodTo || "—";
   return {
     id: String(doc._id),
     code: doc.code,
@@ -342,24 +337,8 @@ function presentPayout(doc) {
     statusLabel: PAYOUT_STATUS_LABELS[doc.status] || doc.status,
     transferRef: doc.transferRef || "",
     note: doc.note || "",
-    createdAtLabel: doc.createdAt
-      ? new Date(doc.createdAt).toLocaleString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-        })
-      : "—",
-    paidAtLabel: doc.paidAt
-      ? new Date(doc.paidAt).toLocaleString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-        })
-      : "—",
+    createdAtLabel: formatDateTime(doc.createdAt),
+    paidAtLabel: formatDateTime(doc.paidAt),
   };
 }
 
@@ -376,9 +355,9 @@ async function page(query) {
   const period = periodOf(query, "weekly");
   const key = `hh:${period.fromInput}:${period.toInput}:${period.cycle}`;
   const [rows, payouts, alerts] = await Promise.all([
-    nho(key, PHIEN_MS, () => report(period)),
-    nho("hh:payouts", PHIEN_MS, () => listPayouts()),
-    nho("hh:alerts", PHIEN_MS, () => ledger.paymentAlerts()),
+    remember(key, SESSION_TTL_MS, () => report(period)),
+    remember("hh:payouts", SESSION_TTL_MS, () => listPayouts()),
+    remember("hh:alerts", SESSION_TTL_MS, () => ledger.paymentAlerts()),
   ]);
   const totalRevenue = sumBy(rows, (r) => r.revenue);
   const totalFee = sumBy(rows, (r) => r.fee);
@@ -494,7 +473,7 @@ async function closePeriod(actorId, body) {
     });
   }
 
-  huyCache();
+  clearCache();
   return payout;
 }
 
@@ -504,7 +483,7 @@ async function closePeriod(actorId, body) {
  * @param {object} query from, to, cycle.
  * @returns {Promise<number>} Số dòng vừa cập nhật.
  */
-async function danhDauDaThu(ownerId, query) {
+async function markCommissionCollected(ownerId, query) {
   const period = periodOf(query, "weekly");
   const result = await Ledger.updateMany(
     {
@@ -515,7 +494,7 @@ async function danhDauDaThu(ownerId, query) {
     },
     { $set: { collected: true } },
   );
-  huyCache();
+  clearCache();
   return result.modifiedCount || 0;
 }
 
@@ -548,7 +527,7 @@ async function updatePayoutStatus(actorId, payoutId, body) {
   if (status === "failed") {
     await Ledger.deleteMany({ payout_id: payout._id });
   }
-  huyCache();
+  clearCache();
 
   if (status === "paid" || status === "failed") {
     try {
@@ -599,7 +578,7 @@ async function completeTransactionRefund(actorId, txId, body = {}) {
     { $set: { refundStatus: "completed" } },
     { returnDocument: "after" },
   ).lean();
-  huyCache();
+  clearCache();
 
   if (booking) {
     try {
@@ -755,15 +734,15 @@ async function requestOwnerPayout(ownerId, body = {}) {
     note: `Chủ sân yêu cầu rút tiền #${payoutCode}`,
   });
 
-  huyCache();
+  clearCache();
   return payout;
 }
 
 module.exports = {
   page,
   closePeriod,
-  danhDauDaThu,
-  nhanTrangThaiKy,
+  markCommissionCollected,
+  getPeriodStatusLabel,
   updatePayoutStatus,
   completeTransactionRefund,
   listPayouts,

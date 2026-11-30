@@ -7,11 +7,23 @@ const facilityService = require("./facility.service");
 const { nowInVietnam, expireStablePending, quotePrice } = require("../app/slot.service");
 const {
   advanceDateMax, listUsableVouchers, assertVoucherScopes, consumeVoucherUses, releaseVoucherUses,
-} = require("./voucher-quay.service");
+} = require("./walkin-voucher.service");
 const cache = require("../../helpers/memory-cache");
 const ledger = require("../admin/ledger.service");
 const paginationHelper = require("../../helpers/pagination");
-const { objectIds, applyRange, applyAmountRange, applyVenue, sumAmount } = require("../../helpers/loc-phieu");
+const {
+  isValidIsoDate: isoDate,
+  formatIsoDate: labelDate,
+  formatMoney,
+} = require("../../helpers/format");
+const {
+  escapeRegex,
+  objectIds,
+  applyRange,
+  applyAmountRange,
+  applyVenue,
+  sumAmount,
+} = require("../../helpers/query-filter");
 
 const PRICE_TTL = 60 * 1000;
 const DATE_MIN = "2026-10-20";
@@ -32,17 +44,6 @@ function fail(message) {
 }
 function need(ok, message) {
   if (!ok) throw fail(message);
-}
-function isoDate(value) {
-  const text = String(value || "");
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
-}
-function labelDate(date) {
-  const [year, month, day] = String(date || "").split("-");
-  return day && month && year ? `${day}/${month}/${year}` : "";
-}
-function formatMoney(amount) {
-  return `${Number(amount || 0).toLocaleString("vi-VN")}đ`;
 }
 function customerOf(booking) {
   const user = booking.userId && typeof booking.userId === "object" ? booking.userId : {};
@@ -189,9 +190,9 @@ async function listFilter(ownerId, query) {
   filter.dateTo = dateTo;
   Object.assign(filter, applyAmountRange(find, query));
   if (filter.keyword) {
-    const regex = new RegExp(String(filter.keyword).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    const regex = new RegExp(escapeRegex(filter.keyword), "i");
     const digits = filter.keyword.replace(/\D/g, "");
-    const phone = digits ? new RegExp(digits.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : null;
+    const phone = digits ? new RegExp(escapeRegex(digits)) : null;
     const or = [{ code: regex }, { guestName: regex }, { courtName: regex }, { facilityName: regex }];
     if (phone) or.push({ guestPhone: phone });
     const users = await User.find({ $or: phone ? [{ fullName: regex }, { phone }] : [{ fullName: regex }] })
@@ -453,7 +454,7 @@ async function checkIn(ownerId, code) {
   if (result.modifiedCount > 0) {
     try {
       require("./dashboard.service").invalidateOwnerDashboard(ownerId);
-      require("../admin/bo-nho").huyCache();
+      require("../admin/admin-cache").clearCache();
     } catch (_) { }
   }
   return result;

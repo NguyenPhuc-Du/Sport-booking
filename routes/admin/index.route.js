@@ -12,16 +12,16 @@ const roleRoutes = require("./role.route");
 const accountRoutes = require("./account.route");
 const paymentRoutes = require("./payment.route");
 const reportRoutes = require("./report.route");
-const thongKeRoutes = require("./thong-ke.route");
-const { kiemTraCsrf } = require("../../middlewares/admin/csrf.middleware");
-const doThoiGian = require("../../middlewares/admin/timing.middleware");
+const analyticsRoutes = require("./analytics.route");
+const { verifyCsrfToken } = require("../../middlewares/admin/csrf.middleware");
+const requestTimingMiddleware = require("../../middlewares/admin/timing.middleware");
 
 module.exports = (app) => {
   const PATH = systemConfig.prefixAdmin;
 
-  app.use(PATH, doThoiGian, localsAdmin);
-  app.use(PATH + "/auth", kiemTraCsrf, authRoutes);
-  app.use(PATH, authenticate, loadAccess, requireConsole, kiemTraCsrf);
+  app.use(PATH, requestTimingMiddleware, localsAdmin);
+  app.use(PATH + "/auth", verifyCsrfToken, authRoutes);
+  app.use(PATH, authenticate, loadAccess, requireConsole, verifyCsrfToken);
 
   app.get(PATH, (req, res) => {
     const groups = res.locals.menu || [];
@@ -42,7 +42,8 @@ module.exports = (app) => {
   app.use(PATH + "/payments", paymentRoutes);
   app.use(PATH + "/reconciliation", reportRoutes.reconcile);
   app.use(PATH + "/reports", reportRoutes.reports);
-  app.use(PATH + "/thong-ke", thongKeRoutes);
+  app.use(PATH + "/analytics", analyticsRoutes);
+  app.use(PATH + "/thong-ke", analyticsRoutes);
   app.use(PATH + "/admins", accountRoutes.admins);
   app.use(PATH + "/profile", accountRoutes.profile);
 

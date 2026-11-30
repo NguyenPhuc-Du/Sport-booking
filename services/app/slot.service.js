@@ -64,26 +64,30 @@ async function expireStablePending() {
 
   if (!toCancelIds.length) return;
 
-  await Booking.updateMany(
-    { _id: { $in: toCancelIds }, status: "pending_payment" },
-    {
-      $set: {
-        status: "cancelled",
-        statusLabel: "HẾT HẠN THANH TOÁN",
-        cancelledAt: new Date(),
-        cancelledBy: "system",
-        cancelReason: "Hết thời gian giữ chỗ 15 phút",
+  await Promise.all([
+    Booking.updateMany(
+      { _id: { $in: toCancelIds }, status: "pending_payment" },
+      {
+        $set: {
+          status: "cancelled",
+          statusLabel: "HẾT HẠN THANH TOÁN",
+          cancelledAt: new Date(),
+          cancelledBy: "system",
+          cancelReason: "Hết thời gian giữ chỗ 15 phút",
+        },
       },
-    },
+    ),
+    PaymentTransaction.updateMany(
+      { bookingId: { $in: toCancelIds }, status: "pending" },
+      { $set: { status: "expired" } },
+    ),
+  ]);
+  await Promise.all(
+    toCancelIds.flatMap((id) => [
+      drinkService.releaseDrinks(id),
+      voucherStock.releaseVouchers(id),
+    ]),
   );
-  await PaymentTransaction.updateMany(
-    { bookingId: { $in: toCancelIds }, status: "pending" },
-    { $set: { status: "expired" } },
-  );
-  for (const id of toCancelIds) {
-    await drinkService.releaseDrinks(id);
-    await voucherStock.releaseVouchers(id);
-  }
 }
 
 async function completePastBookings(filter = {}) {
@@ -128,14 +132,16 @@ async function buildSlots(venue, courtId, date) {
   const nowMinutes = toMinutes(now.time);
 
   const dayType = dayTypeOf(date);
-  const rules = await cache.remember(`price:${courtId}:${dayType}`, PRICE_TTL, () => {
-    return PriceRule.find({
-      court: courtId,
-      status: "active",
-      dayType: { $in: [dayType, "all"] },
-    }).lean();
-  });
-  const taken = await takenStarts(courtId, date);
+  const [rules, taken] = await Promise.all([
+    cache.remember(`price:${courtId}:${dayType}`, PRICE_TTL, () =>
+      PriceRule.find({
+        court: courtId,
+        status: "active",
+        dayType: { $in: [dayType, "all"] },
+      }).lean(),
+    ),
+    takenStarts(courtId, date),
+  ]);
 
   const slots = [];
   for (; start + 60 <= end; start += 60) {
@@ -267,7 +273,11 @@ async function quotePrice(input) {
     status: "active",
     start_date: { $lte: now },
     end_date: { $gte: now },
-    ...(venueId ? { venue_id: venueId } : {}),
+    ...(venueId
+      ? {
+          $or: [{ venue_ids: venueId }, { venue_id: venueId }],
+        }
+      : {}),
   });
 
   const byCode = new Map(vouchers.map((v) => [v.code, v]));
@@ -325,7 +335,18 @@ async function quotePrice(input) {
 
   const drinkVoucher = byScope.get("drink");
   if (drinkVoucher) {
-    const base = drinkEligibleTotal(drinks, drinkVoucher.product_ids);
+    let base = drinkEligibleTotal(drinks, drinkVoucher.product_ids);
+    if (base <= 0 && (drinks || []).length > 0 && (drinkVoucher.product_ids || []).length > 0 && venueId) {
+      const Drink = require("../../models/drink.model");
+      const hasProductInVenue = await Drink.exists({
+        _id: { $in: drinkVoucher.product_ids },
+        venueId,
+        status: "active",
+      });
+      if (!hasProductInVenue) {
+        base = drinkEligibleTotal(drinks, []);
+      }
+    }
     if (base <= 0) {
       throw httpError(400, "Đơn không có đồ uống đủ điều kiện áp mã");
     }

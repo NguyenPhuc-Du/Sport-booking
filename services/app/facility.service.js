@@ -199,16 +199,18 @@ async function listCheckoutOptions(facilityId) {
     Voucher.find({
       deleted: false,
       status: "active",
-      venue_id: facilityId,
+      $or: [{ venue_ids: facilityId }, { venue_id: facilityId }],
       start_date: { $lte: now },
       end_date: { $gte: now },
     })
       .select(
-        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids",
+        "code name venue_id venue_ids apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids",
       )
       .lean(),
     drinkService.listForVenue(facilityId),
   ]);
+
+  const venueDrinkIds = new Set((drinks || []).map((d) => String(d.id)));
 
   const scopeLabel = {
     court: "tiền sân",
@@ -233,6 +235,21 @@ async function listCheckoutOptions(facilityId) {
         v.discount_type === "percent"
           ? `Giảm ${v.discount_value}%${v.max_discount ? ` tối đa ${Number(v.max_discount).toLocaleString("vi-VN")}đ` : ""}`
           : `Giảm ${Number(v.discount_value || 0).toLocaleString("vi-VN")}đ`;
+      const rawProducts = (v.product_ids || []).map(String).filter(Boolean);
+      const localProducts = rawProducts.filter((id) => venueDrinkIds.has(id));
+      // Nếu voucher đồ uống áp dụng nhiều cơ sở mà cơ sở hiện tại có sản phẩm khác ID, cho phép áp dụng toàn bộ nước tại cơ sở này
+      const effectiveProductIds =
+        rawProducts.length > 0 && localProducts.length > 0 ? localProducts : [];
+      const venueIds = [
+        ...new Set(
+          (Array.isArray(v.venue_ids) && v.venue_ids.length
+            ? v.venue_ids
+            : [v.venue_id]
+          )
+            .filter(Boolean)
+            .map(String),
+        ),
+      ];
       return {
         code: v.code,
         name: v.name,
@@ -245,7 +262,8 @@ async function listCheckoutOptions(facilityId) {
         dayType: v.day_type || "all",
         timeStart: v.time_start || "",
         timeEnd: v.time_end || "",
-        productIds: (v.product_ids || []).map(String),
+        productIds: effectiveProductIds,
+        venueIds,
         valueText,
         remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
       };

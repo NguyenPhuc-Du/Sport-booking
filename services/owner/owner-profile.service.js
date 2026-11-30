@@ -1,6 +1,6 @@
 const User = require("../../models/user.model");
 const cache = require("../../helpers/memory-cache");
-const { huyCache } = require("../admin/bo-nho");
+const { clearCache } = require("../admin/admin-cache");
 const { validateAndFormatBankAccount } = require("../../helpers/vietnam-banks");
 
 module.exports.getOwnerById = async (id) => {
@@ -14,7 +14,7 @@ module.exports.updateOwnerBankAccount = async (userId, body) => {
     { $set: { bankAccount } },
   );
   cache.forget(`owner:auth:${userId}`);
-  huyCache();
+  clearCache();
   return { result, bankAccount };
 };
 
@@ -57,6 +57,6 @@ module.exports.updateOwnerProfile = async (userId, body) => {
 
   const result = await User.updateOne({ _id: userId }, { $set: update });
   cache.forget(`owner:auth:${userId}`);
-  huyCache();
+  clearCache();
   return result;
 };

@@ -4,11 +4,11 @@ const facilityService = require("./facility.service");
 const drinkService = require("./drink.service");
 const supplierService = require("./supplier.service");
 const searchHelper = require("../../helpers/search");
-const { applyDateAndAmount, applyVenue, listDocs, sumAmount, findByVenue } = require("../../helpers/loc-phieu");
+const { applyDateAndAmount, applyVenue, listDocs, sumAmount, findByVenue } = require("../../helpers/query-filter");
 
 module.exports.getReceiptForm = async (ownerId) => {
   const { venues, drinks } = await drinkService.listCachedDrinks(ownerId);
-  const suppliers = (await supplierService.danhSachDaNho(ownerId))
+  const suppliers = (await supplierService.listCachedSuppliers(ownerId))
     .filter((item) => item.status === "active")
     .sort((a, b) => String(a.name).localeCompare(String(b.name), "vi"));
 

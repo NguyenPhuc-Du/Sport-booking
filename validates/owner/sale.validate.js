@@ -2,7 +2,7 @@ const Drink = require("../../models/drink.model");
 const facilityService = require("../../services/owner/facility.service");
 const systemConfig = require("../../config/system");
 const { nowInVietnam, quotePrice } = require("../../services/app/slot.service");
-const { assertVoucherScopes } = require("../../services/owner/voucher-quay.service");
+const { assertVoucherScopes } = require("../../services/owner/walkin-voucher.service");
 
 function back(req, res) {
   return res.redirect(

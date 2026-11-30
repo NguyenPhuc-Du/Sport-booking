@@ -1,1 +1,1 @@
-module.exports = require("../../helpers/boBatLoi");
+module.exports = require("../../helpers/async-handler");

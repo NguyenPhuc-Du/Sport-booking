@@ -1,5 +1,5 @@
 extends ../../layouts/admin.pug
-include ../../../mixins/phan-trang.pug
+include ../../../mixins/admin-pagination.pug
 
 block main
   -
@@ -193,7 +193,7 @@ block main
               td.gd-mo(data-nhan="")
                 i.bi.bi-chevron-right(aria-hidden="true")
     .ad-pager-row.gd-pager
-      +phanTrang(pagination, "giao dịch")
+      +adminPagination(pagination, "giao dịch")
       label.ad-size Số dòng
         select(aria-label="Số dòng mỗi trang" data-page-size)
           option(value="10" selected=String(pagination.pageSize) === "10") 10
@@ -278,6 +278,6 @@ block main
             | Xuất PDF
 
 block script
-  script(src="/admin/js/danh-sach.js" defer)
-  script(src="/admin/js/tim-nhap.js" defer)
+  script(src="/admin/js/table-list.js" defer)
+  script(src="/admin/js/search-input.js" defer)
   script(src="/admin/js/payments.js" defer)
