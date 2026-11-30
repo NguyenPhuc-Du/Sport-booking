@@ -503,7 +503,7 @@ async function updatePayoutStatus(actorId, payoutId, body) {
     throw new ServiceError("Phiếu giải ngân không hợp lệ");
   }
   const status = String(body.status || "").trim();
-  if (!["processing", "paid", "failed"].includes(status)) {
+  if (!["pending", "processing", "paid", "failed"].includes(status)) {
     throw new ServiceError("Trạng thái giải ngân không hợp lệ");
   }
   const transferRef = String(body.transferRef || "").trim();
@@ -513,15 +513,24 @@ async function updatePayoutStatus(actorId, payoutId, body) {
 
   const payout = await Payout.findById(payoutId);
   if (!payout) throw new ServiceError("Không tìm thấy phiếu giải ngân");
-  if (payout.status === "paid") {
-    throw new ServiceError("Phiếu giải ngân này đã hoàn tất");
+
+  // Mở lại phiếu đã giải ngân / thất bại → chờ xử lý lại
+  const reopening =
+    status === "pending" &&
+    (payout.status === "paid" || payout.status === "failed" || payout.status === "processing");
+  if (payout.status === "paid" && !reopening) {
+    throw new ServiceError("Phiếu giải ngân này đã hoàn tất — dùng Mở lại nếu cần chỉnh sửa");
   }
 
   payout.status = status;
   if (transferRef) payout.transferRef = transferRef;
   if (body.note != null) payout.note = String(body.note).trim();
   payout.processedBy = actorId;
-  if (status === "paid") payout.paidAt = new Date();
+  if (status === "paid") {
+    payout.paidAt = new Date();
+  } else if (reopening || status === "pending" || status === "processing") {
+    payout.paidAt = null;
+  }
   await payout.save();
 
   if (status === "failed") {

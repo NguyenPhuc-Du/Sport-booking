@@ -218,7 +218,7 @@ block main
                       span.vc-discount #{item.display_value}
                     else
                       span.vc-discount #{item.discount_value}%
-                      if item.max_discount > 0
+                      if item.discount_type === "percent" && item.discount_value < 100 && item.max_discount > 0
                         .sz-muted(style="font-size: 11px") Tối đa #{Number(item.max_discount).toLocaleString('vi-VN')}đ
                   td.vc-usage
                     if item.apply_scope === "account"
@@ -364,11 +364,12 @@ block script
         const discountVal =
           item.discount_type === "fixed"
             ? item.display_value
-            : `${item.discount_value}%`;
-        const maxText = (item.discount_type !== "fixed" && item.max_discount > 0)
-          ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)`
-          : "";
-        total.append(el("span", null, "MỨC GIẢM GIÁ"), el("strong", null, discountVal + maxText));
+            : `${item.discount_value}%` + (
+              item.discount_value < 100 && item.max_discount > 0
+                ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)`
+                : ""
+            );
+        total.append(el("span", null, "MỨC GIẢM GIÁ"), el("strong", null, discountVal));
         const close = el("button", "sl-bill-close");
         close.type = "button";
         close.setAttribute("aria-label", "Đóng chi tiết");

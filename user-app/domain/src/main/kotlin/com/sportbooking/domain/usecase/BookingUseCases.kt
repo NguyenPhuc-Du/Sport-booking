@@ -7,7 +7,10 @@ import javax.inject.Inject
 class GetCheckoutOptionsUseCase @Inject constructor(
     private val repository: BookingRepository,
 ) {
-    suspend operator fun invoke(facilityId: String) = repository.checkoutOptions(facilityId)
+    suspend operator fun invoke(
+        facilityId: String,
+        courtId: String? = null,
+    ) = repository.checkoutOptions(facilityId, courtId)
 }
 
 class QuoteBookingUseCase @Inject constructor(

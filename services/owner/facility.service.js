@@ -2,8 +2,34 @@ const Venues = require("../../models/facilities.model");
 const Courts = require("../../models/court.model");
 const CourtsType = require("../../models/court-types.model");
 const cache = require("../../helpers/memory-cache");
+const { parseClock } = require("../app/slot.service");
 
 const TTL = 60 * 1000;
+
+/** Chuẩn hoá giờ mở/đóng về HH:00 (khung đặt sân theo giờ chẵn). */
+function normalizeVenueHours(body = {}) {
+  const next = { ...body };
+  if (Object.prototype.hasOwnProperty.call(body, "open_time")) {
+    const clock = parseClock(body.open_time);
+    if (clock) {
+      const [h] = clock.split(":").map(Number);
+      next.open_time = `${String(h).padStart(2, "0")}:00`;
+    } else {
+      next.open_time = "06:00";
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(body, "close_time")) {
+    const clock = parseClock(body.close_time);
+    if (clock) {
+      let [h, m] = clock.split(":").map(Number);
+      if (m > 0) h = Math.min(h + 1, 23);
+      next.close_time = `${String(h).padStart(2, "0")}:00`;
+    } else {
+      next.close_time = "22:00";
+    }
+  }
+  return next;
+}
 
 module.exports.getAllVenueByOwnerId = async (id) => {
   return cache.remember(`owner:venues:${id}`, TTL, () => {
@@ -11,7 +37,7 @@ module.exports.getAllVenueByOwnerId = async (id) => {
   });
 };
 module.exports.createOwner = async (body) => {
-  const venues = new Venues(body);
+  const venues = new Venues(normalizeVenueHours(body));
   await venues.save();
   cache.clearCatalog();
 };
@@ -36,7 +62,7 @@ module.exports.findVenuesById = async (id, ownerId) => {
 module.exports.updateOneVenues = async (id, body, ownerId) => {
   const filter = { _id: id, deleted: false };
   if (ownerId) filter.owner_id = ownerId;
-  const result = await Venues.updateOne(filter, body);
+  const result = await Venues.updateOne(filter, normalizeVenueHours(body));
   if (result.matchedCount > 0) cache.clearCatalog();
   return result.matchedCount > 0;
 };

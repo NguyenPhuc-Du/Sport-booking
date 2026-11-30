@@ -157,6 +157,7 @@
     <string name="bookings_refund_pending">Refund processing</string>
     <string name="bookings_refund_completed">Refunded</string>
     <string name="bookings_code_label">Code: %1$s</string>
+    <string name="bookings_multi_count">Merged order · %1$d courts</string>
     <string name="bookings_total_label">Total Amount</string>
 
     <!-- Profile Screen -->

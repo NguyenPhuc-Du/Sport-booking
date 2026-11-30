@@ -462,6 +462,20 @@ async function autoSyncExpiredStatus(ownerId) {
       },
       { $set: { status: "expired" } },
     );
+
+    // 3. Gia hạn campaign/voucher rồi nhưng status vẫn "expired" → mở lại nếu còn hạn + còn lượt
+    // (không đụng voucher đang tạm ngưng / inactive)
+    await Voucher.updateMany(
+      {
+        owner_id: ownerId,
+        deleted: false,
+        status: "expired",
+        end_date: { $gte: now },
+        start_date: { $lte: now },
+        $expr: { $lt: ["$used_count", "$quantity"] },
+      },
+      { $set: { status: "active" } },
+    );
   } catch (err) {
     console.error("autoSyncExpiredStatus error:", err.message);
   }
@@ -651,16 +665,36 @@ module.exports.updateCampaign = async (id, ownerId, body) => {
   campaign.status = body.status || campaign.status;
   await campaign.save();
 
-  await Voucher.updateMany(
-    { campaign_id: campaign._id, deleted: false },
-    {
-      $set: {
-        start_date: start,
-        end_date: end,
-        owner_id: ownerId,
+  const voucherSet = {
+    start_date: start,
+    end_date: end,
+    owner_id: ownerId,
+  };
+  // Gia hạn chương trình đang active → kích hoạt lại voucher còn lượt (trừ inactive)
+  if (campaign.status === "active" && end >= new Date()) {
+    await Voucher.updateMany(
+      {
+        campaign_id: campaign._id,
+        deleted: false,
+        status: { $ne: "inactive" },
+        $expr: { $lt: ["$used_count", "$quantity"] },
       },
-    },
-  );
+      { $set: { ...voucherSet, status: "active" } },
+    );
+    await Voucher.updateMany(
+      {
+        campaign_id: campaign._id,
+        deleted: false,
+        status: "inactive",
+      },
+      { $set: voucherSet },
+    );
+  } else {
+    await Voucher.updateMany(
+      { campaign_id: campaign._id, deleted: false },
+      { $set: voucherSet },
+    );
+  }
 
   return campaign;
 };

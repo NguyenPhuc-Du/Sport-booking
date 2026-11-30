@@ -204,7 +204,8 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
   const [vouchers, drinks] = await Promise.all([
     Voucher.find({
       deleted: false,
-      status: "active",
+      // Không lấy inactive; expired nhưng còn hạn+còn lượt vẫn hiện (lệch sync sau gia hạn)
+      status: { $ne: "inactive" },
       $or: [
         { venue_ids: facilityId },
         { venue_id: facilityId },
@@ -212,6 +213,7 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
       ],
       start_date: { $lte: now },
       end_date: { $gte: now },
+      $expr: { $lt: ["$used_count", "$quantity"] },
     })
       .select(
         "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids court_ids redeemed_user_ids",
@@ -237,12 +239,18 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
 
   const selectedCourtId = courtId ? String(courtId) : "";
   const visibleVouchers = vouchers.filter((v) => {
-    if ((v.apply_scope || "court") === "drink") return false;
     const scope = v.apply_scope || "court";
     // Voucher 1 lần/TK: đã dùng thì không hiện lại cho user đó
     if (scope === "account" && uid) {
       const redeemed = (v.redeemed_user_ids || []).map(String);
       if (redeemed.includes(uid)) return false;
+    }
+    // Voucher đồ uống: chỉ hiện nếu còn món khớp tại cơ sở (hoặc không giới hạn món)
+    if (scope === "drink") {
+      const rawProducts = (v.product_ids || []).map(String).filter(Boolean);
+      if (rawProducts.length && !rawProducts.some((id) => venueDrinkIds.has(id))) {
+        return false;
+      }
     }
     const scopedCourts = Array.isArray(v.court_ids)
       ? v.court_ids.map(String).filter(Boolean)
@@ -259,9 +267,12 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
         v.time_start && v.time_end
           ? `${v.time_start}-${v.time_end}`
           : "cả ngày";
+      const isFullPercent =
+        v.discount_type === "percent" && Number(v.discount_value) >= 100;
+      const effectiveMax = isFullPercent ? 0 : Number(v.max_discount) || 0;
       const valueText =
         v.discount_type === "percent"
-          ? `Giảm ${v.discount_value}%${v.max_discount ? ` tối đa ${Number(v.max_discount).toLocaleString("vi-VN")}đ` : ""}`
+          ? `Giảm ${v.discount_value}%${effectiveMax > 0 ? ` tối đa ${effectiveMax.toLocaleString("vi-VN")}đ` : ""}`
           : `Giảm ${Number(v.discount_value || 0).toLocaleString("vi-VN")}đ`;
       const rawProducts = (v.product_ids || []).map(String).filter(Boolean);
       const localProducts = rawProducts.filter((id) => venueDrinkIds.has(id));
@@ -279,7 +290,7 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
         applyScope: scope,
         discountType: v.discount_type,
         discountValue: v.discount_value,
-        maxDiscount: v.max_discount || 0,
+        maxDiscount: effectiveMax,
         minOrderAmount: v.min_order_amount || 0,
         dayType: v.day_type || "all",
         timeStart: v.time_start || "",

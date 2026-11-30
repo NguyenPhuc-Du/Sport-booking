@@ -49,11 +49,11 @@ block main
 
           div
             label(for="timeStart") Từ giờ *
-            input#timeStart(type="time" name="timeStart" required value=values.timeStart)
+            input#timeStart(type="time" name="timeStart" step="3600" required value=values.timeStart)
 
           div
             label(for="timeEnd") Đến giờ *
-            input#timeEnd(type="time" name="timeEnd" required value=values.timeEnd)
+            input#timeEnd(type="time" name="timeEnd" step="3600" required value=values.timeEnd)
 
         .pr-actions
           a.pr-btn.pr-btn-ghost(href=`${prefixOwner}/facilities/price-rules`) Hủy

@@ -6,7 +6,7 @@ const User = require("../../models/user.model");
 const facilityService = require("./facility.service");
 const { nowInVietnam, expireStablePending, quotePrice } = require("../app/slot.service");
 const {
-  advanceDateMax, listUsableVouchers, assertVoucherScopes, assertVoucherCapacity,
+  advanceDateMax, listUsableVouchers, assertVoucherScopes,
   pickBillVoucher, consumeVoucherUses, releaseVoucherUses,
 } = require("./walkin-voucher.service");
 const cache = require("../../helpers/memory-cache");
@@ -72,7 +72,7 @@ const STATUS_LABEL = {
   completed: "Đã check-in",
   cancelled: "Đã hủy",
 };
-const LIST_FIELDS = "code billCode guestName guestPhone facilityName courtName timeStart timeEnd date amount status userId courtPrice discount drinkTotal voucherCode drinks createdAt";
+const LIST_FIELDS = "code billCode guestName guestPhone facilityName courtName timeStart timeEnd date amount status userId courtPrice discount drinkTotal voucherCode drinks items createdAt";
 
 function fail(message) {
   const error = new Error(message);
@@ -145,17 +145,47 @@ function hoursCovered(timeStart, timeEnd) {
   return HOURS.filter((hour) => Number(hour) >= start && Number(hour) < end);
 }
 
+function bookingLinesForDate(booking, date) {
+  if (Array.isArray(booking.items) && booking.items.length) {
+    return booking.items
+      .filter((item) => !date || item.date === date)
+      .map((item) => ({
+        courtId: item.courtId,
+        courtName: item.courtName || booking.courtName || "",
+        facilityName: item.facilityName || booking.facilityName || "",
+        timeStart: item.timeStart,
+        timeEnd: item.timeEnd,
+        date: item.date || booking.date,
+      }));
+  }
+  if (date && booking.date !== date) return [];
+  return [
+    {
+      courtId: booking.courtId,
+      courtName: booking.courtName || "",
+      facilityName: booking.facilityName || "",
+      timeStart: booking.timeStart,
+      timeEnd: booking.timeEnd,
+      date: booking.date,
+    },
+  ];
+}
+
 async function getTimelineRows(ownerId, date) {
   await expireStablePending();
   const venues = await venuesOf(ownerId);
   const courts = await courtsOf(venues);
+  const courtIdSet = new Set(courts.map((court) => String(court._id)));
+  const venueIdList = venueIds(venues);
   const bookings = await Booking.find({
-    facilityId: { $in: venueIds(venues) },
-    courtId: { $in: courts.map((court) => court._id) },
     date,
     status: { $in: ACTIVE },
+    $or: [
+      { facilityId: { $in: venueIdList }, courtId: { $in: courts.map((c) => c._id) } },
+      { "items.facilityId": { $in: venueIdList }, "items.date": date },
+    ],
   }).populate("userId", "fullName phone")
-    .select("courtId courtName facilityName timeStart timeEnd date code billCode userId guestName guestPhone amount status")
+    .select("courtId courtName facilityName timeStart timeEnd date code billCode userId guestName guestPhone amount status items")
     .lean();
 
   const slotsByCourt = {};
@@ -171,26 +201,42 @@ async function getTimelineRows(ownerId, date) {
     const customer = customerOf(booking);
     const group = groups.get(booking.billCode || booking.code) || [booking];
     const billTotal = group.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const lines = bookingLinesForDate(booking, date).filter((line) =>
+      courtIdSet.has(String(line.courtId)),
+    );
+    const billCount = Math.max(lines.length, group.length);
+    const courtLabel =
+      lines.length > 1
+        ? lines.map((line) => line.courtName).filter(Boolean).join(" · ")
+        : lines[0]?.courtName || booking.courtName || "";
+    const timeLabel =
+      lines.length > 1
+        ? lines
+            .map((line) => `${line.courtName || "Sân"}: ${line.timeStart} - ${line.timeEnd}`)
+            .join(" | ")
+        : `${booking.timeStart} - ${booking.timeEnd} (${booking.date})`;
     const tail = String(booking.billCode || booking.code || "").slice(-4);
-    const slot = {
-      name: customer.name || "Đã có người đặt",
-      id: booking.code,
-      billCode: booking.billCode || booking.code,
-      billCount: group.length,
-      billAmount: formatMoney(billTotal),
-      shortId: tail ? `#${tail}` : "",
-      phone: customer.phone,
-      court: booking.courtName || "",
-      time: `${booking.timeStart} - ${booking.timeEnd} (${booking.date})`,
-      date: booking.date,
-      start: booking.timeStart,
-      amount: formatMoney(booking.amount),
-      status: booking.status,
-    };
-    const key = String(booking.courtId);
-    slotsByCourt[key] = slotsByCourt[key] || {};
-    for (const hour of hoursCovered(booking.timeStart, booking.timeEnd)) {
-      if (!slotsByCourt[key][hour]) slotsByCourt[key][hour] = slot;
+    for (const line of lines) {
+      const slot = {
+        name: customer.name || "Đã có người đặt",
+        id: booking.code,
+        billCode: booking.billCode || booking.code,
+        billCount,
+        billAmount: formatMoney(billTotal),
+        shortId: tail ? `#${tail}` : "",
+        phone: customer.phone,
+        court: courtLabel,
+        time: timeLabel,
+        date: line.date || booking.date,
+        start: line.timeStart,
+        amount: formatMoney(booking.amount),
+        status: booking.status,
+      };
+      const key = String(line.courtId);
+      slotsByCourt[key] = slotsByCourt[key] || {};
+      for (const hour of hoursCovered(line.timeStart, line.timeEnd)) {
+        if (!slotsByCourt[key][hour]) slotsByCourt[key][hour] = slot;
+      }
     }
   }
 
@@ -266,8 +312,20 @@ async function listFilter(ownerId, query) {
 
 function toRow(booking) {
   const customer = customerOf(booking);
-  const time = `${booking.timeStart} - ${booking.timeEnd}`;
-  const date = labelDate(booking.date);
+  const lines = bookingLinesForDate(booking);
+  const multi = lines.length > 1;
+  const time = multi
+    ? lines.map((line) => `${line.courtName || "Sân"}: ${line.timeStart} - ${line.timeEnd}`).join(" · ")
+    : `${booking.timeStart} - ${booking.timeEnd}`;
+  const date = multi
+    ? [...new Set(lines.map((line) => labelDate(line.date)))].join(" · ")
+    : labelDate(booking.date);
+  const court = multi
+    ? lines.map((line) => line.courtName).filter(Boolean).join(" · ")
+    : booking.courtName || "";
+  const venue = multi
+    ? [...new Set(lines.map((line) => line.facilityName).filter(Boolean))].join(" · ")
+    : booking.facilityName || "";
   const courtPrice = Number(booking.courtPrice || 0);
   const drinkTotal = Number(booking.drinkTotal || 0);
   const discount = Number(booking.discount || 0);
@@ -277,11 +335,12 @@ function toRow(booking) {
     billCode: booking.billCode || booking.code,
     name: customer.name,
     phone: customer.phone,
-    venue: booking.facilityName || "",
-    court: booking.courtName || "",
+    venue,
+    court,
     date,
     time,
     timeLabel: `${time} (${date})`,
+    itemCount: lines.length,
     courtPrice: formatMoney(courtPrice),
     drinkTotal: drinkTotal ? formatMoney(drinkTotal) : "",
     discount: formatMoney(discount),
@@ -302,25 +361,54 @@ function loadRows(find, pagination, query = {}) {
 }
 
 function toBill(rows) {
-  const lines = rows
-    .slice()
-    .sort((a, b) => String(a.date).localeCompare(String(b.date))
-      || String(a.timeStart).localeCompare(String(b.timeStart))
-      || String(a.courtName || "").localeCompare(String(b.courtName || ""), "vi"))
-    .map((row) => {
-      const item = toRow(row);
-      return {
-        code: item.code,
-        court: item.court,
-        venue: item.venue,
-        date: item.date,
-        time: item.time,
-        courtPrice: item.courtPrice,
-        status: item.status,
-        statusLabel: item.statusLabel,
-      };
-    });
-  const head = toRow(rows[0]);
+  const headDoc = rows[0];
+  const head = toRow(headDoc);
+  const mergedItems =
+    rows.length === 1 && Array.isArray(headDoc.items) && headDoc.items.length > 1
+      ? headDoc.items
+      : null;
+
+  const lines = mergedItems
+    ? mergedItems
+        .slice()
+        .sort(
+          (a, b) =>
+            String(a.date || "").localeCompare(String(b.date || "")) ||
+            String(a.timeStart || "").localeCompare(String(b.timeStart || "")) ||
+            String(a.courtName || "").localeCompare(String(b.courtName || ""), "vi"),
+        )
+        .map((item) => ({
+          code: headDoc.code,
+          court: item.courtName || "",
+          venue: item.facilityName || "",
+          date: labelDate(item.date || headDoc.date),
+          time: `${item.timeStart || ""} - ${item.timeEnd || ""}`.trim(),
+          courtPrice: formatMoney(item.courtPrice || 0),
+          status: headDoc.status,
+          statusLabel: STATUS_LABEL[headDoc.status] || headDoc.status,
+        }))
+    : rows
+        .slice()
+        .sort(
+          (a, b) =>
+            String(a.date).localeCompare(String(b.date)) ||
+            String(a.timeStart).localeCompare(String(b.timeStart)) ||
+            String(a.courtName || "").localeCompare(String(b.courtName || ""), "vi"),
+        )
+        .map((row) => {
+          const item = toRow(row);
+          return {
+            code: item.code,
+            court: item.court,
+            venue: item.venue,
+            date: item.date,
+            time: item.time,
+            courtPrice: item.courtPrice,
+            status: item.status,
+            statusLabel: item.statusLabel,
+          };
+        });
+
   const courtPrice = rows.reduce((sum, row) => sum + (Number(row.courtPrice) || 0), 0);
   const drinkTotal = rows.reduce((sum, row) => sum + (Number(row.drinkTotal) || 0), 0);
   const discount = rows.reduce((sum, row) => sum + (Number(row.discount) || 0), 0);
@@ -436,9 +524,13 @@ async function findBill(ownerId, code) {
 async function findOwnedByCode(ownerId, code) {
   const codeText = String(code || "").trim();
   if (!codeText) return null;
+  const ownedVenues = objectIds(venueIds(await venuesOf(ownerId)));
   const booking = await Booking.findOne({
     code: codeText,
-    facilityId: { $in: objectIds(venueIds(await venuesOf(ownerId))) },
+    $or: [
+      { facilityId: { $in: ownedVenues } },
+      { "items.facilityId": { $in: ownedVenues } },
+    ],
   }).populate("userId", "fullName phone").lean();
   if (!booking) return null;
   const customer = customerOf(booking);
@@ -559,7 +651,9 @@ function readWalkIn(body) {
   const voucherCodes = slotCodes.length
     ? [...new Set(slotCodes)]
     : [...new Set(
-      ["voucherCourt", "voucherOrder"].map((field) => String(body[field] || "").trim().toUpperCase()).filter(Boolean),
+      ["voucherCourt", "voucherOrder"]
+        .map((field) => String(body[field] || "").trim().toUpperCase())
+        .filter(Boolean),
     )];
   return {
     slots, date, customer, phone,
@@ -591,8 +685,8 @@ async function createWalkIn(ownerId, body) {
   const ownedVenueIds = venueIds(venues);
   await assertVoucherScopes(
     input.voucherCodes,
-    ["court", "order", "account"],
-    "Đặt sân tại quầy chỉ áp dụng voucher tiền sân, hoá đơn hoặc tài khoản",
+    ["court", "order"],
+    "Đặt sân tại quầy chỉ áp dụng voucher tiền sân hoặc hoá đơn",
   );
 
   const user = await User.findOne({ phone: input.phone }).select("_id").lean();
@@ -617,11 +711,25 @@ async function createWalkIn(ownerId, body) {
     need(courtPrice != null, `Sân ${court.name} chưa có bảng giá cho khung giờ đã chọn`);
 
     const overlap = await Booking.findOne({
-      courtId: court._id,
-      date: input.date,
       status: { $in: ACTIVE },
-      timeStart: { $lt: slot.timeEnd },
-      timeEnd: { $gt: slot.timeStart },
+      $or: [
+        {
+          courtId: court._id,
+          date: input.date,
+          timeStart: { $lt: slot.timeEnd },
+          timeEnd: { $gt: slot.timeStart },
+        },
+        {
+          items: {
+            $elemMatch: {
+              courtId: court._id,
+              date: input.date,
+              timeStart: { $lt: slot.timeEnd },
+              timeEnd: { $gt: slot.timeStart },
+            },
+          },
+        },
+      ],
     }).select("_id").lean();
     need(!overlap, `Sân ${court.name} đã có người đặt trong khung giờ này`);
 
@@ -654,13 +762,21 @@ async function createWalkIn(ownerId, body) {
       date: input.date,
       timeStart: picked.match.timeStart,
       venueId: picked.match.venueId,
+      venueIds: [...new Set(contexts.map((row) => row.venueId).filter(Boolean))],
       courtId: picked.match.courtId,
+      courtIds: contexts.map((row) => row.courtId),
+      slotHints: contexts.map((row) => ({
+        date: row.date,
+        timeStart: row.timeStart,
+        courtId: row.courtId,
+        courtPrice: row.amount,
+      })),
       userId: user ? user._id : null,
-      voucherCodes: [picked.voucher.code],
+      voucherCodes: picked.codes || [picked.voucher.code],
     });
     discount = Number(quote.discount) || 0;
-    voucherCode = quote.voucherCode || picked.voucher.code;
-    voucherCodes = quote.voucherCodes || [picked.voucher.code];
+    voucherCode = quote.voucherCode || (picked.codes || []).join(",") || picked.voucher.code;
+    voucherCodes = quote.voucherCodes || picked.codes || [picked.voucher.code];
   }
   const shares = splitDiscount(prepared.map((item) => item.courtPrice), discount);
   const billCode = prepared.length > 1 ? `SPB${Date.now()}` : "";

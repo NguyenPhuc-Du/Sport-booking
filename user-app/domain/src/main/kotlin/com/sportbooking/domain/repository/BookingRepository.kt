@@ -8,7 +8,10 @@ import com.sportbooking.domain.model.BookingReceipt
 import com.sportbooking.domain.model.CheckoutOptions
 
 interface BookingRepository {
-    suspend fun checkoutOptions(facilityId: String): DomainResult<CheckoutOptions>
+    suspend fun checkoutOptions(
+        facilityId: String,
+        courtId: String? = null,
+    ): DomainResult<CheckoutOptions>
     suspend fun quote(draft: BookingDraft): DomainResult<BookingQuote>
     suspend fun create(draft: BookingDraft): DomainResult<BookingReceipt>
     suspend fun retryPayment(code: String): DomainResult<BookingReceipt>

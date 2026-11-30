@@ -202,6 +202,19 @@ data class BookingReviewSummary(
     val text: String,
 )
 
+data class BookingItem(
+    val facilityId: String = "",
+    val facilityName: String = "",
+    val courtId: String = "",
+    val courtName: String = "",
+    val date: String = "",
+    val time: String = "",
+    val hours: Int = 1,
+    val courtPrice: Long = 0,
+    val drinkTotal: Long = 0,
+    val drinks: List<DrinkLine> = emptyList(),
+)
+
 data class Booking(
     val code: String,
     val status: String,
@@ -226,7 +239,10 @@ data class Booking(
     val refundPercent: Int = 0,
     val refundStatus: String = "none",
     val review: BookingReviewSummary? = null,
-)
+    val items: List<BookingItem> = emptyList(),
+) {
+    val isMulti: Boolean get() = items.size > 1
+}
 
 data class BookingCounts(
     val all: Int,

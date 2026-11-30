@@ -87,16 +87,16 @@ block main
             label.fv-label(for="openTime") Giờ mở cửa
             input#openTime.fv-input(
               type="time"
+              step="3600"
               name="open_time"
-              step="60"
               value=((venues.open_time || "").toString().slice(0, 5))
             )
           .fv-field
             label.fv-label(for="closeTime") Giờ đóng cửa
             input#closeTime.fv-input(
               type="time"
+              step="3600"
               name="close_time"
-              step="60"
               value=((venues.close_time || "").toString().slice(0, 5))
             )
 

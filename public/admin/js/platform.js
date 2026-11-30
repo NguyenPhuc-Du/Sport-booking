@@ -41,7 +41,25 @@ document.addEventListener("submit", (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
   if (form.hasAttribute("data-keep-label")) return;
-  const button = form.querySelector("button[type='submit']");
+  const submitter = event.submitter;
+  // Disable submit button strips name/value from POST — mirror first.
+  if (submitter && submitter.name) {
+    let mirror = form.querySelector(
+      `input[data-submitter-mirror="${CSS.escape(submitter.name)}"]`,
+    );
+    if (!mirror) {
+      mirror = document.createElement("input");
+      mirror.type = "hidden";
+      mirror.name = submitter.name;
+      mirror.setAttribute("data-submitter-mirror", submitter.name);
+      form.appendChild(mirror);
+    }
+    mirror.value = submitter.value;
+  }
+  const button =
+    submitter instanceof HTMLButtonElement
+      ? submitter
+      : form.querySelector("button[type='submit']");
   if (!button) return;
   button.disabled = true;
   button.textContent = "Đang lưu...";

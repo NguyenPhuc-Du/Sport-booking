@@ -203,7 +203,7 @@ block main
             label.bk-walkin-label(for="walkInVoucherOrder") Voucher hoá đơn
             select#walkInVoucherOrder.bk-walkin-input(name="voucherOrder")
               option(value="") Không dùng
-        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một voucher. Nếu mã áp dụng cho một sân trong bill, giảm giá tính trên tổng bill.
+        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một loại: tiền sân hoặc hoá đơn. Giảm trên tổng bill khi mã khớp một sân.
         .bk-walkin-foot
           button.bk-walkin-cancel(type="button" data-close-walkin="true") Hủy
           button.sz-btn.sz-btn-green.bk-walkin-submit(type="submit" disabled=!walkIn.allowed) Xác nhận đặt sân
@@ -211,4 +211,4 @@ block main
 block script
   script#walkInPriceRules(type="application/json")!= JSON.stringify(priceRules || [])
   script#walkInVouchers(type="application/json")!= JSON.stringify(vouchers || [])
-  script(src="/admin/js/bookings.js?v=20261130j")
+  script(src="/admin/js/bookings.js?v=20261201b")

@@ -39,10 +39,13 @@ async function reserveVouchers(rawCodes, userId = null) {
   const codes = parseCodes(rawCodes);
   const reserved = [];
   for (const code of codes) {
+    const now = new Date();
     const current = await Voucher.findOne({
       code,
       deleted: false,
-      status: "active",
+      status: { $ne: "inactive" },
+      start_date: { $lte: now },
+      end_date: { $gte: now },
     }).lean();
     if (!current) {
       await restoreCodes(reserved, userId);
@@ -63,7 +66,9 @@ async function reserveVouchers(rawCodes, userId = null) {
     const filter = {
       code,
       deleted: false,
-      status: "active",
+      status: { $ne: "inactive" },
+      start_date: { $lte: now },
+      end_date: { $gte: now },
       $expr: { $lt: ["$used_count", "$quantity"] },
     };
     const update = { $inc: { used_count: 1 } };
@@ -95,8 +100,12 @@ async function releaseVouchers(bookingId) {
     { $set: { voucherReleased: true } },
     { returnDocument: "before" },
   );
-  if (!booking || !booking.voucherCode) return;
-  await restoreCodes(booking.voucherCode, booking.userId || null);
+  if (!booking) return;
+  const codes = Array.isArray(booking.voucherCodes) && booking.voucherCodes.length
+    ? booking.voucherCodes
+    : booking.voucherCode;
+  if (!codes) return;
+  await restoreCodes(codes, booking.userId || null);
 }
 
 module.exports = {

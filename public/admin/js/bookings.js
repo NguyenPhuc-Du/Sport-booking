@@ -36,7 +36,6 @@
   var grossAmount = 0;
 
   var selected = [];
-  var pickedVoucher = {};
   var hintLock = false;
   var drag = null;
   var suppressClick = false;
@@ -338,7 +337,12 @@
     var discount = voucher.discountType === "fixed"
       ? Number(voucher.discountValue) || 0
       : Math.round((base * (Number(voucher.discountValue) || 0)) / 100);
-    if (voucher.discountType !== "fixed" && voucher.maxDiscount != null) {
+    if (
+      voucher.discountType !== "fixed" &&
+      Number(voucher.discountValue) < 100 &&
+      voucher.maxDiscount != null &&
+      Number(voucher.maxDiscount) > 0
+    ) {
       discount = Math.min(discount, Number(voucher.maxDiscount) || 0);
     }
     return Math.min(Math.max(discount, 0), base);
@@ -409,30 +413,13 @@
     return dateInput ? dateInput.value : "";
   }
 
-  function voucherByCode(code) {
-    if (!code) return null;
-    for (var i = 0; i < vouchers.length; i += 1) {
-      if (vouchers[i].code === code) return vouchers[i];
-    }
-    return null;
-  }
-
   function sharedVoucher() {
     var courtV = selectedVoucher("walkInVoucherCourt");
     var orderV = selectedVoucher("walkInVoucherOrder");
     if (courtV && orderV) {
       return { error: "Chỉ được chọn một loại voucher: tiền sân hoặc hoá đơn." };
     }
-    return { voucher: courtV || orderV };
-  }
-
-  function rangeVoucher(range, multi) {
-    if (!multi) return sharedVoucher();
-    var code = pickedVoucher[range.court] || "";
-    if (!code) return { voucher: null };
-    var voucher = voucherByCode(code);
-    if (!voucher) return { error: "Mã " + code + " không còn dùng được" };
-    return { voucher: voucher };
+    return { voucher: courtV || orderV || null };
   }
 
   function stackCourtQuote(ranges) {
@@ -441,22 +428,23 @@
     var voucher = shared.voucher;
     var date = bookingDate();
     var gross = 0;
-    var matched = 0;
+    var matchedBase = 0;
     for (var i = 0; i < ranges.length; i += 1) {
       var priced = quoteSelection(ranges[i]);
       if (!priced.ok) return priced;
       gross += priced.total;
       if (voucher && voucherFits(voucher, ranges[i].venue, date, ranges[i].start, voucher.applyScope, ranges[i].court)) {
-        matched += 1;
+        matchedBase += priced.total;
       }
     }
-    if (voucher && !matched) {
+    if (voucher && matchedBase <= 0) {
       return { ok: false, message: "Mã " + voucher.code + " không áp dụng cho sân nào trong bill" };
     }
-    if (voucher && gross < (Number(voucher.minOrderAmount) || 0)) {
+    var base = voucher && voucher.applyScope === "court" ? matchedBase : gross;
+    if (voucher && base < (Number(voucher.minOrderAmount) || 0)) {
       return { ok: false, message: "Tổng bill chưa đủ điều kiện áp dụng mã " + voucher.code };
     }
-    var discount = voucher ? rawDiscount(voucher, gross) : 0;
+    var discount = voucher ? rawDiscount(voucher, base) : 0;
     return {
       ok: true,
       discount: discount,

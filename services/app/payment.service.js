@@ -178,6 +178,44 @@ async function finalizePaidBooking({
   return { alreadyPaid: false, booking: updated };
 }
 
+/** Đơn 0đ sau voucher — đã tạo status upcoming, chỉ ghi sổ + gửi mail */
+async function recordFreeBooking(booking) {
+  if (!booking) return null;
+  try {
+    await ledger.recordPaidBooking(booking);
+  } catch (error) {
+    console.error("ledger.recordPaidBooking (free) error:", error);
+  }
+  const user = booking.userId
+    ? await User.findById(booking.userId).select("fullName email").lean()
+    : null;
+  if (user?.email) {
+    try {
+      await mailService.sendBookingMail(user.email, {
+        code: booking.code,
+        customerName: user.fullName || booking.guestName || "Quý khách",
+        vnpTransactionNo: null,
+        facilityName: booking.facilityName,
+        courtName: booking.courtName,
+        date: booking.date,
+        time: booking.time,
+        courtPrice: booking.courtPrice,
+        discount: booking.discount,
+        subtotal: booking.subtotal,
+        voucherCode: booking.voucherCode,
+        drinks: booking.drinks,
+        drinkTotal: booking.drinkTotal,
+        amount: booking.amount,
+        items: booking.items || [],
+      });
+    } catch (error) {
+      console.error("sendBookingMail (free) error:", error);
+    }
+  }
+  clearCache();
+  return booking;
+}
+
 async function recordLatePayment({
   booking,
   tx,
@@ -558,6 +596,7 @@ async function isPaid(code) {
 
 module.exports = {
   createAttempt,
+  recordFreeBooking,
   handleReturn,
   handleIpn,
   reconcileBeforeExpire,

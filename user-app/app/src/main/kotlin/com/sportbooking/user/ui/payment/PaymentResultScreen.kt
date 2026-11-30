@@ -379,21 +379,33 @@ private fun ReceiptCard(
 
             // Details Rows
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)) {
-                ReceiptRow(
-                    icon = Icons.Rounded.LocationOn,
-                    label = stringResource(R.string.payment_result_facility),
-                    value = booking?.facilityName ?: "—",
-                )
-                ReceiptRow(
-                    icon = Icons.Rounded.SportsTennis,
-                    label = stringResource(R.string.payment_result_court),
-                    value = booking?.courtName ?: "—",
-                )
-                ReceiptRow(
-                    icon = Icons.Rounded.CalendarMonth,
-                    label = stringResource(R.string.payment_result_time),
-                    value = if (booking != null) "${booking.date} · ${booking.time}" else "—",
-                )
+                if (booking?.isMulti == true) {
+                    ReceiptRow(
+                        icon = Icons.Rounded.SportsTennis,
+                        label = stringResource(R.string.bookings_multi_count, booking.items.size),
+                        value = booking.items.joinToString(" · ") {
+                            listOf(it.facilityName, it.courtName, "${it.date} ${it.time}")
+                                .filter { part -> part.isNotBlank() }
+                                .joinToString(" · ")
+                        },
+                    )
+                } else {
+                    ReceiptRow(
+                        icon = Icons.Rounded.LocationOn,
+                        label = stringResource(R.string.payment_result_facility),
+                        value = booking?.facilityName ?: "—",
+                    )
+                    ReceiptRow(
+                        icon = Icons.Rounded.SportsTennis,
+                        label = stringResource(R.string.payment_result_court),
+                        value = booking?.courtName ?: "—",
+                    )
+                    ReceiptRow(
+                        icon = Icons.Rounded.CalendarMonth,
+                        label = stringResource(R.string.payment_result_time),
+                        value = if (booking != null) "${booking.date} · ${booking.time}" else "—",
+                    )
+                }
                 ReceiptRow(
                     icon = Icons.Rounded.Payments,
                     label = stringResource(R.string.payment_result_gateway),

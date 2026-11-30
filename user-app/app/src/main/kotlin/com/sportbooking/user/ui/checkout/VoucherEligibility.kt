@@ -77,6 +77,12 @@ fun drinkEligibleTotal(
     }
 }
 
+data class VoucherSlotHint(
+    val date: String,
+    val time: String,
+    val courtPrice: Long = 0L,
+)
+
 fun Voucher.isUsableNow(
     date: String,
     time: String,
@@ -84,13 +90,28 @@ fun Voucher.isUsableNow(
     drinkTotal: Long,
     drinks: List<Drink>,
     drinkQty: Map<String, Int>,
+    slotHints: List<VoucherSlotHint> = emptyList(),
 ): Boolean {
     if (remaining <= 0) return false
-    if (!matchesDay(date)) return false
-    if (!matchesTime(bookingTimeStart(time))) return false
+    val hints = slotHints.filter { it.date.isNotBlank() || it.time.isNotBlank() }
+    val dayTimeOk = if (hints.isNotEmpty()) {
+        hints.any { matchesDay(it.date) && matchesTime(bookingTimeStart(it.time)) }
+    } else {
+        matchesDay(date) && matchesTime(bookingTimeStart(time))
+    }
+    if (!dayTimeOk) return false
 
     return when (normalizeVoucherScope(applyScope)) {
-        "court" -> courtPrice >= minOrderAmount
+        "court" -> {
+            val base = if (hints.isNotEmpty()) {
+                hints.filter {
+                    matchesDay(it.date) && matchesTime(bookingTimeStart(it.time))
+                }.sumOf { it.courtPrice }.takeIf { it > 0L } ?: courtPrice
+            } else {
+                courtPrice
+            }
+            base >= minOrderAmount
+        }
         "drink" -> {
             val base = drinkEligibleTotal(drinks, drinkQty, productIds)
             base > 0L && base >= minOrderAmount
@@ -108,13 +129,14 @@ fun List<Voucher>.usableNow(
     drinks: List<Drink>,
     drinkQty: Map<String, Int>,
     scope: String? = null,
+    slotHints: List<VoucherSlotHint> = emptyList(),
 ): List<Voucher> {
     val wanted = scope?.let(::normalizeVoucherScope)
     return filter { voucher ->
         if (wanted != null && normalizeVoucherScope(voucher.applyScope) != wanted) {
             return@filter false
         }
-        voucher.isUsableNow(date, time, courtPrice, drinkTotal, drinks, drinkQty)
+        voucher.isUsableNow(date, time, courtPrice, drinkTotal, drinks, drinkQty, slotHints)
     }
 }
 
@@ -124,7 +146,8 @@ fun Voucher.computeDiscount(base: Long): Long {
         discountValue
     } else {
         var pct = round((base * discountValue) / 100.0).toLong()
-        if (maxDiscount > 0L) {
+        // 100%: không áp trần max_discount
+        if (discountValue < 100L && maxDiscount > 0L) {
             pct = minOf(pct, maxDiscount)
         }
         pct

@@ -85,6 +85,12 @@ data class CheckoutUiState(
         } else {
             drinks.sumOf { drink -> drink.price * (drinkQty[drink.id] ?: 0) }
         }
+        val slotHints = quote?.items?.map {
+            VoucherSlotHint(date = it.date, time = it.time, courtPrice = it.courtPrice)
+        }.orEmpty().ifEmpty {
+            // mergeItems is CheckoutViewModel private — use quote date/time or single booking
+            listOf(VoucherSlotHint(effectiveDate, effectiveTime, courtPrice))
+        }
         return vouchers.usableNow(
             date = effectiveDate,
             time = effectiveTime,
@@ -98,6 +104,7 @@ data class CheckoutUiState(
                 drinkQty
             },
             scope = scope,
+            slotHints = slotHints,
         )
     }
 }
@@ -137,6 +144,9 @@ class CheckoutViewModel @Inject constructor(
     val state = _state.asStateFlow()
     private val _paymentUrl = MutableSharedFlow<String>()
     val paymentUrl = _paymentUrl.asSharedFlow()
+    /** Đơn 0đ (voucher 100%) đã xác nhận — không qua VNPay */
+    private val _freeBookingCode = MutableSharedFlow<String>()
+    val freeBookingCode = _freeBookingCode.asSharedFlow()
     private var quoteJob: Job? = null
     private var quoteSeq: Long = 0L
     private var idempotencyKey: String = UUID.randomUUID().toString()
@@ -150,7 +160,15 @@ class CheckoutViewModel @Inject constructor(
             }
             val optionResults = coroutineScope {
                 facilityIds.map { fid ->
-                    async { fid to getOptions(fid) }
+                    async {
+                        val cid = when {
+                            mergeItems.isNotEmpty() ->
+                                mergeItems.firstOrNull { it.facilityId == fid }?.courtId
+                            fid == facilityId -> courtId
+                            else -> null
+                        }
+                        fid to getOptions(fid, cid)
+                    }
                 }.awaitAll()
             }
             val failures = optionResults.mapNotNull { (fid, result) ->
@@ -386,7 +404,10 @@ class CheckoutViewModel @Inject constructor(
             }
             val courtPrice = current.quote?.courtPrice ?: 0L
             val drinkTotal = current.drinks.sumOf { drink -> drink.price * (current.drinkQty[drink.id] ?: 0) }
-            if (matched.isUsableNow(date, time, courtPrice, drinkTotal, current.drinks, current.drinkQty)) {
+            val hints = current.quote?.items?.map {
+                VoucherSlotHint(it.date, it.time, it.courtPrice)
+            }.orEmpty()
+            if (matched.isUsableNow(date, time, courtPrice, drinkTotal, current.drinks, current.drinkQty, hints)) {
                 _state.update { st ->
                     st.copy(
                         sheetSelection = applyExclusiveSelection(st.sheetSelection, scope, matched.code),
@@ -580,18 +601,28 @@ class CheckoutViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = createBooking(draft(current.paymentMethod, current.selectedCodes, idempotencyKey))) {
                 is DomainResult.Success -> {
-                    val url = result.data.paymentUrl
-                    if (url.isNullOrBlank()) {
-                        _state.update {
-                            it.copy(
-                                submitting = false,
-                                error = app.getString(R.string.checkout_payment_failed_link),
-                            )
+                    val receipt = result.data
+                    val url = receipt.paymentUrl
+                    val status = receipt.booking.status
+                    when {
+                        !url.isNullOrBlank() -> {
+                            // Cart IDs stay in CartCheckoutSession until VNPay success
+                            _state.update { it.copy(submitting = false) }
+                            _paymentUrl.emit(url)
                         }
-                    } else {
-                        // Cart IDs stay in CartCheckoutSession until VNPay success
-                        _state.update { it.copy(submitting = false) }
-                        _paymentUrl.emit(url)
+                        status == "upcoming" || status == "completed" -> {
+                            // Free / voucher-covered booking — already confirmed server-side
+                            _state.update { it.copy(submitting = false) }
+                            _freeBookingCode.emit(receipt.booking.code)
+                        }
+                        else -> {
+                            _state.update {
+                                it.copy(
+                                    submitting = false,
+                                    error = app.getString(R.string.checkout_payment_failed_link),
+                                )
+                            }
+                        }
                     }
                 }
                 is DomainResult.Failure -> _state.update { it.copy(submitting = false, error = result.message) }
@@ -660,11 +691,14 @@ class CheckoutViewModel @Inject constructor(
     ): Map<String, String> {
         if (selected.isEmpty()) return selected
         val catalog = vouchers.associateBy { it.code.uppercase() }
+        val hints = _state.value.quote?.items?.map {
+            VoucherSlotHint(it.date, it.time, it.courtPrice)
+        }.orEmpty()
         return selected.filter { (scope, code) ->
             val voucher = catalog[code.uppercase()] ?: return@filter false
             val voucherScope = normalizeVoucherScope(voucher.applyScope)
             if (voucherScope != scope) return@filter false
-            voucher.isUsableNow(date, time, courtPrice, drinkTotal, drinks, drinkQty)
+            voucher.isUsableNow(date, time, courtPrice, drinkTotal, drinks, drinkQty, hints)
         }
     }
 

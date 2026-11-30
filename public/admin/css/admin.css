@@ -3160,3 +3160,241 @@ body.is-dang-loc .ad-list { opacity: .45; }
   }
 }
 
+/* —— Phiếu giải ngân (admin commissions) —— */
+.po-section {
+  margin-top: 18px;
+}
+.po-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.po-head .sz-panel-title {
+  margin: 2px 0 4px;
+}
+.po-head .sz-panel-sub {
+  margin: 0;
+  color: var(--ad-muted, #64748b);
+  font-size: 13px;
+}
+.po-count {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+}
+.po-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.po-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.po-card.is-pending {
+  border-color: #fde68a;
+  background: linear-gradient(180deg, #fffbeb 0%, #fff 42%);
+}
+.po-card.is-processing {
+  border-color: #bfdbfe;
+  background: linear-gradient(180deg, #eff6ff 0%, #fff 42%);
+}
+.po-card.is-paid {
+  border-color: #bbf7d0;
+}
+.po-card.is-failed {
+  border-color: #fecaca;
+  background: linear-gradient(180deg, #fef2f2 0%, #fff 42%);
+}
+.po-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.po-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+.po-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.po-when {
+  font-size: 12px;
+  color: #94a3b8;
+}
+.po-card-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.9fr);
+  gap: 14px 20px;
+  align-items: start;
+}
+.po-who .hh-person {
+  margin-bottom: 6px;
+}
+.po-bank-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #ecfeff;
+  color: #0e7490;
+  font-weight: 700;
+  font-size: 11px;
+}
+.po-period {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+.po-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.45;
+  max-width: 52ch;
+}
+.po-money {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+.po-money-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #64748b;
+}
+.po-money-row strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.po-money-row.is-minus strong {
+  color: #b91c1c;
+}
+.po-money-row.is-net {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+}
+.po-money-row.is-net span {
+  font-weight: 700;
+  color: #0f172a;
+}
+.po-money-row.is-net strong {
+  font-size: 15px;
+  color: #047857;
+}
+.po-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid #f1f5f9;
+}
+.po-unc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.po-unc-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.po-unc code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f766e;
+  background: #ecfdf5;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.po-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+.po-form-fields {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.2fr) minmax(140px, 1fr);
+  gap: 8px;
+  flex: 1 1 280px;
+}
+.po-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.po-field input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0f172a;
+  background: #fff;
+}
+.po-field input:focus {
+  outline: 2px solid #86efac;
+  outline-offset: 1px;
+  border-color: #34d399;
+}
+.po-form-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 900px) {
+  .po-card-main {
+    grid-template-columns: 1fr;
+  }
+  .po-form-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
