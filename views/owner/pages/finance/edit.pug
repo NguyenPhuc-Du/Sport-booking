@@ -240,9 +240,11 @@ block main
               min="0"
               value=voucher.max_discount
             )
+            small#maxDiscountHint.sz-muted(style="display:none; margin-top:6px; font-size:12px")
+              | Giảm 100% — không cần giới hạn số tiền tối đa.
 
         .vc-field
-          label.vc-label(for="quantity")
+          label.vc-label#quantityLabel(for="quantity")
             | Giới hạn số lượt dùng
             span.vc-req *
           input#quantity.vc-input(
@@ -250,8 +252,10 @@ block main
             name="quantity"
             min="1"
             required
-            value=voucher.quantity
+            value=(safeScope === "account" ? 1 : voucher.quantity)
           )
+          small#quantityHint.sz-muted(style="display:none; margin-top:6px; font-size:12px")
+            | Mã 1 lần / tài khoản: mỗi user dùng đúng 1 lần (cố định).
 
         .vc-field
           label.vc-label(for="status") Trạng thái
@@ -312,6 +316,31 @@ block main
         var discountValue = document.getElementById("discountValue");
         var discountValueLabel = document.getElementById("discountValueLabel");
         var maxDiscount = document.getElementById("maxDiscount");
+        var maxDiscountHint = document.getElementById("maxDiscountHint");
+        var applyScope = document.getElementById("applyScope");
+        var quantity = document.getElementById("quantity");
+        var quantityLabel = document.getElementById("quantityLabel");
+        var quantityHint = document.getElementById("quantityHint");
+        var savedQuantity = quantity ? String(quantity.value || "100") : "100";
+
+        function lockMaxDiscount(locked) {
+          if (!maxDiscount) return;
+          maxDiscount.disabled = locked;
+          if (locked) {
+            maxDiscount.value = "0";
+            maxDiscount.style.backgroundColor = "#f1f5f9";
+            maxDiscount.style.cursor = "not-allowed";
+          } else {
+            maxDiscount.style.backgroundColor = "";
+            maxDiscount.style.cursor = "";
+            if (maxDiscount.value === "0" || !maxDiscount.value) {
+              maxDiscount.value = "50000";
+            }
+          }
+          if (maxDiscountHint) {
+            maxDiscountHint.style.display = locked && discountType && discountType.value === "percent" ? "block" : "none";
+          }
+        }
 
         function syncDiscount() {
           if (!discountType || !discountValue || !maxDiscount) return;
@@ -321,27 +350,56 @@ block main
             }
             discountValue.placeholder = "VD: 20000";
             discountValue.removeAttribute("max");
-            maxDiscount.disabled = true;
-            maxDiscount.value = "0";
-            maxDiscount.style.backgroundColor = "#f1f5f9";
-            maxDiscount.style.cursor = "not-allowed";
+            lockMaxDiscount(true);
+            if (maxDiscountHint) maxDiscountHint.style.display = "none";
           } else {
             if (discountValueLabel) {
               discountValueLabel.innerHTML = 'Tỷ lệ giảm (%) <span class="vc-req">*</span>';
             }
             discountValue.placeholder = "VD: 15";
             discountValue.setAttribute("max", "100");
-            maxDiscount.disabled = false;
-            maxDiscount.style.backgroundColor = "";
-            maxDiscount.style.cursor = "";
-            if (maxDiscount.value === "0" || !maxDiscount.value) {
-              maxDiscount.value = "50000";
-            }
+            lockMaxDiscount(Number(discountValue.value) >= 100);
           }
         }
+
+        function syncScope() {
+          if (!applyScope || !quantity) return;
+          var isAccount = applyScope.value === "account";
+          if (isAccount) {
+            if (!quantity.disabled) savedQuantity = quantity.value || savedQuantity;
+            quantity.value = "1";
+            quantity.disabled = true;
+            quantity.style.backgroundColor = "#f1f5f9";
+            quantity.style.cursor = "not-allowed";
+            if (quantityLabel) {
+              quantityLabel.innerHTML = 'Lượt dùng / tài khoản <span class="vc-req">*</span>';
+            }
+            if (quantityHint) quantityHint.style.display = "block";
+          } else {
+            quantity.disabled = false;
+            quantity.style.backgroundColor = "";
+            quantity.style.cursor = "";
+            if (!quantity.value || quantity.value === "1") {
+              quantity.value = savedQuantity && savedQuantity !== "1" ? savedQuantity : "100";
+            }
+            if (quantityLabel) {
+              quantityLabel.innerHTML = 'Giới hạn số lượt dùng <span class="vc-req">*</span>';
+            }
+            if (quantityHint) quantityHint.style.display = "none";
+          }
+        }
+
         if (discountType) {
           discountType.addEventListener("change", syncDiscount);
           syncDiscount();
+        }
+        if (discountValue) {
+          discountValue.addEventListener("input", syncDiscount);
+          discountValue.addEventListener("change", syncDiscount);
+        }
+        if (applyScope) {
+          applyScope.addEventListener("change", syncScope);
+          syncScope();
         }
 
         var form = document.getElementById("form-edit-voucher");
@@ -363,6 +421,14 @@ block main
               e.preventDefault();
               alert("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
               return false;
+            }
+            if (maxDiscount && maxDiscount.disabled) {
+              maxDiscount.disabled = false;
+              maxDiscount.value = "0";
+            }
+            if (quantity && quantity.disabled) {
+              quantity.disabled = false;
+              quantity.value = "1";
             }
           });
         }

@@ -188,7 +188,7 @@ async function getVenueAndCourt(facilityId, courtId) {
   return { venue, court };
 }
 
-async function listCheckoutOptions(facilityId, courtId = null) {
+async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
   if (!facilityId || !mongoose.Types.ObjectId.isValid(facilityId)) {
     const err = new Error("Thiếu cơ sở");
     err.status = 400;
@@ -214,13 +214,14 @@ async function listCheckoutOptions(facilityId, courtId = null) {
       end_date: { $gte: now },
     })
       .select(
-        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids court_ids",
+        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids court_ids redeemed_user_ids",
       )
       .lean(),
     drinkService.listForVenue(facilityId),
   ]);
 
   const venueDrinkIds = new Set((drinks || []).map((d) => String(d.id)));
+  const uid = userId ? String(userId) : "";
 
   const scopeLabel = {
     court: "tiền sân",
@@ -237,6 +238,12 @@ async function listCheckoutOptions(facilityId, courtId = null) {
   const selectedCourtId = courtId ? String(courtId) : "";
   const visibleVouchers = vouchers.filter((v) => {
     if ((v.apply_scope || "court") === "drink") return false;
+    const scope = v.apply_scope || "court";
+    // Voucher 1 lần/TK: đã dùng thì không hiện lại cho user đó
+    if (scope === "account" && uid) {
+      const redeemed = (v.redeemed_user_ids || []).map(String);
+      if (redeemed.includes(uid)) return false;
+    }
     const scopedCourts = Array.isArray(v.court_ids)
       ? v.court_ids.map(String).filter(Boolean)
       : [];
@@ -261,6 +268,10 @@ async function listCheckoutOptions(facilityId, courtId = null) {
       // Nếu voucher đồ uống áp dụng nhiều cơ sở mà cơ sở hiện tại có sản phẩm khác ID, cho phép áp dụng toàn bộ nước tại cơ sở này
       const effectiveProductIds =
         rawProducts.length > 0 && localProducts.length > 0 ? localProducts : [];
+      const globalRemaining = Math.max((v.quantity || 0) - (v.used_count || 0), 0);
+      // Với mã 1 lần/TK: mỗi user còn đúng 1 lượt (nếu còn trong pool)
+      const remaining =
+        scope === "account" ? (globalRemaining > 0 ? 1 : 0) : globalRemaining;
       return {
         code: v.code,
         name: v.name,
@@ -276,7 +287,7 @@ async function listCheckoutOptions(facilityId, courtId = null) {
         productIds: effectiveProductIds,
         courtIds: (v.court_ids || []).map(String),
         valueText,
-        remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
+        remaining,
       };
     }),
     payments: [
