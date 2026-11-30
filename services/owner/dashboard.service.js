@@ -153,6 +153,8 @@ function changeNote(current, previous, suffix) {
     noteClass: percent >= 0 ? "note-green" : "note-orange",
   };
 }
+//--------------------------------
+//box thống kê (day month quarter)
 function resolveRange(rangeKey) {
   const today = nowInVietnam().date;
   const [year, month] = today.split("-").map(Number);
@@ -203,10 +205,13 @@ function resolveRange(rangeKey) {
     chartSub: "Đơn vị: triệu đồng · từng ngày trong 7 ngày qua",
   };
 }
+//bộ lọc theo ngày (ngày quý năm)
 function previousRange(range, from) {
-if (range === "month") {
+//bộ lọc theo tháng (ngày quý năm)
+  if (range === "month") {
   return { from: addDays(from, -30), to: addDays(from, -1) };
 }
+//bộ lọc theo quý (ngày quý năm)
 if (range === "quarter") {
   const [year, month] = from.split("-").map(Number);
   const prevMonth = month - 3;
@@ -221,11 +226,13 @@ if (range === "year") {
 }
 return { from: addDays(from, -7), to: addDays(from, -1) };
 }
+//tên cơ sở
 function venueNameOf(venues) {
 if (!venues.length) return "Chưa có cơ sở";
 if (venues.length === 1) return venues[0].name;
 return `${venues.length} cơ sở`;
 }
+//load đơn đặt sân
 async function loadBookings(venueIds, from, to) {
   const ids = asObjectIds(venueIds);
   if (!ids.length) return [];
@@ -245,7 +252,7 @@ async function loadBookings(venueIds, from, to) {
     .sort({ createdAt: -1 })
     .lean();
 }
-
+//load sân
 async function loadCourtsForVenues(venueIds, venues) {
   const ids = asObjectIds(venueIds);
   if (!ids.length) return [];
@@ -261,6 +268,7 @@ async function loadCourtsForVenues(venueIds, venues) {
     venue_id: { name: venueMap.get(String(court.venue_id)) || "Cơ sở" },
   }));
 }
+//load đơn bán đồ uống
 async function loadDrinkSales(venueIds, from, to) {
   const ids = asObjectIds(venueIds);
   if (!ids.length) return [];
@@ -275,6 +283,7 @@ async function loadDrinkSales(venueIds, from, to) {
     .select("amount paidAt")
     .lean();
 }
+//từng box trên trang
 function buildStats({
   bookings,
   previous,
@@ -320,6 +329,7 @@ function buildStats({
       },
     ];
   }
+  //từng box trên trang
   function collectCourtStats(courts, bookings, dayCount) {
     const capacity = Math.max(1, HOURS.length * Math.max(1, dayCount));
     const byCourt = new Map();
@@ -378,6 +388,7 @@ function buildStats({
         fill: Math.min(100, Math.round((row.hours / capacity) * 100)),
       }));
   }
+  //top sân
   function buildTopCourts(courts, bookings, dayCount) {
     return collectCourtStats(courts, bookings, dayCount)
       .filter((row) => row.bookings > 0 || row.revenue > 0)
@@ -442,6 +453,7 @@ function buildAmountSeries(entries, from, to, range) {
     };
   });
 }
+//ngày hiệu lực đơn đặt sân
 function bookingEffectiveDate(booking, from, to) {
   if (booking.date && booking.date >= from && booking.date <= to) {
     return booking.date;
@@ -453,6 +465,7 @@ function bookingEffectiveDate(booking, from, to) {
   }
   return booking.date || "";
 }
+//biểu đồ doanh thu
 function buildChartData(bookings, sales, from, to, range) {
   const bookingEntries = (bookings || []).filter(isPaid).map((booking) => ({
     date: bookingEffectiveDate(booking, from, to),
@@ -469,6 +482,7 @@ function buildChartData(bookings, sales, from, to, range) {
     range,
   );
 }
+//biểu đồ bán đồ uống
 function buildDrinkChart(sales, bookings, from, to, range) {
   const saleEntries = (sales || []).map((sale) => ({
     date: vietnamDateKey(sale.paidAt),
@@ -488,13 +502,23 @@ function buildDrinkChart(sales, bookings, from, to, range) {
     chartData: buildAmountSeries(entries, from, to, range),
   };
 }
-  
+//tỷ lệ lấp đầy sân
 function peakFill(bookings, peak, activeCourts, dayCount) {
-  const hours = peak.end - peak.start;
-  const capacity = Math.max(1, activeCourts * hours * Math.max(1, dayCount));
-  let used = 0;
-  for (const booking of bookings) {
-    used += bookingHourList(booking).filter((hour) => hour >= peak.start && hour < peak.end).length;
+    const hours = peak.end - peak.start;
+    const capacity = Math.max(1, activeCourts * hours * Math.max(1, dayCount));
+    let used = 0;
+    for (const booking of bookings) {
+      used += bookingHourList(booking).filter((hour) => hour >= peak.start && hour < peak.end).length;
+    }
+    return Math.min(100, Math.round((used / capacity) * 100));
+  }
+  //biểu đồ tỷ lệ lấp đầy sân
+  function buildPeakData(bookings, activeCourts, dayCount) {
+    return PEAKS.map((peak) => ({
+      label: peak.label,
+      pct: peakFill(bookings, peak, activeCourts, dayCount),
+      color: peak.color,
+    }));
   }
   return Math.min(100, Math.round((used / capacity) * 100));
 }
@@ -522,6 +546,7 @@ async function customerStats(venueIds, bookings, from) {
       returnRate: Math.round((returning / currentIds.length) * 100),
     };
   }
+//tổng quan
 async function computeOverview(ownerId, rangeKey) {
   const { range, from, to, label, statLabel, chartSub } = resolveRange(rangeKey);
   const prev = previousRange(range, from);
@@ -569,7 +594,7 @@ async function computeOverview(ownerId, rangeKey) {
       drinkChart: buildDrinkChart(drinkSales, bookings, from, to, range),
     };
   }
-
+//tất cả đơn đặt sân
 async function listAllBookings(ownerId, query = {}) {
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);
   const venueIds = asObjectIds(venues.map((venue) => venue._id));
@@ -632,7 +657,7 @@ async function listAllBookings(ownerId, query = {}) {
     venues: venues.map((venue) => ({ _id: String(venue._id), name: venue.name })),
   };
 }
-
+//thống kê sân theo doanh thu
 async function computeCourtRevenue(ownerId, query = {}) {
   const { range, from, to, label } = resolveRange(query.range);
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);
@@ -684,7 +709,7 @@ async function computeCourtRevenue(ownerId, query = {}) {
     venues: venues.map((venue) => ({ _id: String(venue._id), name: venue.name })),
   };
 }
-
+//thống kê sân theo doanh thu
 async function listCourtRevenue(ownerId, query = {}) {
   const range = ["7d", "month", "quarter", "year"].includes(query.range) ? query.range : "7d";
   const venueId = String(query.venueId || "");
@@ -693,7 +718,7 @@ async function listCourtRevenue(ownerId, query = {}) {
   const cacheKey = `owner:dash:${ownerId}:courts:${range}:${venueId}:${keyword}:${page}`;
   return cache.remember(cacheKey, DASH_TTL, () => computeCourtRevenue(ownerId, query));
 }
-
+//tổng quan
 async function getOverview(ownerId, rangeKey) {
   const range = ["7d", "month", "quarter", "year"].includes(rangeKey) ? rangeKey : "7d";
   const cacheKey = `owner:dash:${ownerId}:overview:${range}`;
