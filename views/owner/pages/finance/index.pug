@@ -157,13 +157,11 @@ block main
           tbody
             if campaigns && campaigns.length
               each item, index in campaigns
-                - const voucherNames = Array.isArray(item.voucher_names) ? item.voucher_names : []
+                - const voucherCodes = Array.isArray(item.voucher_codes) && item.voucher_codes.length ? item.voucher_codes : (Array.isArray(item.voucher_names) ? item.voucher_names : [])
                 tr.sl-row.vc-campaign-row(data-campaign-id=String(item._id) tabindex="0")
                   td.vc-name-cell
                     strong #{item.name}
-                    .sz-muted #{item.voucher_count || 0} voucher#{voucherNames.length ? " · " + voucherNames.slice(0, 3).join(", ") + (voucherNames.length > 3 ? "…" : "") : ""}
-                    if item.description
-                      .sz-muted(style="font-size:12px") #{item.description}
+                    .sz-muted #{item.voucher_count || 0} voucher#{voucherCodes.length ? " · " + voucherCodes.slice(0, 3).join(", ") + (voucherCodes.length > 3 ? "…" : "") : ""}
                   td.vc-col-venue
                     if item.venue_names && item.venue_names.length
                       .vc-venue-inline(title=item.venue_names.join(", "))
@@ -233,7 +231,8 @@ block script
       status: c.status || "",
       status_label: c.status_label || "",
       voucher_count: c.voucher_count || 0,
-      voucher_names: c.voucher_names || [],
+      voucher_codes: c.voucher_codes || c.voucher_names || [],
+      voucher_names: c.voucher_codes || c.voucher_names || [],
       start_date_display: c.start_date_display || "",
       end_date_display: c.end_date_display || "",
       editUrl: `${prefixAdmin}/finance/campaigns/edit/${c._id}`,
@@ -318,13 +317,15 @@ block script
         meta(root, "Trạng thái", item.status_label || item.status);
 
         const voucherBlock = el("div", "vc-voucher-list");
-        voucherBlock.appendChild(el("div", "vc-voucher-list-title", "Danh sách voucher"));
-        const names = Array.isArray(item.voucher_names) ? item.voucher_names : [];
-        if (!names.length) {
+        voucherBlock.appendChild(el("div", "vc-voucher-list-title", "Danh sách mã voucher"));
+        const codes = Array.isArray(item.voucher_codes) && item.voucher_codes.length
+          ? item.voucher_codes
+          : (Array.isArray(item.voucher_names) ? item.voucher_names : []);
+        if (!codes.length) {
           voucherBlock.appendChild(el("p", "sz-muted", "Chưa có voucher"));
         } else {
           const ul = el("ul", "vc-voucher-list-ul");
-          names.forEach((name) => ul.appendChild(el("li", null, name)));
+          codes.forEach((code) => ul.appendChild(el("li", null, code)));
           voucherBlock.appendChild(ul);
         }
         root.appendChild(voucherBlock);
