@@ -4,7 +4,7 @@ function normalizeList(raw) {
   return [...new Set(list.map((v) => String(v || "").trim()).filter(Boolean))];
 }
 
-function validateCampaign(req, res, next) {
+function validateCampaign(req, res, next, { requireVenues = true } = {}) {
   const { name, start_date, end_date } = req.body;
   const venueIds = normalizeList(req.body.venue_ids || req.body.venue_id);
 
@@ -13,7 +13,7 @@ function validateCampaign(req, res, next) {
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 
-  if (!venueIds.length) {
+  if (requireVenues && !venueIds.length) {
     req.flash("error", "Vui lòng chọn ít nhất 1 cơ sở áp dụng chương trình");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
@@ -44,5 +44,7 @@ function validateCampaign(req, res, next) {
   next();
 }
 
-module.exports.createPost = validateCampaign;
-module.exports.editPatch = validateCampaign;
+module.exports.createPost = (req, res, next) =>
+  validateCampaign(req, res, next, { requireVenues: true });
+module.exports.editPatch = (req, res, next) =>
+  validateCampaign(req, res, next, { requireVenues: false });

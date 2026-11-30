@@ -56,7 +56,11 @@ block main
                       else
                         i.bi.bi-grid-3x3-gap
                     div
-                      strong.fv-list-name= court.name
+                      strong.fv-list-name
+                        = court.name
+                        - const venueName = court.venue_id && court.venue_id.name ? court.venue_id.name : ""
+                        if venueName
+                          span.fv-list-venue= ` (${venueName})`
                       if court.capacity
                         small.sz-muted Sức chứa: #{court.capacity}
                 td= courtType.name || "—"

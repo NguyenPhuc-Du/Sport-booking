@@ -4,9 +4,9 @@ include ../../../mixins/pagination.pug
 include ../../../mixins/owner-adv-filter.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130adv")
-  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130ui5")
+  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130ui5")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130ui5")
 
 block main
   +alert-success(5000)
@@ -148,39 +148,36 @@ block main
           thead
             tr
               th Tên chương trình
-              th.text-center Cơ sở
+              th Cơ sở
               th Thời hạn
-              th.text-center Số voucher
+              th.text-center.sl-col-fold Số voucher
               th.text-center Trạng thái
               th.sl-col-fold Hành động
               th.sl-detail-head CHI TIẾT
           tbody
             if campaigns && campaigns.length
               each item, index in campaigns
+                - const voucherNames = Array.isArray(item.voucher_names) ? item.voucher_names : []
                 tr.sl-row.vc-campaign-row(data-campaign-id=String(item._id) tabindex="0")
                   td.vc-name-cell
                     strong #{item.name}
+                    .sz-muted #{item.voucher_count || 0} voucher#{voucherNames.length ? " · " + voucherNames.slice(0, 3).join(", ") + (voucherNames.length > 3 ? "…" : "") : ""}
                     if item.description
-                      .sz-muted #{item.description}
+                      .sz-muted(style="font-size:12px") #{item.description}
                   td.vc-col-venue
                     if item.venue_names && item.venue_names.length
-                      .vc-venue-stack
-                        each vName in item.venue_names.slice(0, 2)
-                          span.vc-venue-pill(title=vName)
-                            i.bi.bi-geo-alt-fill
-                            span= vName
-                        if item.venue_names.length > 2
-                          span.vc-venue-more(title=item.venue_names.join(", ")) +#{item.venue_names.length - 2} cơ sở
+                      .vc-venue-inline(title=item.venue_names.join(", "))
+                        span.vc-venue-primary= item.venue_names[0]
+                        if item.venue_names.length > 1
+                          span.vc-venue-more +#{item.venue_names.length - 1}
                     else if item.venue_name
-                      .vc-venue-stack
-                        span.vc-venue-pill(title=item.venue_name)
-                          i.bi.bi-geo-alt-fill
-                          span= item.venue_name
+                      .vc-venue-inline(title=item.venue_name)
+                        span.vc-venue-primary= item.venue_name
                     else
                       span.sz-muted —
                   td
                     span.vc-date #{item.start_date_display} → #{item.end_date_display}
-                  td.text-center
+                  td.text-center.sl-col-fold
                     strong.vc-count #{item.voucher_count}
                   td.text-center
                     if item.status == "expired"
@@ -236,6 +233,7 @@ block script
       status: c.status || "",
       status_label: c.status_label || "",
       voucher_count: c.voucher_count || 0,
+      voucher_names: c.voucher_names || [],
       start_date_display: c.start_date_display || "",
       end_date_display: c.end_date_display || "",
       editUrl: `${prefixAdmin}/finance/campaigns/edit/${c._id}`,
@@ -264,17 +262,44 @@ block script
         parent.appendChild(row);
       }
 
+      function sizeBill() {
+        const slot = table.querySelector(".sl-bill-slot");
+        const wrap = table.closest(".vc-table-wrap");
+        if (!slot || !wrap) return;
+        slot.style.height = "auto";
+        const bodyH = table.tBodies[0] ? table.tBodies[0].getBoundingClientRect().height : 0;
+        const content = slot.firstElementChild;
+        const billH = Math.ceil(
+          (content ? content.getBoundingClientRect().height : slot.scrollHeight) + 24,
+        );
+        slot.style.height = billH + "px";
+        const extra = Math.max(0, billH - bodyH);
+        wrap.style.paddingBottom = extra ? extra + "px" : "";
+      }
+
+      function resetBillSize() {
+        const slot = table.querySelector(".sl-bill-slot");
+        const wrap = table.closest(".vc-table-wrap");
+        if (slot) slot.style.height = "";
+        if (wrap) wrap.style.paddingBottom = "";
+      }
+
       function clearPanel() {
         openId = null;
         table.classList.remove("is-open");
+        rows.forEach((row) => row.classList.remove("is-active"));
         table.querySelectorAll(".sl-bill-slot").forEach((slot) => slot.replaceChildren());
+        resetBillSize();
       }
 
       function render(item) {
         const root = el("div", "sl-side-bill sl-sale-bill");
         const head = el("div", "sl-side-bill-head");
         const total = el("div", "sl-total");
-        total.append(el("span", null, "Số voucher"), el("strong", null, String(item.voucher_count || 0)));
+        total.append(
+          el("span", null, "Số voucher"),
+          el("strong", null, String(item.voucher_count || 0)),
+        );
         const close = el("button", "sl-bill-close");
         close.type = "button";
         close.setAttribute("aria-label", "Đóng chi tiết");
@@ -291,13 +316,18 @@ block script
         meta(root, "Bắt đầu", item.start_date_display);
         meta(root, "Kết thúc", item.end_date_display);
         meta(root, "Trạng thái", item.status_label || item.status);
-        const links = el("div", "sz-form-actions");
-        const v = el("a", "sz-btn-outline", "Danh sách voucher");
-        v.href = item.voucherUrl;
-        const e = el("a", "sz-btn-outline", "Sửa chương trình");
-        e.href = item.editUrl;
-        links.append(v, e);
-        root.appendChild(links);
+
+        const voucherBlock = el("div", "vc-voucher-list");
+        voucherBlock.appendChild(el("div", "vc-voucher-list-title", "Danh sách voucher"));
+        const names = Array.isArray(item.voucher_names) ? item.voucher_names : [];
+        if (!names.length) {
+          voucherBlock.appendChild(el("p", "sz-muted", "Chưa có voucher"));
+        } else {
+          const ul = el("ul", "vc-voucher-list-ul");
+          names.forEach((name) => ul.appendChild(el("li", null, name)));
+          voucherBlock.appendChild(ul);
+        }
+        root.appendChild(voucherBlock);
         return root;
       }
 
@@ -307,7 +337,9 @@ block script
         if (!item || !slot) return;
         openId = id;
         table.classList.add("is-open");
+        rows.forEach((row) => row.classList.toggle("is-active", row.dataset.campaignId === id));
         slot.replaceChildren(render(item));
+        sizeBill();
       }
 
       rows.forEach((row) => {

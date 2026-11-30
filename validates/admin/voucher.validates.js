@@ -72,7 +72,7 @@ function validateVoucher(req, res, next, isEdit = false) {
   }
 
   const scope = apply_scope || "court";
-  if (!["court", "drink", "order"].includes(scope)) {
+  if (!["court", "order", "account"].includes(scope)) {
     req.flash("error", "Loại áp dụng không hợp lệ");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
@@ -97,8 +97,8 @@ function validateVoucher(req, res, next, isEdit = false) {
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 
-  if (scope === "drink" && !normalizeProductIds(req.body.product_ids).length) {
-    req.flash("error", "Voucher đồ uống cần chọn ít nhất 1 sản phẩm áp dụng");
+  if (!normalizeList(req.body.court_ids).length) {
+    req.flash("error", "Vui lòng chọn ít nhất 1 sân con áp dụng voucher");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 

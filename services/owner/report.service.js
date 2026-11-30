@@ -31,16 +31,6 @@ const VOUCHER_SCOPE_LABEL = {
 const CACHE_TTL = 7 * 60 * 1000; // 7 phút
 const PAID_BOOKING = ["upcoming", "completed"];
 
-function defaultRange() {
-  const now = new Date();
-  const y = now.getFullYear();
-  return {
-    dateFrom: `${y}-01-01`,
-    dateTo: now.toISOString().slice(0, 10),
-    year: String(y),
-  };
-}
-
 function clampInt(value, min, max, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -64,14 +54,6 @@ function moneyRow(label, thu, chi) {
     chiText: formatMoney(expense),
     loiText: formatMoney(profit),
   };
-}
-
-function parseDateInput(value, endOfDay = false) {
-  const raw = String(value || "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-  const [y, m, d] = raw.split("-").map(Number);
-  if (endOfDay) return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
-  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
 }
 
 function defaultRange() {
@@ -99,9 +81,8 @@ function resolvePeriod(query = {}) {
   let dateTo = defaults.dateTo;
 
   if (periodType === "year") {
-    if (yearFrom > yearTo) [yearFrom, yearTo] = [yearTo, yearFrom];
-    dateFrom = `${yearFrom}-01-01`;
-    dateTo = `${yearTo}-12-31`;
+    dateFrom = `${year}-01-01`;
+    dateTo = `${year}-12-31`;
   } else if (periodType === "quarter") {
     const startMonth = (quarter - 1) * 3 + 1;
     const endMonth = startMonth + 2;
@@ -1150,89 +1131,6 @@ function amountRangeLabel(filter) {
   if (hasMin && hasMax) return `${formatMoney(filter.amountMin)} → ${formatMoney(filter.amountMax)}`;
   if (hasMin) return `Từ ${formatMoney(filter.amountMin)}`;
   return `Đến ${formatMoney(filter.amountMax)}`;
-}
-
-function paintExcelHeader(row, cols) {
-  for (let i = 1; i <= cols; i += 1) {
-    const cell = row.getCell(i);
-    cell.font = { bold: true, color: { argb: `FF${THEME.white}` }, size: 11 };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${THEME.teal}` } };
-    cell.alignment = { vertical: "middle", horizontal: i === 1 ? "left" : "right" };
-    cell.border = {
-      top: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      bottom: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      left: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      right: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-    };
-  }
-  row.height = 22;
-}
-
-function paintExcelMoney(cell, value, { bold = false, profit = false } = {}) {
-  cell.value = Number(value || 0);
-  cell.numFmt = '#,##0"đ"';
-  cell.font = {
-    bold,
-    color: { argb: `FF${profit ? THEME.profit : THEME.ink}` },
-    size: 11,
-  };
-  cell.alignment = { horizontal: "right", vertical: "middle" };
-}
-
-function paintExcelStripe(row, cols, index) {
-  if (index % 2 !== 1) return;
-  for (let i = 1; i <= cols; i += 1) {
-    row.getCell(i).fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: `FF${THEME.soft}` },
-    };
-  }
-}
-
-function paintExcelTotal(row, cols) {
-  for (let i = 1; i <= cols; i += 1) {
-    const cell = row.getCell(i);
-    cell.font = { ...(cell.font || {}), bold: true, color: { argb: `FF${THEME.teal}` } };
-    cell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: `FF${THEME.tealSoft}` },
-    };
-  }
-}
-
-function autoWidth(sheet, widths) {
-  widths.forEach((w, i) => {
-    sheet.getColumn(i + 1).width = w;
-  });
-}
-
-function writeExcelBanner(sheet, title, metaRows, colCount) {
-  sheet.mergeCells(1, 1, 1, colCount);
-  const brand = sheet.getCell(1, 1);
-  brand.value = "SPORTZONE";
-  brand.font = { bold: true, size: 12, color: { argb: `FF${THEME.white}` } };
-  brand.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${THEME.teal}` } };
-  brand.alignment = { vertical: "middle", horizontal: "left" };
-  sheet.getRow(1).height = 24;
-
-  sheet.mergeCells(2, 1, 2, colCount);
-  const heading = sheet.getCell(2, 1);
-  heading.value = title;
-  heading.font = { bold: true, size: 16, color: { argb: `FF${THEME.ink}` } };
-  heading.alignment = { vertical: "middle", horizontal: "left" };
-  sheet.getRow(2).height = 28;
-
-  metaRows.forEach((pair, idx) => {
-    const r = 3 + idx;
-    sheet.getCell(r, 1).value = pair[0];
-    sheet.getCell(r, 1).font = { bold: true, color: { argb: `FF${THEME.muted}` }, size: 10 };
-    sheet.mergeCells(r, 2, r, colCount);
-    sheet.getCell(r, 2).value = pair[1];
-    sheet.getCell(r, 2).font = { color: { argb: `FF${THEME.ink}` }, size: 11 };
-  });
-  return 3 + metaRows.length;
 }
 
 function appendFinanceTable(sheet, startRow, title, headers, rows) {

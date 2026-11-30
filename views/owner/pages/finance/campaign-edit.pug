@@ -121,23 +121,23 @@ block main
           .vc-venue-head
             label.vc-label(style="margin-bottom:0")
               | Cơ sở áp dụng chương trình
-              span.vc-req *
             .vc-venue-actions
-              span.vc-venue-count#venueCountText Đã chọn #{selectedVenueIds.length}/#{venueList.length} cơ sở
-              button.vc-venue-btn-link#btnToggleAllVenues(type="button") Chọn tất cả
+              span.vc-venue-count Đã khóa #{selectedVenueIds.length} cơ sở
           if venueList.length
-            .vc-venue-grid#venueCheckGrid
+            .vc-venue-grid
               each item in venueList
                 - const isChecked = selectedVenueIds.includes(String(item._id))
-                label.vc-venue-item(class=(isChecked ? "is-checked" : undefined))
-                  input.js-venue-check(
-                    type="checkbox"
-                    name="venue_ids"
-                    value=item._id
-                    checked=isChecked
-                  )
-                  span.vc-venue-name= item.name
-            small.sz-muted Khi cập nhật cơ sở của chương trình, tất cả voucher bên trong cũng được đồng bộ theo.
+                if isChecked
+                  label.vc-venue-item.is-checked(style="cursor:default")
+                    input(
+                      type="checkbox"
+                      checked
+                      disabled
+                    )
+                    span.vc-venue-name= item.name
+            small.sz-muted Không thể sửa cơ sở sau khi tạo — tránh lệch với sân con đã gắn vào voucher. Muốn đổi cơ sở hãy tạo chương trình mới.
+          else
+            .sz-muted Không có dữ liệu cơ sở.
 
         .vc-field-row
           .vc-field
@@ -176,53 +176,4 @@ block main
           a.vc-btn-cancel(href=`${prefixAdmin}/finance`) Hủy
           button.vc-btn-submit(type="submit") Lưu thay đổi
 
-    script.
-      (function () {
-        var venueChecks = Array.prototype.slice.call(document.querySelectorAll(".js-venue-check"));
-        var venueCountText = document.getElementById("venueCountText");
-        var btnToggleAllVenues = document.getElementById("btnToggleAllVenues");
-        var form = document.getElementById("form-edit-campaign");
-
-        function syncVenueUI() {
-          var checkedCount = 0;
-          venueChecks.forEach(function (cb) {
-            var item = cb.closest(".vc-venue-item");
-            if (cb.checked) checkedCount += 1;
-            if (item) item.classList.toggle("is-checked", cb.checked);
-          });
-          if (venueCountText) {
-            venueCountText.textContent = "Đã chọn " + checkedCount + "/" + venueChecks.length + " cơ sở";
-          }
-          if (btnToggleAllVenues) {
-            btnToggleAllVenues.textContent =
-              checkedCount === venueChecks.length && venueChecks.length > 0
-                ? "Bỏ chọn tất cả"
-                : "Chọn tất cả";
-          }
-        }
-
-        venueChecks.forEach(function (cb) {
-          cb.addEventListener("change", syncVenueUI);
-        });
-
-        if (btnToggleAllVenues) {
-          btnToggleAllVenues.addEventListener("click", function () {
-            var allChecked = venueChecks.length > 0 && venueChecks.every(function (cb) { return cb.checked; });
-            venueChecks.forEach(function (cb) { cb.checked = !allChecked; });
-            syncVenueUI();
-          });
-        }
-
-        if (form) {
-          form.addEventListener("submit", function (e) {
-            var hasChecked = venueChecks.some(function (cb) { return cb.checked; });
-            if (!hasChecked) {
-              e.preventDefault();
-              alert("Vui lòng tích chọn ít nhất 1 cơ sở áp dụng chương trình!");
-            }
-          });
-        }
-
-        syncVenueUI();
-      })();
     script(src="/js/script.js")

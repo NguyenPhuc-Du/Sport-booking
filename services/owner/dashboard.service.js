@@ -504,23 +504,22 @@ function buildDrinkChart(sales, bookings, from, to, range) {
 }
 //tỷ lệ lấp đầy sân
 function peakFill(bookings, peak, activeCourts, dayCount) {
-    const hours = peak.end - peak.start;
-    const capacity = Math.max(1, activeCourts * hours * Math.max(1, dayCount));
-    let used = 0;
-    for (const booking of bookings) {
-      used += bookingHourList(booking).filter((hour) => hour >= peak.start && hour < peak.end).length;
-    }
-    return Math.min(100, Math.round((used / capacity) * 100));
-  }
-  //biểu đồ tỷ lệ lấp đầy sân
-  function buildPeakData(bookings, activeCourts, dayCount) {
-    return PEAKS.map((peak) => ({
-      label: peak.label,
-      pct: peakFill(bookings, peak, activeCourts, dayCount),
-      color: peak.color,
-    }));
+  const hours = peak.end - peak.start;
+  const capacity = Math.max(1, activeCourts * hours * Math.max(1, dayCount));
+  let used = 0;
+  for (const booking of bookings) {
+    used += bookingHourList(booking).filter((hour) => hour >= peak.start && hour < peak.end).length;
   }
   return Math.min(100, Math.round((used / capacity) * 100));
+}
+
+//biểu đồ tỷ lệ lấp đầy sân
+function buildPeakData(bookings, activeCourts, dayCount) {
+  return PEAKS.map((peak) => ({
+    label: peak.label,
+    pct: peakFill(bookings, peak, activeCourts, dayCount),
+    color: peak.color,
+  }));
 }
 
 async function customerStats(venueIds, bookings, from) {

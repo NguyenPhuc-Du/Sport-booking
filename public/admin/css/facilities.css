@@ -38,7 +38,13 @@
 
 .fv-filter {
   position: relative;
-  min-width: 280px;
+  min-width: 180px;
+  max-width: 220px;
+}
+
+.fv-list-venue {
+  color: #64748b;
+  font-weight: 600;
 }
 
 .fv-filter-icon {
@@ -54,14 +60,15 @@
 
 .fv-select {
   width: 100%;
-  min-width: 280px;
-  height: 46px;
-  padding: 0 42px 0 42px;
+  min-width: 180px;
+  max-width: 220px;
+  height: 40px;
+  padding: 0 36px 0 38px;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 12px;
   background-color: #fff;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
   appearance: none;
