@@ -144,6 +144,9 @@ class CheckoutViewModel @Inject constructor(
     val state = _state.asStateFlow()
     private val _paymentUrl = MutableSharedFlow<String>()
     val paymentUrl = _paymentUrl.asSharedFlow()
+    /** Đơn 0đ (voucher 100%) đã xác nhận — không qua VNPay */
+    private val _freeBookingCode = MutableSharedFlow<String>()
+    val freeBookingCode = _freeBookingCode.asSharedFlow()
     private var quoteJob: Job? = null
     private var quoteSeq: Long = 0L
     private var idempotencyKey: String = UUID.randomUUID().toString()
@@ -598,18 +601,28 @@ class CheckoutViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = createBooking(draft(current.paymentMethod, current.selectedCodes, idempotencyKey))) {
                 is DomainResult.Success -> {
-                    val url = result.data.paymentUrl
-                    if (url.isNullOrBlank()) {
-                        _state.update {
-                            it.copy(
-                                submitting = false,
-                                error = app.getString(R.string.checkout_payment_failed_link),
-                            )
+                    val receipt = result.data
+                    val url = receipt.paymentUrl
+                    val status = receipt.booking.status
+                    when {
+                        !url.isNullOrBlank() -> {
+                            // Cart IDs stay in CartCheckoutSession until VNPay success
+                            _state.update { it.copy(submitting = false) }
+                            _paymentUrl.emit(url)
                         }
-                    } else {
-                        // Cart IDs stay in CartCheckoutSession until VNPay success
-                        _state.update { it.copy(submitting = false) }
-                        _paymentUrl.emit(url)
+                        status == "upcoming" || status == "completed" -> {
+                            // Free / voucher-covered booking — already confirmed server-side
+                            _state.update { it.copy(submitting = false) }
+                            _freeBookingCode.emit(receipt.booking.code)
+                        }
+                        else -> {
+                            _state.update {
+                                it.copy(
+                                    submitting = false,
+                                    error = app.getString(R.string.checkout_payment_failed_link),
+                                )
+                            }
+                        }
                     }
                 }
                 is DomainResult.Failure -> _state.update { it.copy(submitting = false, error = result.message) }

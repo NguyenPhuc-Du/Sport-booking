@@ -100,8 +100,12 @@ async function releaseVouchers(bookingId) {
     { $set: { voucherReleased: true } },
     { returnDocument: "before" },
   );
-  if (!booking || !booking.voucherCode) return;
-  await restoreCodes(booking.voucherCode, booking.userId || null);
+  if (!booking) return;
+  const codes = Array.isArray(booking.voucherCodes) && booking.voucherCodes.length
+    ? booking.voucherCodes
+    : booking.voucherCode;
+  if (!codes) return;
+  await restoreCodes(codes, booking.userId || null);
 }
 
 module.exports = {

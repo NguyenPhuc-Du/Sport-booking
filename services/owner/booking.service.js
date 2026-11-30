@@ -6,7 +6,7 @@ const User = require("../../models/user.model");
 const facilityService = require("./facility.service");
 const { nowInVietnam, expireStablePending, quotePrice } = require("../app/slot.service");
 const {
-  advanceDateMax, listUsableVouchers, assertVoucherScopes, assertVoucherCapacity,
+  advanceDateMax, listUsableVouchers, assertVoucherScopes,
   pickBillVoucher, consumeVoucherUses, releaseVoucherUses,
 } = require("./walkin-voucher.service");
 const cache = require("../../helpers/memory-cache");
@@ -651,7 +651,7 @@ function readWalkIn(body) {
   const voucherCodes = slotCodes.length
     ? [...new Set(slotCodes)]
     : [...new Set(
-      ["voucherCourt", "voucherOrder", "voucherAccount"]
+      ["voucherCourt", "voucherOrder"]
         .map((field) => String(body[field] || "").trim().toUpperCase())
         .filter(Boolean),
     )];
@@ -685,8 +685,8 @@ async function createWalkIn(ownerId, body) {
   const ownedVenueIds = venueIds(venues);
   await assertVoucherScopes(
     input.voucherCodes,
-    ["court", "order", "account"],
-    "Đặt sân tại quầy chỉ áp dụng voucher tiền sân, hoá đơn hoặc tài khoản",
+    ["court", "order"],
+    "Đặt sân tại quầy chỉ áp dụng voucher tiền sân hoặc hoá đơn",
   );
 
   const user = await User.findOne({ phone: input.phone }).select("_id").lean();

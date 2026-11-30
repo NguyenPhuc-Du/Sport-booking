@@ -101,7 +101,7 @@ const bookingSchema = new mongoose.Schema(
     },
     paymentMethod: { 
       type: String, 
-      enum: ["vnpay", "cash"],
+      enum: ["vnpay", "cash", "voucher"],
       default: "vnpay" 
     },
     vnpTransactionNo: { type: String, default: null },

@@ -200,14 +200,10 @@ block main
             select#walkInVoucherCourt.bk-walkin-input(name="voucherCourt")
               option(value="") Không dùng
           .bk-walkin-field
-            label.bk-walkin-label(for="walkInVoucherAccount") Voucher tài khoản (1 lần)
-            select#walkInVoucherAccount.bk-walkin-input(name="voucherAccount")
-              option(value="") Không dùng
-          .bk-walkin-field
             label.bk-walkin-label(for="walkInVoucherOrder") Voucher hoá đơn
             select#walkInVoucherOrder.bk-walkin-input(name="voucherOrder")
               option(value="") Không dùng
-        p#walkInVoucherHint.bk-walkin-hint Sân + tài khoản (1 lần) có thể cộng. Hoá đơn dùng riêng. Giảm trên tổng bill khi mã khớp một sân.
+        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một loại: tiền sân hoặc hoá đơn. Giảm trên tổng bill khi mã khớp một sân.
         .bk-walkin-foot
           button.bk-walkin-cancel(type="button" data-close-walkin="true") Hủy
           button.sz-btn.sz-btn-green.bk-walkin-submit(type="submit" disabled=!walkIn.allowed) Xác nhận đặt sân
@@ -215,4 +211,4 @@ block main
 block script
   script#walkInPriceRules(type="application/json")!= JSON.stringify(priceRules || [])
   script#walkInVouchers(type="application/json")!= JSON.stringify(vouchers || [])
-  script(src="/admin/js/bookings.js?v=20261201a")
+  script(src="/admin/js/bookings.js?v=20261201b")

@@ -267,9 +267,12 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
         v.time_start && v.time_end
           ? `${v.time_start}-${v.time_end}`
           : "cả ngày";
+      const isFullPercent =
+        v.discount_type === "percent" && Number(v.discount_value) >= 100;
+      const effectiveMax = isFullPercent ? 0 : Number(v.max_discount) || 0;
       const valueText =
         v.discount_type === "percent"
-          ? `Giảm ${v.discount_value}%${v.max_discount ? ` tối đa ${Number(v.max_discount).toLocaleString("vi-VN")}đ` : ""}`
+          ? `Giảm ${v.discount_value}%${effectiveMax > 0 ? ` tối đa ${effectiveMax.toLocaleString("vi-VN")}đ` : ""}`
           : `Giảm ${Number(v.discount_value || 0).toLocaleString("vi-VN")}đ`;
       const rawProducts = (v.product_ids || []).map(String).filter(Boolean);
       const localProducts = rawProducts.filter((id) => venueDrinkIds.has(id));
@@ -287,7 +290,7 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
         applyScope: scope,
         discountType: v.discount_type,
         discountValue: v.discount_value,
-        maxDiscount: v.max_discount || 0,
+        maxDiscount: effectiveMax,
         minOrderAmount: v.min_order_amount || 0,
         dayType: v.day_type || "all",
         timeStart: v.time_start || "",

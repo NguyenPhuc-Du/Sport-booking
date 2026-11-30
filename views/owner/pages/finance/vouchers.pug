@@ -218,7 +218,7 @@ block main
                       span.vc-discount #{item.display_value}
                     else
                       span.vc-discount #{item.discount_value}%
-                      if item.max_discount > 0
+                      if item.discount_type === "percent" && item.discount_value < 100 && item.max_discount > 0
                         .sz-muted(style="font-size: 11px") Tối đa #{Number(item.max_discount).toLocaleString('vi-VN')}đ
                   td.vc-usage
                     if item.apply_scope === "account"
@@ -357,7 +357,7 @@ block script
         const discount =
           item.discount_type === "fixed"
             ? item.display_value
-            : `${item.discount_value}%` + (item.max_discount > 0 ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)` : "");
+            : `${item.discount_value}%` + (item.discount_value < 100 && item.max_discount > 0 ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)` : "");
         total.append(el("span", null, "Mức giảm"), el("strong", null, discount));
         const close = el("button", "sl-bill-close");
         close.type = "button";

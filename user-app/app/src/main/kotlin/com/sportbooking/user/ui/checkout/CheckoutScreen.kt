@@ -81,6 +81,7 @@ import com.sportbooking.domain.model.Drink
 import com.sportbooking.domain.model.PaymentMethod
 import com.sportbooking.domain.model.Voucher
 import com.sportbooking.user.R
+import com.sportbooking.user.payment.PaymentResultBus
 import com.sportbooking.user.ui.components.BookingSummaryCard
 import com.sportbooking.user.ui.components.ErrorText
 import com.sportbooking.user.ui.components.LoadingScreen
@@ -128,6 +129,15 @@ fun CheckoutScreen(
                 .build()
                 .launchUrl(context, Uri.parse(url))
             onPaymentStarted()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.freeBookingCode.collect { code ->
+            // Đơn 0đ: giả lập deep-link thành công để vào màn kết quả
+            PaymentResultBus.publish(
+                Uri.parse("sportzone://payment/success?code=${Uri.encode(code)}"),
+            )
         }
     }
 

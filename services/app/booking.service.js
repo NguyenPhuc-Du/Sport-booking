@@ -325,7 +325,8 @@ async function quote(body, userId = null) {
 }
 
 async function create({ userId, body, ipAddr }) {
-  if ((body.paymentMethod || "vnpay") !== "vnpay") {
+  const method = body.paymentMethod || "vnpay";
+  if (method !== "vnpay" && method !== "voucher") {
     throw httpError(400, "Chỉ hỗ trợ thanh toán VNPay");
   }
 
@@ -366,13 +367,14 @@ async function create({ userId, body, ipAddr }) {
     throw error;
   }
 
+  const isFree = Number(price.amount) <= 0;
   let booking;
   try {
     booking = await Booking.create({
       userId,
       code,
-      status: "pending_payment",
-      statusLabel: "CHỜ THANH TOÁN",
+      status: isFree ? "upcoming" : "pending_payment",
+      statusLabel: isFree ? "SẮP DIỄN RA" : "CHỜ THANH TOÁN",
       facilityId: first.venue._id,
       facilityName: first.venue.name,
       courtId: first.court._id,
@@ -393,8 +395,9 @@ async function create({ userId, body, ipAddr }) {
       items,
       voucherReserved: reservedCodes.length > 0,
       idempotencyKey,
-      paymentMethod: "vnpay",
-      expiresAt: new Date(Date.now() + HOLD_MS),
+      paymentMethod: isFree ? "voucher" : "vnpay",
+      expiresAt: isFree ? null : new Date(Date.now() + HOLD_MS),
+      paidAt: isFree ? new Date() : null,
       bookedAt: new Intl.DateTimeFormat("vi-VN").format(new Date()),
     });
   } catch (error) {
@@ -406,19 +409,52 @@ async function create({ userId, body, ipAddr }) {
     throw error;
   }
 
-  const { paymentUrl } = await paymentService.createAttempt({ booking, ipAddr });
+  // Đơn 0đ (voucher 100%): xác nhận luôn, không qua VNPay — tránh fail ngân hàng mà vẫn giữ voucher
+  if (isFree) {
+    try {
+      await paymentService.recordFreeBooking(booking);
+    } catch (error) {
+      console.error("recordFreeBooking error:", error);
+    }
+    await invalidateBookingFacilities(items);
+    return { booking: publicBooking(booking), paymentUrl: null };
+  }
 
+  let paymentUrl;
+  try {
+    ({ paymentUrl } = await paymentService.createAttempt({ booking, ipAddr }));
+  } catch (error) {
+    await Booking.updateOne(
+      { _id: booking._id, status: "pending_payment" },
+      {
+        $set: {
+          status: "cancelled",
+          statusLabel: "THANH TOÁN THẤT BẠI",
+          cancelledAt: new Date(),
+          cancelledBy: "system",
+          cancelReason: "Không tạo được link thanh toán",
+        },
+      },
+    );
+    await drinkService.releaseDrinks(booking._id);
+    await voucherStock.releaseVouchers(booking._id);
+    throw error;
+  }
+
+  await invalidateBookingFacilities(items);
+  return { booking: publicBooking(booking), paymentUrl };
+}
+
+async function invalidateBookingFacilities(items) {
   try {
     const dash = require("../owner/dashboard.service");
     const facilityIds = [
-      ...new Set(items.map((i) => String(i.facilityId))),
+      ...new Set((items || []).map((i) => String(i.facilityId))),
     ];
     await Promise.all(
       facilityIds.map((id) => dash.invalidateByFacilityId(id).catch(() => {})),
     );
   } catch (_) {}
-
-  return { booking: publicBooking(booking), paymentUrl };
 }
 
 async function retryPayment({ userId, code, ipAddr }) {
@@ -478,6 +514,10 @@ async function cancel(userId, code, ipAddr = "127.0.0.1") {
   if (!previous) throw httpError(400, "Không thể hủy đơn này");
 
   await drinkService.releaseDrinks(previous._id);
+  // Chỉ hoàn voucher khi chưa thanh toán thành công (đang giữ chỗ)
+  if (previous.status === "pending_payment") {
+    await voucherStock.releaseVouchers(previous._id);
+  }
   const refund = await paymentService.processRefund({
     booking: previous,
     cancelledBy: "user",
