@@ -6,7 +6,7 @@ block head
   link(rel="stylesheet" href="/admin/css/drinks.css?v=20261130adv")
   link(rel="stylesheet" href="/admin/css/drink-index.css?v=20261130adv")
   link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
 
 block main
   +alert-success(3000)
@@ -193,8 +193,8 @@ block main
           |  Tạo phiếu nhập
 
 block script
-  script(src="/owner/js/filter-logic.js" defer)
-  script(src="/owner/js/filter-modal.js" defer)
+  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
+  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)
   -
     const receiptsPayload = JSON.stringify((typeof receipts !== "undefined" ? receipts : []).map((bill) => ({
       id: String(bill._id),

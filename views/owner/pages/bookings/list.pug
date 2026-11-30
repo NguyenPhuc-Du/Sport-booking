@@ -4,7 +4,7 @@ include ../../../mixins/owner-adv-filter.pug
 
 block head
   link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130m")
-  link(rel="stylesheet" href="/admin/css/admin.css")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
 
 block main
   +alert-success(5000)
@@ -145,8 +145,8 @@ block script
   -
     const bookingsPayload = JSON.stringify(typeof bookings !== "undefined" ? bookings : []).replace(/</g, "\\u003c")
   script#bk-list-data(type="application/json")!= bookingsPayload
-  script(src="/owner/js/filter-logic.js" defer)
-  script(src="/owner/js/filter-modal.js" defer)
+  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
+  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)
   script.
     (function () {
       const table = document.getElementById("bk-list-table");
