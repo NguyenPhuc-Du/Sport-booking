@@ -1,9 +1,13 @@
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function normalizeProductIds(raw) {
+function normalizeList(raw) {
   if (!raw) return [];
   const list = Array.isArray(raw) ? raw : [raw];
-  return list.map(String).filter(Boolean);
+  return [...new Set(list.map((v) => String(v || "").trim()).filter(Boolean))];
+}
+
+function normalizeProductIds(raw) {
+  return normalizeList(raw);
 }
 
 function validateVoucher(req, res, next, isEdit = false) {
@@ -22,6 +26,12 @@ function validateVoucher(req, res, next, isEdit = false) {
 
   if (!isEdit && (!campaign_id || !campaign_id.trim())) {
     req.flash("error", "Thiếu thông tin chương trình khuyến mãi");
+    return res.redirect(req.get("Referer") || "/owner/finance");
+  }
+
+  const venueIds = normalizeList(req.body.venue_ids || req.body.venue_id);
+  if (req.body.venue_ids !== undefined && !venueIds.length) {
+    req.flash("error", "Vui lòng chọn ít nhất 1 cơ sở để áp dụng voucher");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 

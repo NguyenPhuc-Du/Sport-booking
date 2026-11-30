@@ -232,20 +232,20 @@ module.exports.vouchersIndex = async (req, res) => {
 module.exports.create = async (req, res) => {
   const userId = res.locals.user.id;
   const campaignId = req.params.id || req.query.campaign_id;
-  const campaign = await finance.findCampaignById(campaignId, userId);
+  const [campaign, venues] = await Promise.all([
+    finance.findCampaignById(campaignId, userId),
+    facilities.getAllVenueByOwnerId(userId),
+  ]);
   if (!campaign) {
     req.flash("error", "Vui lòng chọn chương trình trước khi tạo voucher");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const venueId =
-    campaign.venue_id && campaign.venue_id._id
-      ? campaign.venue_id._id
-      : campaign.venue_id;
-  const drinks = await finance.listDrinksByVenue(venueId);
+  const drinks = await finance.listDrinksByVenues(venues.map((v) => v._id));
   res.render("owner/pages/finance/create", {
     pageTitle: "Tạo Voucher",
     activeMenu: "finance",
     campaign,
+    venues,
     ownerId: userId,
     drinks,
   });
@@ -286,22 +286,24 @@ module.exports.delete = async (req, res) => {
 
 module.exports.edit = async (req, res) => {
   const userId = res.locals.user.id;
-  const voucher = await finance.findOneVoucherById(req.params.id, userId);
+  const [voucher, venues] = await Promise.all([
+    finance.findOneVoucherById(req.params.id, userId),
+    facilities.getAllVenueByOwnerId(userId),
+  ]);
   if (!voucher) {
     req.flash("error", "Không tìm thấy voucher");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const campaign = await finance.findCampaignById(voucher.campaign_id, userId);
-  const venueId =
-    campaign && campaign.venue_id && campaign.venue_id._id
-      ? campaign.venue_id._id
-      : campaign && campaign.venue_id;
-  const drinks = await finance.listDrinksByVenue(venueId);
+  const [campaign, drinks] = await Promise.all([
+    finance.findCampaignById(voucher.campaign_id, userId),
+    finance.listDrinksByVenues(venues.map((v) => v._id)),
+  ]);
   res.render("owner/pages/finance/edit", {
     pageTitle: "Sửa voucher",
     activeMenu: "finance",
     voucher,
     campaign,
+    venues,
     drinks,
   });
 };

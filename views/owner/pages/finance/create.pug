@@ -4,6 +4,96 @@ include ../../../mixins/alert.pug
 block main
   +alert-success(5000)
   +alert-error(5000)
+  style.
+    .vc-venue-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .vc-venue-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+    .vc-venue-count {
+      color: #64748b;
+      font-weight: 600;
+    }
+    .vc-venue-btn-link {
+      border: 0;
+      background: #ecfdf5;
+      color: #047857;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .vc-venue-btn-link:hover {
+      background: #d1fae5;
+    }
+    .vc-venue-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 8px;
+      max-height: 190px;
+      overflow-y: auto;
+      padding: 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      background: #f8fafc;
+    }
+    .vc-venue-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 11px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #ffffff;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s ease;
+      margin: 0;
+    }
+    .vc-venue-item:hover {
+      border-color: #34d399;
+    }
+    .vc-venue-item.is-checked {
+      border-color: #059669;
+      background: #ecfdf5;
+      box-shadow: 0 2px 6px rgba(5, 150, 105, 0.08);
+    }
+    .vc-venue-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #059669;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .vc-venue-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+      flex: 1;
+    }
+    .vc-venue-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #d1fae5;
+      color: #065f46;
+      white-space: nowrap;
+    }
+  - const campaignVenueId = campaign && campaign.venue_id ? String(campaign.venue_id._id || campaign.venue_id) : ""
+  - const venueList = Array.isArray(venues) && venues.length ? venues : (campaignVenueId ? [{ _id: campaignVenueId, name: campaign.venue_name || "Cơ sở hiện tại" }] : [])
   .vc-modal-page
     .vc-modal
       .vc-modal-head
@@ -26,7 +116,30 @@ block main
           input.vc-input(type="text" value=campaign.name disabled)
           small.sz-muted
             | Thời hạn: #{campaign.start_date_display} → #{campaign.end_date_display}
-            |  · Cơ sở: #{campaign.venue_name}
+            |  · Cơ sở gốc: #{campaign.venue_name}
+
+        .vc-field
+          .vc-venue-head
+            label.vc-label(style="margin-bottom:0")
+              | Cơ sở áp dụng voucher
+              span.vc-req *
+            .vc-venue-actions
+              span.vc-venue-count#venueCountText Đã chọn 1/#{venueList.length} cơ sở
+              button.vc-venue-btn-link#btnToggleAllVenues(type="button") Chọn tất cả
+          .vc-venue-grid#venueCheckGrid
+            each v in venueList
+              - const isDefaultVenue = String(v._id) === campaignVenueId
+              label.vc-venue-item(class=(isDefaultVenue ? "is-checked" : undefined))
+                input.js-venue-check(
+                  type="checkbox"
+                  name="venue_ids"
+                  value=v._id
+                  checked=isDefaultVenue
+                )
+                span.vc-venue-name= v.name
+                if isDefaultVenue
+                  span.vc-venue-tag Mặc định
+          small.sz-muted Bạn có thể tích chọn 1 hoặc nhiều cơ sở để áp dụng chung mã voucher này.
 
         .vc-field
           label.vc-label(for="voucherCode")
@@ -79,9 +192,11 @@ block main
           | Khung giờ tính theo chuẩn 24h trong ngày (VD: 12h đêm là 00:00, 1h sáng là 01:00)
 
         .vc-field#productField(style="display:none")
-          label.vc-label(for="productIds")
-            | Sản phẩm đồ uống
-            span.vc-req *
+          .vc-venue-head
+            label.vc-label(for="productIds" style="margin-bottom:0")
+              | Sản phẩm đồ uống
+              span.vc-req *
+            button.vc-venue-btn-link#btnSelectAllDrinks(type="button") Chọn tất cả đồ uống
           select#productIds.vc-input(
             name="product_ids"
             multiple
@@ -90,10 +205,13 @@ block main
           )
             if drinks && drinks.length
               each d in drinks
-                option(value=d._id)= `${d.name} (${d.price}đ)`
+                option(
+                  value=d._id
+                  data-venue-id=d.venueId
+                )= `${d.name}${d.venueName ? " — " + d.venueName : ""} (${Number(d.price || 0).toLocaleString("vi-VN")}đ)`
             else
               option(value="" disabled) Cơ sở chưa có đồ uống
-          small.sz-muted Giữ Ctrl (Windows) hoặc Cmd (Mac) để chọn nhiều món
+          small.sz-muted Danh sách tự lọc theo các cơ sở đã tích chọn ở trên. Giữ Ctrl/Cmd hoặc bấm "Chọn tất cả đồ uống".
 
         .vc-field-row
           .vc-field
@@ -155,15 +273,81 @@ block main
       (function () {
         var scope = document.getElementById("applyScope");
         var productField = document.getElementById("productField");
+        var productSelect = document.getElementById("productIds");
+        var venueChecks = Array.prototype.slice.call(document.querySelectorAll(".js-venue-check"));
+        var venueCountText = document.getElementById("venueCountText");
+        var btnToggleAllVenues = document.getElementById("btnToggleAllVenues");
+        var btnSelectAllDrinks = document.getElementById("btnSelectAllDrinks");
+
+        function getCheckedVenueIds() {
+          return venueChecks
+            .filter(function (cb) { return cb.checked; })
+            .map(function (cb) { return String(cb.value); });
+        }
+
+        function syncDrinksByVenues() {
+          if (!productSelect) return;
+          var checkedIds = getCheckedVenueIds();
+          Array.prototype.forEach.call(productSelect.options, function (opt) {
+            var vId = opt.getAttribute("data-venue-id");
+            if (!vId) return;
+            var visible = checkedIds.indexOf(String(vId)) !== -1;
+            opt.hidden = !visible;
+            opt.disabled = !visible;
+            if (!visible) opt.selected = false;
+          });
+        }
+
+        function syncVenueUI() {
+          var checkedCount = 0;
+          venueChecks.forEach(function (cb) {
+            var item = cb.closest(".vc-venue-item");
+            if (cb.checked) checkedCount += 1;
+            if (item) item.classList.toggle("is-checked", cb.checked);
+          });
+          if (venueCountText) {
+            venueCountText.textContent = "Đã chọn " + checkedCount + "/" + venueChecks.length + " cơ sở";
+          }
+          if (btnToggleAllVenues) {
+            btnToggleAllVenues.textContent =
+              checkedCount === venueChecks.length ? "Bỏ chọn tất cả" : "Chọn tất cả";
+          }
+          syncDrinksByVenues();
+        }
+
+        venueChecks.forEach(function (cb) {
+          cb.addEventListener("change", syncVenueUI);
+        });
+
+        if (btnToggleAllVenues) {
+          btnToggleAllVenues.addEventListener("click", function () {
+            var allChecked = venueChecks.every(function (cb) { return cb.checked; });
+            venueChecks.forEach(function (cb) { cb.checked = !allChecked; });
+            syncVenueUI();
+          });
+        }
+
+        if (btnSelectAllDrinks && productSelect) {
+          btnSelectAllDrinks.addEventListener("click", function () {
+            var activeOpts = Array.prototype.filter.call(productSelect.options, function (opt) {
+              return !opt.disabled && !opt.hidden && opt.value;
+            });
+            var allSelected = activeOpts.length > 0 && activeOpts.every(function (opt) { return opt.selected; });
+            activeOpts.forEach(function (opt) { opt.selected = !allSelected; });
+          });
+        }
+
         function syncScope() {
           if (productField && scope) {
             productField.style.display = scope.value === "drink" ? "" : "none";
           }
+          syncDrinksByVenues();
         }
         if (scope) {
           scope.addEventListener("change", syncScope);
           syncScope();
         }
+        syncVenueUI();
 
         var discountType = document.getElementById("discountType");
         var discountValue = document.getElementById("discountValue");
@@ -204,6 +388,11 @@ block main
         var form = document.getElementById("form-create-voucher");
         if (form) {
           form.addEventListener("submit", function(e) {
+            if (venueChecks.length && getCheckedVenueIds().length === 0) {
+              e.preventDefault();
+              alert("Vui lòng tích chọn ít nhất 1 cơ sở để áp dụng voucher!");
+              return false;
+            }
             var start = document.getElementById("timeStart") ? document.getElementById("timeStart").value.trim() : "";
             var end = document.getElementById("timeEnd") ? document.getElementById("timeEnd").value.trim() : "";
             if ((start && !end) || (!start && end)) {

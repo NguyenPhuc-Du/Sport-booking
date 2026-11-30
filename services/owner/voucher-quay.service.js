@@ -32,31 +32,44 @@ async function listUsableVouchers(venueIds) {
   const rows = await Voucher.find({
     deleted: false,
     status: "active",
-    venue_id: { $in: ids },
+    $or: [{ venue_ids: { $in: ids } }, { venue_id: { $in: ids } }],
     start_date: { $lte: now },
     end_date: { $gte: now },
     $expr: { $lt: ["$used_count", "$quantity"] },
   })
     .select(
-      "code name venue_id apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount",
+      "code name venue_id venue_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount",
     )
     .sort({ code: 1 })
     .lean();
 
-  return rows.map((voucher) => ({
-    code: voucher.code,
-    name: voucher.name,
-    venueId: String(voucher.venue_id),
-    applyScope: voucher.apply_scope || "court",
-    dayType: voucher.day_type || "all",
-    timeStart: voucher.time_start || "",
-    timeEnd: voucher.time_end || "",
-    productIds: (voucher.product_ids || []).map(String),
-    discountType: voucher.discount_type,
-    discountValue: Number(voucher.discount_value) || 0,
-    maxDiscount: voucher.max_discount == null ? null : Number(voucher.max_discount),
-    minOrderAmount: Number(voucher.min_order_amount) || 0,
-  }));
+  return rows.map((voucher) => {
+    const vIds = [
+      ...new Set(
+        (Array.isArray(voucher.venue_ids) && voucher.venue_ids.length
+          ? voucher.venue_ids
+          : [voucher.venue_id]
+        )
+          .filter(Boolean)
+          .map(String),
+      ),
+    ];
+    return {
+      code: voucher.code,
+      name: voucher.name,
+      venueId: String(voucher.venue_id || vIds[0] || ""),
+      venueIds: vIds,
+      applyScope: voucher.apply_scope || "court",
+      dayType: voucher.day_type || "all",
+      timeStart: voucher.time_start || "",
+      timeEnd: voucher.time_end || "",
+      productIds: (voucher.product_ids || []).map(String),
+      discountType: voucher.discount_type,
+      discountValue: Number(voucher.discount_value) || 0,
+      maxDiscount: voucher.max_discount == null ? null : Number(voucher.max_discount),
+      minOrderAmount: Number(voucher.min_order_amount) || 0,
+    };
+  });
 }
 
 async function assertVoucherScopes(codes, allowed, message) {

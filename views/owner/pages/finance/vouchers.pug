@@ -177,6 +177,7 @@ block main
             tr
               th Mã code
               th Tiêu đề
+              th Cơ sở áp dụng
               th Loại áp dụng
               th Khung giờ / Ngày
               th Mức giảm
@@ -193,6 +194,20 @@ block main
                     strong #{item.name}
                     if item.min_order_amount > 0
                       .sz-muted(style="font-size: 12px") Đơn từ #{item.display_minorder}
+                  td
+                    if item.venue_names && item.venue_names.length
+                      .d-flex.flex-wrap.gap-1(style="max-width:220px")
+                        each vName in item.venue_names.slice(0, 2)
+                          span(style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#ecfdf5;color:#047857;font-size:11.5px;font-weight:700;border:1px solid #a7f3d0")
+                            i.bi.bi-geo-alt-fill(style="font-size:10px")
+                            | #{vName}
+                        if item.venue_names.length > 2
+                          span(
+                            title=item.venue_names.join(", ")
+                            style="display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;background:#f1f5f9;color:#334155;font-size:11.5px;font-weight:700"
+                          ) +#{item.venue_names.length - 2} cơ sở
+                    else
+                      span.sz-muted #{campaign.venue_name || "—"}
                   td
                     if item.apply_scope === "court"
                       span.vc-badge-scope.court
@@ -236,7 +251,7 @@ block main
                       ) Xóa
             else
               tr
-                td(colspan="8")
+                td(colspan="9")
                   .vc-empty-box
                     .vc-empty-icon
                       i.bi.bi-ticket-detailed

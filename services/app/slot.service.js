@@ -267,7 +267,11 @@ async function quotePrice(input) {
     status: "active",
     start_date: { $lte: now },
     end_date: { $gte: now },
-    ...(venueId ? { venue_id: venueId } : {}),
+    ...(venueId
+      ? {
+          $or: [{ venue_ids: venueId }, { venue_id: venueId }],
+        }
+      : {}),
   });
 
   const byCode = new Map(vouchers.map((v) => [v.code, v]));
@@ -325,7 +329,18 @@ async function quotePrice(input) {
 
   const drinkVoucher = byScope.get("drink");
   if (drinkVoucher) {
-    const base = drinkEligibleTotal(drinks, drinkVoucher.product_ids);
+    let base = drinkEligibleTotal(drinks, drinkVoucher.product_ids);
+    if (base <= 0 && (drinks || []).length > 0 && (drinkVoucher.product_ids || []).length > 0 && venueId) {
+      const Drink = require("../../models/drink.model");
+      const hasProductInVenue = await Drink.exists({
+        _id: { $in: drinkVoucher.product_ids },
+        venueId,
+        status: "active",
+      });
+      if (!hasProductInVenue) {
+        base = drinkEligibleTotal(drinks, []);
+      }
+    }
     if (base <= 0) {
       throw httpError(400, "Đơn không có đồ uống đủ điều kiện áp mã");
     }

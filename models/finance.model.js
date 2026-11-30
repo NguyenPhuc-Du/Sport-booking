@@ -31,6 +31,12 @@ const voucherSchema = new mongoose.Schema(
       ref: "Venue",
       required: true,
     },
+    venue_ids: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Venue",
+      },
+    ],
     apply_scope: {
       type: String,
       enum: ["court", "drink", "order"],
@@ -122,6 +128,7 @@ const voucherSchema = new mongoose.Schema(
 );
 
 voucherSchema.index({ venue_id: 1, status: 1, deleted: 1 });
+voucherSchema.index({ venue_ids: 1, status: 1, deleted: 1 });
 voucherSchema.index({ owner_id: 1, deleted: 1 });
 
 const Voucher = mongoose.model("voucher", voucherSchema, "voucher");
