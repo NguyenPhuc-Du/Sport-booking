@@ -44,11 +44,17 @@ module.exports.index = async (req, res) => {
 
 module.exports.create = async (req, res) => {
   try {
-    const booking = await bookingService.createWalkIn(res.locals.user.id, req.body);
-    const saved = Number(booking && booking.discount) || 0;
-    req.flash("success", saved
-      ? `Đặt sân tại quầy thành công, đã giảm ${saved.toLocaleString("vi-VN")}đ`
-      : "Đặt sân tại quầy thành công");
+    const created = await bookingService.createWalkIn(res.locals.user.id, req.body);
+    const bookings = Array.isArray(created) ? created : [created];
+    const saved = bookings.reduce((sum, booking) => sum + (Number(booking && booking.discount) || 0), 0);
+    const count = bookings.length;
+    const discountText = saved ? `, đã giảm ${saved.toLocaleString("vi-VN")}đ` : "";
+    req.flash(
+      "success",
+      count > 1
+        ? `Đã tạo ${count} bill, mỗi sân một đơn${discountText}`
+        : `Đặt sân tại quầy thành công${discountText}`,
+    );
   } catch (error) {
     req.flash("error", error.message || "Đặt sân thất bại");
   }
