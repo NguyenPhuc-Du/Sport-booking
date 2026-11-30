@@ -46,6 +46,21 @@ function formatMoney(amount) {
   return `${Number(amount || 0).toLocaleString("vi-VN")}đ`;
 }
 
+function moneyRow(label, thu, chi) {
+  const revenue = Number(thu || 0);
+  const expense = Number(chi || 0);
+  const profit = revenue - expense;
+  return {
+    label,
+    thu: revenue,
+    chi: expense,
+    loi: profit,
+    thuText: formatMoney(revenue),
+    chiText: formatMoney(expense),
+    loiText: formatMoney(profit),
+  };
+}
+
 function parseDateInput(value, endOfDay = false) {
   const raw = String(value || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
@@ -57,22 +72,26 @@ function parseDateInput(value, endOfDay = false) {
 function defaultRange() {
   const now = new Date();
   const y = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const lastDay = new Date(Date.UTC(y, month, 0)).getUTCDate();
   return {
-    dateFrom: `${y}-01-01`,
-    dateTo: now.toISOString().slice(0, 10),
+    dateFrom: `${y}-${String(month).padStart(2, "0")}-01`,
+    dateTo: `${y}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`,
     year: String(y),
+    month: String(month),
   };
 }
-//bộ lọc báo cáo (ngày quý năm)
+//bộ lọc báo cáo (tháng quý năm)
 function resolvePeriod(query = {}) {
   const defaults = defaultRange();
-  const periodType = ["date", "quarter", "year"].includes(query.periodType)
+  const periodType = ["month", "quarter", "year"].includes(query.periodType)
     ? query.periodType
-    : "date";
+    : "month";
   const year = String(query.year || defaults.year).replace(/\D/g, "").slice(0, 4) || defaults.year;
   const quarter = Math.min(4, Math.max(1, Number(query.quarter) || 1));
-  let dateFrom = String(query.dateFrom || defaults.dateFrom);
-  let dateTo = String(query.dateTo || defaults.dateTo);
+  const month = Math.min(12, Math.max(1, Number(query.month) || Number(defaults.month)));
+  let dateFrom = defaults.dateFrom;
+  let dateTo = defaults.dateTo;
 
   if (periodType === "year") {
     dateFrom = `${year}-01-01`;
@@ -83,9 +102,13 @@ function resolvePeriod(query = {}) {
     const lastDay = new Date(Date.UTC(Number(year), endMonth, 0)).getUTCDate();
     dateFrom = `${year}-${String(startMonth).padStart(2, "0")}-01`;
     dateTo = `${year}-${String(endMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  } else {
+    const lastDay = new Date(Date.UTC(Number(year), month, 0)).getUTCDate();
+    dateFrom = `${year}-${String(month).padStart(2, "0")}-01`;
+    dateTo = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
   }
 
-  return { periodType, year, quarter, dateFrom, dateTo };
+  return { periodType, year, quarter, month: String(month), dateFrom, dateTo };
 }
 // bộ lọc theo tiền
 function normalizeFilter(query = {}) {
@@ -714,6 +737,175 @@ function groupProductsPeriod(invoices) {
   return { rows, all, totalCount: rows.length };
 }
 
+function addDayBucket(map, year, month, day, total) {
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return;
+  const key = `${y}-${m}-${d}`;
+  map.set(key, (map.get(key) || 0) + Number(total || 0));
+}
+
+function sumDays(map, year, month, fromDay, toDay) {
+  let total = 0;
+  for (let day = fromDay; day <= toDay; day += 1) {
+    total += map.get(`${year}-${month}-${day}`) || 0;
+  }
+  return total;
+}
+
+function sumMonth(map, year, month) {
+  return sumDays(map, year, month, 1, 31);
+}
+
+function withTotal(rows) {
+  const thu = rows.reduce((sum, row) => sum + row.thu, 0);
+  const chi = rows.reduce((sum, row) => sum + row.chi, 0);
+  return rows.concat([moneyRow("Tổng cộng", thu, chi)]);
+}
+
+/**
+ * Bảng kỳ + biểu đồ bám bộ lọc: năm → 4 quý, quý → 3 tháng, tháng → từng ngày trong tháng.
+ */
+async function loadFinanceBoard(venueIds, filter) {
+  const fromStr = filter.dateFrom;
+  const toStr = filter.dateTo;
+  const from = parseDateInput(fromStr, false);
+  const to = parseDateInput(toStr, true);
+  const revenue = new Map();
+  const expense = new Map();
+
+  const amount = {};
+  if (Number.isFinite(filter.amountMin)) amount.$gte = filter.amountMin;
+  if (Number.isFinite(filter.amountMax)) amount.$lte = filter.amountMax;
+  const amountMatch = Object.keys(amount).length ? { amount } : {};
+
+  if (venueIds.length && from && to) {
+    const [bookingAgg, saleAgg, expenseAgg] = await Promise.all([
+      Booking.aggregate([
+        {
+          $match: {
+            facilityId: facilityMatch(venueIds),
+            status: { $in: PAID_BOOKING },
+            date: { $gte: fromStr, $lte: toStr },
+            ...amountMatch,
+          },
+        },
+        {
+          $project: {
+            amount: { $ifNull: ["$amount", 0] },
+            y: { $toInt: { $substrBytes: ["$date", 0, 4] } },
+            m: { $toInt: { $substrBytes: ["$date", 5, 2] } },
+            d: { $toInt: { $substrBytes: ["$date", 8, 2] } },
+          },
+        },
+        { $group: { _id: { y: "$y", m: "$m", d: "$d" }, total: { $sum: "$amount" } } },
+      ]),
+      Sale.aggregate([
+        {
+          $match: {
+            venueId: { $in: venueIds },
+            status: "paid",
+            paidAt: { $gte: from, $lte: to },
+            ...amountMatch,
+          },
+        },
+        {
+          $group: {
+            _id: {
+              y: { $year: "$paidAt" },
+              m: { $month: "$paidAt" },
+              d: { $dayOfMonth: "$paidAt" },
+            },
+            total: { $sum: { $ifNull: ["$amount", 0] } },
+          },
+        },
+      ]),
+      StockReceipt.aggregate([
+        {
+          $match: {
+            venueId: { $in: venueIds },
+            status: "received",
+            receivedAt: { $gte: from, $lte: to },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              y: { $year: "$receivedAt" },
+              m: { $month: "$receivedAt" },
+              d: { $dayOfMonth: "$receivedAt" },
+            },
+            total: { $sum: { $ifNull: ["$amount", 0] } },
+          },
+        },
+      ]),
+    ]);
+    const take = (map, row) => addDayBucket(map, row._id.y, row._id.m, row._id.d, row.total);
+    bookingAgg.forEach((row) => take(revenue, row));
+    saleAgg.forEach((row) => take(revenue, row));
+    expenseAgg.forEach((row) => take(expense, row));
+  }
+
+  const y = Number(filter.year) || new Date().getFullYear();
+  let title = "Theo kỳ đã chọn";
+  let rows = [];
+
+  if (filter.periodType === "year") {
+    title = `Theo quý, năm ${y}`;
+    rows = [1, 2, 3, 4].map((q) => {
+      const start = (q - 1) * 3 + 1;
+      let thu = 0;
+      let chi = 0;
+      for (let month = start; month < start + 3; month += 1) {
+        thu += sumMonth(revenue, y, month);
+        chi += sumMonth(expense, y, month);
+      }
+      const row = moneyRow(`Quý ${q}`, thu, chi);
+      row.chartLabel = `Q${q}`;
+      return row;
+    });
+  } else if (filter.periodType === "quarter") {
+    const q = Number(filter.quarter) || 1;
+    const start = (q - 1) * 3 + 1;
+    title = `Theo tháng, quý ${q}/${y}`;
+    rows = [0, 1, 2].map((offset) => {
+      const month = start + offset;
+      const row = moneyRow(`Tháng ${month}`, sumMonth(revenue, y, month), sumMonth(expense, y, month));
+      row.chartLabel = `T${month}`;
+      return row;
+    });
+  } else {
+    const m = Number(filter.month) || 1;
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    title = `Theo ngày, tháng ${m}/${y}`;
+    rows = Array.from({ length: last }, (_, index) => {
+      const day = index + 1;
+      const label = `${String(day).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+      const row = moneyRow(
+        label,
+        sumDays(revenue, y, m, day, day),
+        sumDays(expense, y, m, day, day),
+      );
+      row.chartLabel = String(day);
+      return row;
+    });
+  }
+
+  const tableRows = withTotal(rows);
+  return {
+    title,
+    year: y,
+    rows: tableRows,
+    chart: rows.map((row) => ({
+      label: row.chartLabel || row.label,
+      thu: row.thu,
+      chi: row.chi,
+      loi: row.loi,
+    })),
+  };
+}
+
 async function buildReport(ownerId, query) {
   const filter = normalizeFilter(query);
   const { venues, venueIds, selectedVenueId } = await ownerScope(ownerId, filter.venueId);
@@ -741,19 +933,21 @@ async function buildReport(ownerId, query) {
     customerStats: { rows: [], all: { name: "TẤT CẢ", phone: "", total: 0 }, totalCount: 0 },
     productStats: { rows: [], all: { name: "Tất cả", total: 0 }, totalCount: 0, showQuarters: false },
     periodLabel: `${filter.dateFrom} → ${filter.dateTo}`,
+    financeBoard: null,
   };
 
   if (!filter.run) return base;
 
-  const cacheKey = `owner:report:v4:${ownerId}:${JSON.stringify(filter)}`;
+  const cacheKey = `owner:report:v8:${ownerId}:${JSON.stringify(filter)}`;
   return cache.remember(cacheKey, CACHE_TTL, async () => {
     const yearNum = Number(filter.year);
     const isYearMode = filter.periodType === "year";
-    const [rawInvoices, expenseResult] = await Promise.all([
+    const [rawInvoices, expenseResult, financeBoard] = await Promise.all([
       loadInvoices(venueIds, filter),
       isYearMode
         ? expensesByQuarter(venueIds, yearNum)
         : loadExpense(venueIds, filter),
+      loadFinanceBoard(venueIds, filter),
     ]);
     const quarterExpense = isYearMode
       ? expenseResult
@@ -820,6 +1014,7 @@ async function buildReport(ownerId, query) {
         profitText: formatMoney(rangeRevenue - rangeExpense),
       },
       quarterMatrix,
+      financeBoard,
       customerStats: groupCustomersPeriod(invoices),
       productStats,
       periodLabel:
@@ -827,7 +1022,7 @@ async function buildReport(ownerId, query) {
           ? `Năm ${filter.year}`
           : filter.periodType === "quarter"
             ? `Quý ${filter.quarter}/${filter.year}`
-            : `${filter.dateFrom} → ${filter.dateTo}`,
+            : `Tháng ${filter.month}/${filter.year}`,
     };
   });
 }
@@ -930,8 +1125,69 @@ function writeExcelBanner(sheet, title, metaRows, colCount) {
   return 3 + metaRows.length;
 }
 
+function appendFinanceTable(sheet, startRow, title, headers, rows) {
+  let rowIdx = startRow;
+  sheet.mergeCells(rowIdx, 1, rowIdx, 4);
+  sheet.getCell(rowIdx, 1).value = title;
+  sheet.getCell(rowIdx, 1).font = { bold: true, size: 13, color: { argb: `FF${THEME.ink}` } };
+  rowIdx += 1;
+  const header = sheet.getRow(rowIdx);
+  headers.forEach((label, i) => {
+    header.getCell(i + 1).value = label;
+  });
+  paintExcelHeader(header, 4);
+  (rows || []).forEach((item, index) => {
+    rowIdx += 1;
+    const row = sheet.getRow(rowIdx);
+    const isTotal = item.label === "Tổng cộng";
+    row.getCell(1).value = item.label;
+    row.getCell(1).font = { bold: isTotal, color: { argb: `FF${THEME.ink}` } };
+    paintExcelMoney(row.getCell(2), item.thu, { bold: isTotal });
+    paintExcelMoney(row.getCell(3), item.chi, { bold: isTotal });
+    paintExcelMoney(row.getCell(4), item.loi, { bold: true, profit: true });
+    if (isTotal) paintExcelTotal(row, 4);
+    else paintExcelStripe(row, 4, index);
+  });
+  return rowIdx;
+}
+
+function writeFinanceWorkbook(data) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "SportZone";
+  wb.created = new Date();
+  const fb = data.financeBoard || { title: "Theo kỳ đã chọn", year: data.filter.year, rows: [] };
+  const sheet = wb.addWorksheet("Báo cáo tài chính", {
+    views: [{ state: "frozen", ySplit: 7 }],
+  });
+  autoWidth(sheet, [22, 20, 20, 20]);
+  const meta = [
+    ["Năm", String(fb.year || "")],
+    ["Cơ sở", venueLabel(data)],
+    ["Xuất lúc", new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })],
+  ];
+  let rowIdx = writeExcelBanner(sheet, fb.title || `Báo cáo năm ${fb.year}`, meta, 4);
+  rowIdx += 2;
+  appendFinanceTable(
+    sheet,
+    rowIdx,
+    fb.title || "Theo kỳ",
+    ["Kỳ", "Tổng thu", "Tổng chi", "Lợi nhuận"],
+    fb.rows,
+  );
+  return wb;
+}
+
 async function exportExcel(ownerId, query) {
   const data = await buildReport(ownerId, { ...query, run: "1" });
+  if (String(query.bang || "") === "finance") {
+    const wb = writeFinanceWorkbook(data);
+    const buffer = await wb.xlsx.writeBuffer();
+    return {
+      filename: `bao-cao-tai-chinh-${data.financeBoard?.year || data.filter.year}.xlsx`,
+      buffer: Buffer.from(buffer),
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    };
+  }
   const wb = new ExcelJS.Workbook();
   wb.creator = "SportZone";
   wb.created = new Date();
