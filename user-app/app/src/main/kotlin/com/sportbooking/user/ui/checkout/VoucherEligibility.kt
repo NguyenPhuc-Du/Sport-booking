@@ -184,16 +184,15 @@ fun computeOptimisticQuote(
         voucherDiscounts += VoucherDiscount(code = code, applyScope = "drink", discount = d)
     }
 
+    // Hoá đơn đứng một mình trên tạm tính; sân + tài khoản (xài 1 lần) được stack.
     selectedByScope["order"]?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }?.let { code ->
-        val remaining = (orderTotal - courtDiscount - drinkDiscount).coerceAtLeast(0L)
         val voucher = catalog[code]
-        val d = voucher?.computeDiscount(remaining)
-            ?: previousDiscounts[code]?.discount?.coerceIn(0L, remaining)
+        val d = voucher?.computeDiscount(orderTotal)
+            ?: previousDiscounts[code]?.discount?.coerceIn(0L, orderTotal)
             ?: 0L
         voucherDiscounts += VoucherDiscount(code = code, applyScope = "order", discount = d)
     }
 
-    // Account vouchers are exclusive with order (same as backend).
     if (selectedByScope["order"].isNullOrBlank()) {
         selectedByScope["account"]?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }?.let { code ->
             val remaining = (orderTotal - courtDiscount - drinkDiscount).coerceAtLeast(0L)

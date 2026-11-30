@@ -158,10 +158,12 @@ async function finalizePaidBooking({
         time: updated.time,
         courtPrice: updated.courtPrice,
         discount: updated.discount,
+        subtotal: updated.subtotal,
         voucherCode: updated.voucherCode,
         drinks: updated.drinks,
         drinkTotal: updated.drinkTotal,
         amount: updated.amount,
+        items: updated.items || [],
       });
     } catch (error) {
       console.error("sendBookingMail error:", error);
@@ -529,6 +531,7 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
           cancelledBy,
           cancelledAt,
           cancelReason: finalReason,
+          items: booking.items || [],
         });
       }
     } catch (error) {

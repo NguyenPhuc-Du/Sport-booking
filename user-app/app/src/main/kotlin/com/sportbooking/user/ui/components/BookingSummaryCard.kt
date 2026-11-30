@@ -56,41 +56,75 @@ fun BookingSummaryCard(
             modifier = Modifier.padding(MaterialTheme.spacing.normal),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = quote.facilityName,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                InfoRow(
-                    icon = Icons.Rounded.SportsScore,
-                    text = quote.courtName,
-                )
-                InfoRow(
-                    icon = Icons.Rounded.CalendarToday,
-                    text = quote.date,
-                )
-                InfoRow(
-                    icon = Icons.Rounded.Schedule,
-                    text = quote.time,
-                )
+            if (quote.isMulti) {
+                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)) {
+                    quote.items.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = item.facilityName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            InfoRow(icon = Icons.Rounded.SportsScore, text = item.courtName)
+                            InfoRow(icon = Icons.Rounded.CalendarToday, text = item.date)
+                            InfoRow(icon = Icons.Rounded.Schedule, text = item.time)
+                            PriceRow(
+                                label = stringResource(R.string.checkout_court_price),
+                                value = item.courtPrice.toVnd(),
+                            )
+                            item.drinks.forEach { drink ->
+                                PriceRow(
+                                    label = "${drink.name} x${drink.qty}",
+                                    value = (drink.price * drink.qty).toVnd(),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = quote.facilityName,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    InfoRow(
+                        icon = Icons.Rounded.SportsScore,
+                        text = quote.courtName,
+                    )
+                    InfoRow(
+                        icon = Icons.Rounded.CalendarToday,
+                        text = quote.date,
+                    )
+                    InfoRow(
+                        icon = Icons.Rounded.Schedule,
+                        text = quote.time,
+                    )
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val subtotal = quote.courtPrice + quote.drinkTotal
+                val subtotal = quote.displaySubtotal
                 PriceRow(
                     label = stringResource(R.string.checkout_subtotal),
                     value = subtotal.toVnd(),
                 )
-                PriceRow(label = stringResource(R.string.checkout_court_price), value = quote.courtPrice.toVnd())
-                quote.drinks.forEach { drink ->
-                    PriceRow(
-                        label = "${drink.name} x${drink.qty}",
-                        value = (drink.price * drink.qty).toVnd(),
-                    )
+                if (!quote.isMulti) {
+                    PriceRow(label = stringResource(R.string.checkout_court_price), value = quote.courtPrice.toVnd())
+                    quote.drinks.forEach { drink ->
+                        PriceRow(
+                            label = "${drink.name} x${drink.qty}",
+                            value = (drink.price * drink.qty).toVnd(),
+                        )
+                    }
                 }
                 if (quote.voucherDiscounts.isNotEmpty() || quote.discount > 0) {
                     Text(

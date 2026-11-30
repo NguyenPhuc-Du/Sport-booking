@@ -56,6 +56,17 @@ class CourtCartStore @Inject constructor(
         }
     }
 
+    suspend fun removeMany(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val idSet = ids.toSet()
+        context.cartStore.edit { prefs ->
+            val next = decode(prefs[KEY]).filterNot { it.id in idSet }
+            prefs[KEY] = gson.toJson(next)
+        }
+    }
+
+    suspend fun clearSelected(ids: Collection<String>) = removeMany(ids)
+
     private fun decode(raw: String?): List<CartCourtItem> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {

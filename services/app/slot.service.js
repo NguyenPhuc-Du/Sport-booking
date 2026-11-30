@@ -105,25 +105,46 @@ async function completePastBookings(filter = {}) {
 
 async function takenStarts(courtId, date) {
   await expireStablePending();
+  const cid = String(courtId);
   const bookings = await Booking.find({
-    courtId,
-    date,
     status: { $in: ["pending_payment", "upcoming", "completed"] },
+    $or: [
+      { courtId, date },
+      { "items.courtId": courtId, "items.date": date },
+    ],
   })
-    .select("timeStart timeEnd")
+    .select("courtId date timeStart timeEnd items")
     .lean();
-  
-    const taken = new Set();
-    for (const booking of bookings) {
-      let cursor = toMinutes(booking.timeStart);
-      const end = toMinutes(booking.timeEnd);
 
-      for (; cursor < end; cursor += 60) {
-        taken.add(fromMinutes(cursor));
-      }
+  const taken = new Set();
+  const markRange = (start, end) => {
+    if (!start || !end) return;
+    let cursor = toMinutes(start);
+    const endMin = toMinutes(end);
+    for (; cursor < endMin; cursor += 60) {
+      taken.add(fromMinutes(cursor));
     }
-    
-    return taken;
+  };
+
+  for (const booking of bookings) {
+    const lines =
+      Array.isArray(booking.items) && booking.items.length
+        ? booking.items
+        : [
+            {
+              courtId: booking.courtId,
+              date: booking.date,
+              timeStart: booking.timeStart,
+              timeEnd: booking.timeEnd,
+            },
+          ];
+    for (const line of lines) {
+      if (String(line.courtId) !== cid || line.date !== date) continue;
+      markRange(line.timeStart, line.timeEnd);
+    }
+  }
+
+  return taken;
 }
 
 async function buildSlots(venue, courtId, date) {
@@ -242,6 +263,10 @@ async function quotePrice(input) {
 
   let userId = null;
   let courtId = null;
+  let courtIds = [];
+  let venueIds = [];
+  /** Optional multi-slot hints for day/time matching: [{ date, timeStart, courtId, courtPrice }] */
+  let slotHints = [];
   if (input && typeof input === "object" && "courtPrice" in input) {
     courtPrice = Number(input.courtPrice) || 0;
     drinks = input.drinks || [];
@@ -249,13 +274,26 @@ async function quotePrice(input) {
     date = input.date || "";
     timeStart = input.timeStart || "";
     venueId = input.venueId;
+    venueIds = Array.isArray(input.venueIds)
+      ? input.venueIds.filter(Boolean)
+      : venueId
+        ? [venueId]
+        : [];
     courtId = input.courtId || null;
+    courtIds = Array.isArray(input.courtIds)
+      ? input.courtIds.map(String).filter(Boolean)
+      : courtId
+        ? [String(courtId)]
+        : [];
+    slotHints = Array.isArray(input.slotHints) ? input.slotHints : [];
     userId = input.userId || null;
     codes = normalizeVoucherCodes(input);
   } else {
     courtPrice = Number((input && input.price) || 0);
     codes = normalizeVoucherCodes({ voucherCode: arguments[1] });
     venueId = arguments[2];
+    venueIds = venueId ? [venueId] : [];
+    courtIds = [];
   }
 
   const orderTotal = courtPrice + drinkTotal;
@@ -273,11 +311,14 @@ async function quotePrice(input) {
   }
 
   const now = new Date();
-  const campaignIds = venueId
+  const campaignIds = venueIds.length
     ? await Campaign.find({
         deleted: false,
         status: "active",
-        $or: [{ venue_ids: venueId }, { venue_id: venueId }],
+        $or: [
+          { venue_ids: { $in: venueIds } },
+          { venue_id: { $in: venueIds } },
+        ],
       }).distinct("_id")
     : [];
   const vouchers = await Voucher.find({
@@ -286,11 +327,11 @@ async function quotePrice(input) {
     status: "active",
     start_date: { $lte: now },
     end_date: { $gte: now },
-    ...(venueId
+    ...(venueIds.length
       ? {
           $or: [
-            { venue_ids: venueId },
-            { venue_id: venueId },
+            { venue_ids: { $in: venueIds } },
+            { venue_id: { $in: venueIds } },
             ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
           ],
         }
@@ -314,14 +355,32 @@ async function quotePrice(input) {
     const scopedCourts = Array.isArray(voucher.court_ids)
       ? voucher.court_ids.map(String).filter(Boolean)
       : [];
-    if (courtId && scopedCourts.length && !scopedCourts.includes(String(courtId))) {
-      throw httpError(400, `Mã ${code} không áp dụng cho sân này`);
+    const candidateCourts = courtIds.length
+      ? courtIds
+      : courtId
+        ? [String(courtId)]
+        : [];
+    if (candidateCourts.length && scopedCourts.length) {
+      const hit = candidateCourts.some((id) => scopedCourts.includes(String(id)));
+      if (!hit) {
+        throw httpError(400, `Mã ${code} không áp dụng cho sân này`);
+      }
     }
-    if (date && !matchesDayType(voucher, date)) {
-      throw httpError(400, `Mã ${code} không áp dụng cho ngày này`);
-    }
-    if (date && !matchesTimeWindow(voucher, timeStart)) {
-      throw httpError(400, `Mã ${code} không áp dụng cho khung giờ này`);
+    const hints =
+      slotHints.length > 0
+        ? slotHints
+        : date
+          ? [{ date, timeStart, courtId, courtPrice }]
+          : [];
+    if (hints.length) {
+      const dayOk = hints.some((h) => matchesDayType(voucher, h.date));
+      if (!dayOk) {
+        throw httpError(400, `Mã ${code} không áp dụng cho ngày này`);
+      }
+      const timeOk = hints.some((h) => matchesTimeWindow(voucher, h.timeStart));
+      if (!timeOk) {
+        throw httpError(400, `Mã ${code} không áp dụng cho khung giờ này`);
+      }
     }
     const scope = voucher.apply_scope || "court";
     if (byScope.has(scope)) {
@@ -339,17 +398,12 @@ async function quotePrice(input) {
     byScope.set(scope, voucher);
   }
 
-  // Voucher hoá đơn / tài khoản độc lập — không cộng với sân / đồ uống
-  const hasExclusive = byScope.has("order") || byScope.has("account");
-  const hasCourtOrDrink = byScope.has("court") || byScope.has("drink");
-  if (hasExclusive && hasCourtOrDrink) {
+  // Rule: hoá đơn đứng một mình; sân (+ đồ uống) có thể kèm voucher tài khoản (xài 1 lần)
+  if (byScope.has("order") && (byScope.has("court") || byScope.has("drink") || byScope.has("account"))) {
     throw httpError(
       400,
-      "Voucher hoá đơn / tài khoản phải dùng riêng, không cộng với voucher sân hoặc đồ uống",
+      "Voucher hoá đơn phải dùng riêng, không cộng với voucher sân / đồ uống / tài khoản",
     );
-  }
-  if (byScope.has("order") && byScope.has("account")) {
-    throw httpError(400, "Chỉ chọn một trong hai: voucher hoá đơn hoặc voucher tài khoản");
   }
 
   let courtDiscount = 0;
@@ -360,10 +414,37 @@ async function quotePrice(input) {
 
   const courtVoucher = byScope.get("court");
   if (courtVoucher) {
-    if (courtPrice < (courtVoucher.min_order_amount || 0)) {
+    const scopedCourts = Array.isArray(courtVoucher.court_ids)
+      ? courtVoucher.court_ids.map(String).filter(Boolean)
+      : [];
+    const hints =
+      slotHints.length > 0
+        ? slotHints
+        : [{ date, timeStart, courtId, courtPrice }];
+    let courtBase = 0;
+    if (slotHints.length > 0) {
+      for (const h of hints) {
+        if (!matchesDayType(courtVoucher, h.date)) continue;
+        if (!matchesTimeWindow(courtVoucher, h.timeStart)) continue;
+        if (
+          scopedCourts.length &&
+          h.courtId &&
+          !scopedCourts.includes(String(h.courtId))
+        ) {
+          continue;
+        }
+        courtBase += Number(h.courtPrice) || 0;
+      }
+    } else {
+      courtBase = courtPrice;
+    }
+    if (courtBase <= 0) {
+      throw httpError(400, `Mã ${courtVoucher.code} không áp dụng cho sân trong đơn`);
+    }
+    if (courtBase < (courtVoucher.min_order_amount || 0)) {
       throw httpError(400, `Đơn chưa đủ điều kiện áp dụng mã ${courtVoucher.code}`);
     }
-    courtDiscount = computeDiscount(courtVoucher, courtPrice);
+    courtDiscount = computeDiscount(courtVoucher, courtBase);
     voucherDiscounts.push({
       code: courtVoucher.code,
       applyScope: "court",
@@ -414,10 +495,12 @@ async function quotePrice(input) {
 
   const accountVoucher = byScope.get("account");
   if (accountVoucher) {
-    if (orderTotal < (accountVoucher.min_order_amount || 0)) {
+    // Tài khoản (xài 1 lần) áp trên phần còn lại sau giảm sân/đồ uống
+    const accountBase = Math.max(orderTotal - courtDiscount - drinkDiscount, 0);
+    if (accountBase < (accountVoucher.min_order_amount || 0)) {
       throw httpError(400, `Đơn chưa đủ điều kiện áp dụng mã ${accountVoucher.code}`);
     }
-    accountDiscount = computeDiscount(accountVoucher, orderTotal);
+    accountDiscount = computeDiscount(accountVoucher, accountBase);
     voucherDiscounts.push({
       code: accountVoucher.code,
       applyScope: "account",

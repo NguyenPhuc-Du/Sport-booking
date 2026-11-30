@@ -91,6 +91,8 @@ data class PaymentResultUiState(
 class PaymentResultViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getBookings: GetBookingsUseCase,
+    private val cartStore: com.sportbooking.data.local.CourtCartStore,
+    private val cartCheckoutSession: com.sportbooking.user.session.CartCheckoutSession,
 ) : ViewModel() {
     val success: Boolean = savedStateHandle.get<String>("success") == "success"
     val code: String = checkNotNull(savedStateHandle["code"])
@@ -100,6 +102,14 @@ class PaymentResultViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            if (success) {
+                val cartIds = cartCheckoutSession.takeCartIdsToClear()
+                if (cartIds.isNotEmpty()) {
+                    cartStore.removeMany(cartIds)
+                }
+            } else {
+                cartCheckoutSession.clearPendingCartIds()
+            }
             val booking = when (val result = getBookings("all")) {
                 is DomainResult.Success -> result.data.bookings.find { it.code == code }
                 is DomainResult.Failure -> null

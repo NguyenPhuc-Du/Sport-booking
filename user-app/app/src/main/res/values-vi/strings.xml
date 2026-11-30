@@ -87,6 +87,18 @@
     <string name="cart_reselect">Chọn lại</string>
     <string name="cart_available">Còn trống</string>
     <string name="cart_remove">Xóa</string>
+    <string name="cart_checkout_merge">Thanh toán giỏ</string>
+    <string name="cart_merge_title">Chọn sân để gộp đơn</string>
+    <string name="cart_merge_confirm">Tiếp tục (%1$d)</string>
+    <string name="cart_merge_need_one">Chọn ít nhất 1 sân còn trống</string>
+    <string name="cart_count">%1$d sân đã lưu</string>
+    <string name="cart_pay_n">Thanh toán %1$d sân</string>
+    <string name="cart_checkout_one">Đặt riêng</string>
+    <string name="cart_hours">%1$d giờ</string>
+    <string name="cart_merge_subtitle">Chọn các sân muốn thanh toán chung một đơn</string>
+    <string name="cart_select_all">Chọn tất cả còn trống</string>
+    <string name="checkout_voucher_multi_hint">Toàn bộ voucher các sân đã chọn · 1 mã/loại · sân + xài 1 lần được · hoá đơn đứng một mình</string>
+    <string name="checkout_item_drinks">Đồ uống · %1$s</string>
     <string name="tab_cart">Giỏ</string>
     <string name="checkout_voucher_section">Mã giảm giá</string>
     <string name="checkout_voucher_hint">Nhập mã ưu đãi</string>
@@ -98,7 +110,7 @@
     <string name="checkout_voucher_scope_court">Voucher sân</string>
     <string name="checkout_voucher_scope_drink">Voucher đồ uống</string>
     <string name="checkout_voucher_scope_order">Voucher hoá đơn</string>
-    <string name="checkout_voucher_scope_hint">Sân + đồ uống có thể dùng chung. Voucher hoá đơn/tài khoản dùng riêng, không ghép với mã khác</string>
+    <string name="checkout_voucher_scope_hint">Sân + đồ uống + tài khoản (xài 1 lần) có thể dùng chung. Voucher hoá đơn phải đứng một mình.</string>
     <string name="checkout_voucher_pick_court">Chọn voucher sân</string>
     <string name="checkout_voucher_pick_drink">Chọn voucher đồ uống</string>
     <string name="checkout_voucher_pick_order">Chọn voucher hoá đơn</string>

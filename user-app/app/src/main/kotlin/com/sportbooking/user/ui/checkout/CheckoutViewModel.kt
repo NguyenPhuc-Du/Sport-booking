@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sportbooking.data.local.CartCourtItem
 import com.sportbooking.domain.common.DomainResult
 import com.sportbooking.domain.model.BookingDraft
+import com.sportbooking.domain.model.BookingDraftItem
 import com.sportbooking.domain.model.BookingQuote
 import com.sportbooking.domain.model.Drink
 import com.sportbooking.domain.model.DrinkSelection
@@ -15,11 +17,15 @@ import com.sportbooking.domain.usecase.CreateBookingUseCase
 import com.sportbooking.domain.usecase.GetCheckoutOptionsUseCase
 import com.sportbooking.domain.usecase.QuoteBookingUseCase
 import com.sportbooking.user.R
+import com.sportbooking.user.session.CartCheckoutSession
 import com.sportbooking.user.session.GuestSessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +33,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+data class FacilityDrinkGroup(
+    val facilityId: String,
+    val facilityName: String,
+    val drinks: List<Drink>,
+)
 
 data class CheckoutUiState(
     val loading: Boolean = true,
@@ -36,6 +48,10 @@ data class CheckoutUiState(
     val payments: List<PaymentMethod> = emptyList(),
     val vouchers: List<Voucher> = emptyList(),
     val drinks: List<Drink> = emptyList(),
+    /** Multi: drinks grouped by facility; single: one group or empty (use drinks). */
+    val facilityDrinkGroups: List<FacilityDrinkGroup> = emptyList(),
+    val isMulti: Boolean = false,
+    /** Single: drinkId → qty. Multi: "facilityId|drinkId" → qty */
     val drinkQty: Map<String, Int> = emptyMap(),
     val paymentMethod: String = "vnpay",
     /** applyScope -> voucher code (max 1 per scope) */
@@ -60,18 +76,33 @@ data class CheckoutUiState(
         val effectiveTime = bookingTime.ifBlank { quote?.time.orEmpty() }
         if (effectiveDate.isBlank() && effectiveTime.isBlank()) return emptyList()
         val courtPrice = quote?.courtPrice ?: 0L
-        val drinkTotal = drinks.sumOf { drink -> drink.price * (drinkQty[drink.id] ?: 0) }
+        val drinkTotal = if (isMulti) {
+            facilityDrinkGroups.sumOf { group ->
+                group.drinks.sumOf { drink ->
+                    drink.price * (drinkQty[drinkQtyKey(group.facilityId, drink.id)] ?: 0)
+                }
+            }
+        } else {
+            drinks.sumOf { drink -> drink.price * (drinkQty[drink.id] ?: 0) }
+        }
         return vouchers.usableNow(
             date = effectiveDate,
             time = effectiveTime,
             courtPrice = courtPrice,
             drinkTotal = drinkTotal,
-            drinks = drinks,
-            drinkQty = drinkQty,
+            drinks = if (isMulti) facilityDrinkGroups.flatMap { it.drinks } else drinks,
+            drinkQty = if (isMulti) {
+                // Flatten to drinkId for eligibility heuristics (best-effort)
+                drinkQty.mapKeys { it.key.substringAfter("|", it.key) }
+            } else {
+                drinkQty
+            },
             scope = scope,
         )
     }
 }
+
+internal fun drinkQtyKey(facilityId: String, drinkId: String) = "$facilityId|$drinkId"
 
 private const val WRONG_SCOPE_MESSAGE = "WRONG_VOUCHER_SCOPE"
 private const val BACKGROUND_QUOTE_DEBOUNCE_MS = 250L
@@ -85,6 +116,7 @@ class CheckoutViewModel @Inject constructor(
     private val quoteBooking: QuoteBookingUseCase,
     private val createBooking: CreateBookingUseCase,
     private val guestStore: GuestSessionStore,
+    private val cartCheckoutSession: CartCheckoutSession,
 ) : ViewModel() {
     private val facilityId: String = checkNotNull(savedStateHandle["facilityId"])
     private val courtId: String = checkNotNull(savedStateHandle["courtId"])
@@ -92,8 +124,15 @@ class CheckoutViewModel @Inject constructor(
     private val time: String = checkNotNull(savedStateHandle["time"])
     private val hours: Int = savedStateHandle.get<Int>("hours")?.coerceIn(1, 24) ?: 1
 
+    private val mergeItems: List<CartCourtItem> = cartCheckoutSession.consumeMergeItems()
+    private val isMulti: Boolean = mergeItems.size > 1
+
     private val _state = MutableStateFlow(
-        CheckoutUiState(bookingDate = date, bookingTime = time),
+        CheckoutUiState(
+            bookingDate = date,
+            bookingTime = time,
+            isMulti = isMulti || mergeItems.isNotEmpty(),
+        ),
     )
     val state = _state.asStateFlow()
     private val _paymentUrl = MutableSharedFlow<String>()
@@ -104,33 +143,73 @@ class CheckoutViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            when (val options = getOptions(facilityId)) {
-                is DomainResult.Success -> {
-                    val snapshot = guestStore.checkoutSnapshot?.takeIf {
-                        it.facilityId == facilityId &&
-                            it.courtId == courtId &&
-                            it.date == date &&
-                            it.time == time &&
-                            it.hours == hours
-                    }
-                    val method = snapshot?.paymentMethod
-                        ?: options.data.payments.firstOrNull()?.id
-                        ?: "vnpay"
-                    _state.update {
-                        it.copy(
-                            payments = options.data.payments,
-                            vouchers = options.data.vouchers,
-                            drinks = options.data.drinks,
-                            paymentMethod = method,
-                            drinkQty = snapshot?.drinkQty.orEmpty(),
-                            selectedByScope = snapshot?.selectedByScope.orEmpty(),
-                        )
-                    }
-                    if (snapshot != null) guestStore.clearCheckout()
-                    refreshQuote()
-                }
-                is DomainResult.Failure -> _state.update { it.copy(loading = false, error = options.message) }
+            val facilityIds = if (mergeItems.isNotEmpty()) {
+                mergeItems.map { it.facilityId }.distinct()
+            } else {
+                listOf(facilityId)
             }
+            val optionResults = coroutineScope {
+                facilityIds.map { fid ->
+                    async { fid to getOptions(fid) }
+                }.awaitAll()
+            }
+            val failures = optionResults.mapNotNull { (fid, result) ->
+                (result as? DomainResult.Failure)?.let { fid to it.message }
+            }
+            if (failures.isNotEmpty() && optionResults.none { it.second is DomainResult.Success }) {
+                _state.update {
+                    it.copy(loading = false, error = failures.first().second)
+                }
+                return@launch
+            }
+
+            val voucherByCode = linkedMapOf<String, Voucher>()
+            val payments = mutableListOf<PaymentMethod>()
+            val drinkGroups = mutableListOf<FacilityDrinkGroup>()
+            var singleDrinks = emptyList<Drink>()
+
+            for ((fid, result) in optionResults) {
+                if (result !is DomainResult.Success) continue
+                val data = result.data
+                if (payments.isEmpty()) payments += data.payments
+                data.vouchers.forEach { voucherByCode.putIfAbsent(it.code.uppercase(), it) }
+                val name = mergeItems.find { it.facilityId == fid }?.facilityName
+                    ?: _state.value.quote?.facilityName.orEmpty()
+                if (mergeItems.isNotEmpty()) {
+                    drinkGroups += FacilityDrinkGroup(
+                        facilityId = fid,
+                        facilityName = name.ifBlank { fid },
+                        drinks = data.drinks,
+                    )
+                } else {
+                    singleDrinks = data.drinks
+                }
+            }
+
+            val snapshot = guestStore.checkoutSnapshot?.takeIf {
+                it.facilityId == facilityId &&
+                    it.courtId == courtId &&
+                    it.date == date &&
+                    it.time == time &&
+                    it.hours == hours
+            }
+            val method = snapshot?.paymentMethod
+                ?: payments.firstOrNull()?.id
+                ?: "vnpay"
+            _state.update {
+                it.copy(
+                    payments = payments,
+                    vouchers = voucherByCode.values.toList(),
+                    drinks = singleDrinks,
+                    facilityDrinkGroups = drinkGroups,
+                    isMulti = mergeItems.isNotEmpty(),
+                    paymentMethod = method,
+                    drinkQty = snapshot?.drinkQty.orEmpty(),
+                    selectedByScope = snapshot?.selectedByScope.orEmpty(),
+                )
+            }
+            if (snapshot != null) guestStore.clearCheckout()
+            refreshQuote()
         }
     }
 
@@ -156,32 +235,47 @@ class CheckoutViewModel @Inject constructor(
 
     fun onPaymentSelected(id: String) = _state.update { it.copy(paymentMethod = id, error = null) }
 
-    fun onDrinkQty(id: String, qty: Int) {
-        val drink = _state.value.drinks.find { it.id == id } ?: return
+    fun onDrinkQty(id: String, qty: Int, facilityId: String? = null) {
+        val current = _state.value
+        val key = if (current.isMulti && !facilityId.isNullOrBlank()) {
+            drinkQtyKey(facilityId, id)
+        } else {
+            id
+        }
+        val drink = if (current.isMulti && !facilityId.isNullOrBlank()) {
+            current.facilityDrinkGroups
+                .find { it.facilityId == facilityId }
+                ?.drinks
+                ?.find { it.id == id }
+        } else {
+            current.drinks.find { it.id == id }
+        } ?: return
         val next = qty.coerceIn(0, drink.stock.coerceAtMost(MAX_DRINK_QTY))
         idempotencyKey = UUID.randomUUID().toString()
-        _state.update { current ->
-            val map = current.drinkQty.toMutableMap()
-            if (next == 0) map.remove(id) else map[id] = next
-            val newDrinkTotal = current.drinks.sumOf { item -> item.price * (map[item.id] ?: 0) }
+        _state.update { st ->
+            val map = st.drinkQty.toMutableMap()
+            if (next == 0) map.remove(key) else map[key] = next
+            val flatDrinks = optimisticDrinks(st)
+            val flatQty = optimisticDrinkQty(st.copy(drinkQty = map))
+            val newDrinkTotal = flatDrinks.sumOf { item -> item.price * (flatQty[item.id] ?: 0) }
             val pruned = pruneIneligibleSelections(
-                selected = current.selectedByScope,
-                vouchers = current.vouchers,
-                courtPrice = current.quote?.courtPrice ?: 0L,
+                selected = st.selectedByScope,
+                vouchers = st.vouchers,
+                courtPrice = st.quote?.courtPrice ?: 0L,
                 drinkTotal = newDrinkTotal,
-                drinks = current.drinks,
-                drinkQty = map,
+                drinks = flatDrinks,
+                drinkQty = flatQty,
             )
-            val optimistic = current.quote?.let {
+            val optimistic = st.quote?.let {
                 computeOptimisticQuote(
                     quote = it,
-                    drinkQty = map,
-                    drinks = current.drinks,
-                    vouchers = current.vouchers,
+                    drinkQty = flatQty,
+                    drinks = flatDrinks,
+                    vouchers = st.vouchers,
                     selectedByScope = pruned,
                 )
             }
-            current.copy(
+            st.copy(
                 drinkQty = map,
                 quote = optimistic,
                 selectedByScope = pruned,
@@ -189,6 +283,26 @@ class CheckoutViewModel @Inject constructor(
             )
         }
         refreshQuote(background = true)
+    }
+
+    private fun optimisticDrinks(state: CheckoutUiState): List<Drink> {
+        return if (state.isMulti) {
+            state.facilityDrinkGroups.flatMap { group ->
+                group.drinks.map { drink ->
+                    drink.copy(id = drinkQtyKey(group.facilityId, drink.id))
+                }
+            }
+        } else {
+            state.drinks
+        }
+    }
+
+    private fun optimisticDrinkQty(state: CheckoutUiState): Map<String, Int> {
+        return if (state.isMulti) {
+            state.drinkQty
+        } else {
+            state.drinkQty
+        }
     }
 
     fun toggleVoucherInline(voucher: Voucher) {
@@ -201,11 +315,13 @@ class CheckoutViewModel @Inject constructor(
             } else {
                 applyExclusiveSelection(current.selectedByScope, scope, voucher.code)
             }
+            val drinks = optimisticDrinks(current)
+            val qty = optimisticDrinkQty(current)
             val optimistic = current.quote?.let {
                 computeOptimisticQuote(
                     quote = it,
-                    drinkQty = current.drinkQty,
-                    drinks = current.drinks,
+                    drinkQty = qty,
+                    drinks = drinks,
                     vouchers = current.vouchers,
                     selectedByScope = nextSelection,
                 )
@@ -329,7 +445,10 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    /** Order/account vouchers are exclusive; court+drink may stack with each other. */
+    /**
+     * 1 mã / loại. Stack: sân (+ đồ uống) + tài khoản (xài 1 lần).
+     * Voucher hoá đơn đứng một mình.
+     */
     private fun applyExclusiveSelection(
         current: Map<String, String>,
         scope: String,
@@ -338,20 +457,15 @@ class CheckoutViewModel @Inject constructor(
         val next = current.toMutableMap()
         when (scope) {
             "order" -> {
-                next.remove("court")
-                next.remove("drink")
-                next.remove("account")
+                next.clear()
                 next["order"] = code
             }
             "account" -> {
-                next.remove("court")
-                next.remove("drink")
                 next.remove("order")
                 next["account"] = code
             }
             else -> {
                 next.remove("order")
-                next.remove("account")
                 next[scope] = code
             }
         }
@@ -370,8 +484,8 @@ class CheckoutViewModel @Inject constructor(
                 val optimistic = current.quote?.let {
                     computeOptimisticQuote(
                         quote = it,
-                        drinkQty = current.drinkQty,
-                        drinks = current.drinks,
+                        drinkQty = optimisticDrinkQty(current),
+                        drinks = optimisticDrinks(current),
                         vouchers = current.vouchers,
                         selectedByScope = nextSelection,
                     )
@@ -443,8 +557,8 @@ class CheckoutViewModel @Inject constructor(
             val optimistic = current.quote?.let {
                 computeOptimisticQuote(
                     quote = it,
-                    drinkQty = current.drinkQty,
-                    drinks = current.drinks,
+                    drinkQty = optimisticDrinkQty(current),
+                    drinks = optimisticDrinks(current),
                     vouchers = current.vouchers,
                     selectedByScope = emptyMap(),
                 )
@@ -475,6 +589,7 @@ class CheckoutViewModel @Inject constructor(
                             )
                         }
                     } else {
+                        // Cart IDs stay in CartCheckoutSession until VNPay success
                         _state.update { it.copy(submitting = false) }
                         _paymentUrl.emit(url)
                     }
@@ -572,18 +687,54 @@ class CheckoutViewModel @Inject constructor(
         paymentMethod: String?,
         codes: List<String>,
         submitKey: String? = null,
-    ) = BookingDraft(
-        facilityId = facilityId,
-        courtId = courtId,
-        date = date,
-        time = time,
-        hours = hours,
-        voucherCodes = codes,
-        voucherCode = codes.firstOrNull(),
-        paymentMethod = paymentMethod,
-        drinks = _state.value.drinkQty
-            .filter { it.value > 0 }
-            .map { DrinkSelection(drinkId = it.key, qty = it.value) },
-        idempotencyKey = submitKey,
-    )
+    ): BookingDraft {
+        val st = _state.value
+        if (mergeItems.isNotEmpty()) {
+            val items = mergeItems.map { item ->
+                val drinks = st.drinkQty
+                    .filter { (key, qty) ->
+                        qty > 0 && key.startsWith("${item.facilityId}|")
+                    }
+                    .map { (key, qty) ->
+                        DrinkSelection(drinkId = key.substringAfter("|"), qty = qty)
+                    }
+                BookingDraftItem(
+                    facilityId = item.facilityId,
+                    courtId = item.courtId,
+                    date = item.date,
+                    time = item.time.take(5),
+                    hours = item.hours,
+                    drinks = drinks,
+                )
+            }
+            val first = mergeItems.first()
+            return BookingDraft(
+                facilityId = first.facilityId,
+                courtId = first.courtId,
+                date = first.date,
+                time = first.time.take(5),
+                hours = first.hours,
+                voucherCodes = codes,
+                voucherCode = codes.firstOrNull(),
+                paymentMethod = paymentMethod,
+                drinks = emptyList(),
+                idempotencyKey = submitKey,
+                items = items,
+            )
+        }
+        return BookingDraft(
+            facilityId = facilityId,
+            courtId = courtId,
+            date = date,
+            time = time,
+            hours = hours,
+            voucherCodes = codes,
+            voucherCode = codes.firstOrNull(),
+            paymentMethod = paymentMethod,
+            drinks = st.drinkQty
+                .filter { it.value > 0 }
+                .map { DrinkSelection(drinkId = it.key, qty = it.value) },
+            idempotencyKey = submitKey,
+        )
+    }
 }
