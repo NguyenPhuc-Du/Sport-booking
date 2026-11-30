@@ -261,16 +261,23 @@ block script
         parent.appendChild(row);
       }
 
+      function metaNode(parent, label, valueNode) {
+        const row = el("div", "sl-meta-row");
+        row.append(el("span", null, label), valueNode);
+        parent.appendChild(row);
+      }
+
       function sizeBill() {
+        const row = table.querySelector(".sl-row");
         const slot = table.querySelector(".sl-bill-slot");
         const wrap = table.closest(".vc-table-wrap");
         if (!slot || !wrap) return;
         slot.style.height = "auto";
         const bodyH = table.tBodies[0] ? table.tBodies[0].getBoundingClientRect().height : 0;
         const content = slot.firstElementChild;
-        const billH = Math.ceil(
-          (content ? content.getBoundingClientRect().height : slot.scrollHeight) + 24,
-        );
+        const contentH = content ? content.scrollHeight : slot.scrollHeight;
+        const rowH = row ? row.getBoundingClientRect().height : 60;
+        const billH = Math.max(contentH + 36, rowH * 6, 480);
         slot.style.height = billH + "px";
         const extra = Math.max(0, billH - bodyH);
         wrap.style.paddingBottom = extra ? extra + "px" : "";
@@ -296,8 +303,8 @@ block script
         const head = el("div", "sl-side-bill-head");
         const total = el("div", "sl-total");
         total.append(
-          el("span", null, "Số voucher"),
-          el("strong", null, String(item.voucher_count || 0)),
+          el("span", null, "TỔNG SỐ VOUCHER"),
+          el("strong", null, (item.voucher_count || 0) + " voucher"),
         );
         const close = el("button", "sl-bill-close");
         close.type = "button";
@@ -309,26 +316,72 @@ block script
         });
         head.append(total, close);
         root.appendChild(head);
+
+        const venueText = (item.venue_names && item.venue_names.length)
+          ? item.venue_names.join(", ")
+          : (item.venue_name || "Tất cả cơ sở");
+
+        const lineCard = el("div", "sl-side-line");
+        const lineLeft = el("div");
+        const lineName = el("div", "sl-side-line-name", item.name);
+        const lineMeta = el("div", "sl-side-line-meta");
+        lineMeta.innerHTML = `<i class="bi bi-geo-alt"></i> <span>${venueText}</span>`;
+        lineLeft.append(lineName, lineMeta);
+        const lineRight = el("strong", "sz-price", (item.voucher_count || 0) + " mã");
+        lineCard.append(lineLeft, lineRight);
+        root.appendChild(lineCard);
+
         meta(root, "Tên chương trình", item.name);
         if (item.description) meta(root, "Mô tả", item.description);
-        meta(root, "Cơ sở", (item.venue_names && item.venue_names.length ? item.venue_names.join(", ") : item.venue_name));
+        meta(root, "Cơ sở áp dụng", venueText);
         meta(root, "Bắt đầu", item.start_date_display);
         meta(root, "Kết thúc", item.end_date_display);
-        meta(root, "Trạng thái", item.status_label || item.status);
 
-        const voucherBlock = el("div", "vc-voucher-list");
-        voucherBlock.appendChild(el("div", "vc-voucher-list-title", "Danh sách mã voucher"));
+        const statusBadge = el("span", "vc-status vc-status-sm");
+        if (item.status === "expired") {
+          statusBadge.classList.add("vc-status-muted");
+          statusBadge.textContent = "hết hạn";
+        } else if (item.status === "inactive") {
+          statusBadge.classList.add("vc-status-danger");
+          statusBadge.textContent = "tạm ngưng";
+        } else {
+          statusBadge.textContent = "hoạt động";
+        }
+        metaNode(root, "Trạng thái", statusBadge);
+
+        const voucherBlock = el("div", "vc-detail-vouchers");
         const codes = Array.isArray(item.voucher_codes) && item.voucher_codes.length
           ? item.voucher_codes
           : (Array.isArray(item.voucher_names) ? item.voucher_names : []);
+        const titleNode = el("div", "vc-detail-vouchers-title");
+        titleNode.innerHTML = `<i class="bi bi-ticket-perforated"></i> Danh sách mã voucher (${codes.length})`;
+        voucherBlock.appendChild(titleNode);
+
         if (!codes.length) {
-          voucherBlock.appendChild(el("p", "sz-muted", "Chưa có voucher"));
+          voucherBlock.appendChild(el("p", "sz-muted", "Chưa có voucher trong chương trình này"));
         } else {
-          const ul = el("ul", "vc-voucher-list-ul");
-          codes.forEach((code) => ul.appendChild(el("li", null, code)));
-          voucherBlock.appendChild(ul);
+          const chips = el("div", "vc-detail-chips");
+          codes.forEach((code) => {
+            const chip = el("span", "vc-detail-chip");
+            chip.innerHTML = `<i class="bi bi-ticket-perforated"></i> ${code}`;
+            chips.appendChild(chip);
+          });
+          voucherBlock.appendChild(chips);
         }
         root.appendChild(voucherBlock);
+
+        const actions = el("div", "vc-detail-actions");
+        const btnVoucher = el("a", "vc-panel-btn vc-panel-btn-primary");
+        btnVoucher.href = item.voucherUrl;
+        btnVoucher.innerHTML = `<i class="bi bi-ticket-detailed"></i> Quản lý voucher (${item.voucher_count || 0})`;
+
+        const btnEdit = el("a", "vc-panel-btn");
+        btnEdit.href = item.editUrl;
+        btnEdit.innerHTML = `<i class="bi bi-pencil-square"></i> Chỉnh sửa chương trình`;
+
+        actions.append(btnVoucher, btnEdit);
+        root.appendChild(actions);
+
         return root;
       }
 
