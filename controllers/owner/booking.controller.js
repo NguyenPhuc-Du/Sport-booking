@@ -93,7 +93,12 @@ module.exports.bookingPdf = async (req, res) => {
   const head = rows[0];
   const customerName = head.customerName || head.guestName || "";
   const customerPhone = head.customerPhone || head.guestPhone || "";
-  if (rows.length === 1) {
+  const mergedItems =
+    rows.length === 1 && Array.isArray(head.items) && head.items.length > 1
+      ? head.items
+      : null;
+
+  if (rows.length === 1 && !mergedItems) {
     const booking = head;
     const drinks = booking.drinks || [];
     const subtotals = [["Tiền sân", formatCurrency(booking.courtPrice)]];
@@ -124,12 +129,38 @@ module.exports.bookingPdf = async (req, res) => {
     return;
   }
 
-  const courtPrice = rows.reduce((sum, row) => sum + (Number(row.courtPrice) || 0), 0);
-  const discount = rows.reduce((sum, row) => sum + (Number(row.discount) || 0), 0);
-  const amount = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  const venues = [...new Set(rows.map((row) => row.facilityName).filter(Boolean))].join(", ");
+  const courtLines = mergedItems
+    ? mergedItems.map((item) => ({
+        name: `${item.facilityName || head.facilityName || ""} — ${item.courtName || ""} (${item.timeStart || ""} - ${item.timeEnd || ""})`.trim(),
+        qty: 1,
+        amount: formatCurrency(item.courtPrice || 0),
+      }))
+    : rows.map((row) => ({
+        name: `${row.facilityName} — ${row.courtName} (${row.timeStart} - ${row.timeEnd})`,
+        qty: 1,
+        amount: formatCurrency(row.courtPrice),
+      }));
+  const courtPrice = mergedItems
+    ? Number(head.courtPrice || 0)
+    : rows.reduce((sum, row) => sum + (Number(row.courtPrice) || 0), 0);
+  const discount = mergedItems
+    ? Number(head.discount || 0)
+    : rows.reduce((sum, row) => sum + (Number(row.discount) || 0), 0);
+  const amount = mergedItems
+    ? Number(head.amount || 0)
+    : rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const venues = [
+    ...new Set(
+      (mergedItems || rows)
+        .map((row) => row.facilityName || head.facilityName)
+        .filter(Boolean),
+    ),
+  ].join(", ");
   const subtotals = [["Tiền sân", formatCurrency(courtPrice)]];
   if (discount > 0) subtotals.push(["Giảm giá", "− " + formatCurrency(discount)]);
+  if (mergedItems && Number(head.drinkTotal) > 0) {
+    subtotals.push(["Tiền nước", formatCurrency(head.drinkTotal)]);
+  }
   exportReceiptPdf(res, `${head.billCode || head.code}.pdf`, {
     title: "Phiếu đặt sân",
     info: [
@@ -138,14 +169,10 @@ module.exports.bookingPdf = async (req, res) => {
       ["Số điện thoại", customerPhone],
       ["Cơ sở", venues],
       ["Ngày", vnDate(head.date) || head.date],
-      ["Số sân", String(rows.length)],
+      ["Số sân", String(courtLines.length)],
     ],
     itemsTitle: "Các sân trong bill",
-    items: rows.map((row) => ({
-      name: `${row.facilityName} — ${row.courtName} (${row.timeStart} - ${row.timeEnd})`,
-      qty: 1,
-      amount: formatCurrency(row.courtPrice),
-    })),
+    items: courtLines,
     subtotals,
     totalLabel: "Tổng bill",
     total: formatCurrency(amount),

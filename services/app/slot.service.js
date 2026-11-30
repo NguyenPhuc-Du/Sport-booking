@@ -10,15 +10,54 @@ const cache = require("../../helpers/memory-cache");
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 const PRICE_TTL = 60 * 1000;
 
+/**
+ * Chuẩn hoá giờ về HH:mm. Hỗ trợ "8:30", "08:30:00", ISO date.
+ * Trả null nếu không parse được.
+ */
+function parseClock(raw) {
+  if (raw == null || raw === "") return null;
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: TIME_ZONE,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(raw);
+    const hour = parts.find((p) => p.type === "hour")?.value;
+    const minute = parts.find((p) => p.type === "minute")?.value;
+    if (hour != null && minute != null) return `${hour}:${minute}`;
+  }
+  const text = String(raw).trim();
+  const match = text.match(/(?:T|\s|^)(\d{1,2}):(\d{2})(?::\d{2})?/);
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
 function toMinutes(hhmm) {
-  const [h, m] = hhmm.split(":").map(Number);
+  const clock = parseClock(hhmm) || "00:00";
+  const [h, m] = clock.split(":").map(Number);
   return h * 60 + m;
 }
 
 function fromMinutes(mins) {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
+  const safe = ((Number(mins) % (24 * 60)) + 24 * 60) % (24 * 60);
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** Khung đặt sân luôn theo giờ chẵn (…:00). */
+function hourFloorMinutes(mins) {
+  return Math.floor(mins / 60) * 60;
+}
+
+function hourCeilMinutes(mins) {
+  return Math.ceil(mins / 60) * 60;
 }
 
 function nowInVietnam() {
@@ -91,16 +130,54 @@ async function expireStablePending() {
   );
 }
 
+function lineIsPast(line, now, fallbackDate, fallbackEnd) {
+  const date = line.date || fallbackDate;
+  const timeEnd = line.timeEnd || fallbackEnd;
+  if (!date || !timeEnd) return false;
+  return date < now.date || (date === now.date && timeEnd <= now.time);
+}
+
 async function completePastBookings(filter = {}) {
   const now = nowInVietnam();
+  // Đơn 1 sân / legacy: dùng date + timeEnd top-level
   await Booking.updateMany(
     {
       ...filter,
       status: "upcoming",
-      $or: [{ date: { $lt: now.date } }, { date: now.date, timeEnd: { $lte: now.time } }],
+      $or: [{ items: { $exists: false } }, { items: { $size: 0 } }, { items: { $size: 1 } }],
+      $and: [
+        {
+          $or: [
+            { date: { $lt: now.date } },
+            { date: now.date, timeEnd: { $lte: now.time } },
+          ],
+        },
+      ],
     },
-    { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } }
+    { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } },
   );
+
+  // Đơn gộp nhiều sân: chỉ hoàn thành khi MỌI item đã qua giờ kết thúc
+  const multi = await Booking.find({
+    ...filter,
+    status: "upcoming",
+    "items.1": { $exists: true },
+  })
+    .select("_id items date timeEnd")
+    .lean();
+  const doneIds = multi
+    .filter((booking) =>
+      (booking.items || []).every((line) =>
+        lineIsPast(line, now, booking.date, booking.timeEnd),
+      ),
+    )
+    .map((booking) => booking._id);
+  if (doneIds.length) {
+    await Booking.updateMany(
+      { _id: { $in: doneIds } },
+      { $set: { status: "completed", statusLabel: "HOÀN THÀNH" } },
+    );
+  }
 }
 
 async function takenStarts(courtId, date) {
@@ -148,8 +225,9 @@ async function takenStarts(courtId, date) {
 }
 
 async function buildSlots(venue, courtId, date) {
-  let start = toMinutes(venue.open_time || "06:00");
-  const end = toMinutes(venue.close_time || "22:00");
+  // Snap về giờ chẵn để tránh slot lẻ kiểu 08:34 khi open_time nhập sai / type=time
+  let start = hourFloorMinutes(toMinutes(parseClock(venue.open_time) || "06:00"));
+  const end = hourCeilMinutes(toMinutes(parseClock(venue.close_time) || "22:00"));
   const now = nowInVietnam();
   const nowMinutes = toMinutes(now.time);
 
@@ -528,6 +606,8 @@ module.exports = {
   findSlot,
   quotePrice,
   fromMinutes,
+  toMinutes,
+  parseClock,
   nowInVietnam,
   expireStablePending,
   completePastBookings,

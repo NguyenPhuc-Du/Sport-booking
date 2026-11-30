@@ -127,6 +127,19 @@ fun BookingQuoteDto.toDomain() = BookingQuote(
     items = items.orEmpty().map { it.toDomain() },
 )
 
+fun BookingItemDto.toDomain() = com.sportbooking.domain.model.BookingItem(
+    facilityId = facilityId.orEmpty(),
+    facilityName = facilityName.orEmpty(),
+    courtId = courtId.orEmpty(),
+    courtName = courtName.orEmpty(),
+    date = date.orEmpty(),
+    time = time.orEmpty(),
+    hours = hours ?: 1,
+    courtPrice = courtPrice ?: 0,
+    drinkTotal = drinkTotal ?: 0,
+    drinks = drinks.orEmpty().map { it.toDomain() },
+)
+
 fun BookingDto.toDomain() = Booking(
     code, status, statusLabel, facilityId, facilityName, courtId, courtName,
     date, time, courtPrice, discount, amount, voucherCode, paymentMethod, bookedAt,
@@ -138,6 +151,7 @@ fun BookingDto.toDomain() = Booking(
     refundPercent = refundPercent ?: 0,
     refundStatus = refundStatus ?: "none",
     review = review?.let { BookingReviewSummary(it.id, it.rating, it.text) },
+    items = items.orEmpty().map { it.toDomain() },
 )
 
 fun BookingPageDto.toDomain() = BookingPage(

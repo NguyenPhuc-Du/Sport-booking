@@ -228,6 +228,19 @@ data class BookingReviewSummaryDto(
     val text: String,
 )
 
+data class BookingItemDto(
+    val facilityId: String? = null,
+    val facilityName: String? = null,
+    val courtId: String? = null,
+    val courtName: String? = null,
+    val date: String? = null,
+    val time: String? = null,
+    val hours: Int? = null,
+    val courtPrice: Long? = null,
+    val drinkTotal: Long? = null,
+    val drinks: List<DrinkLineDto>? = null,
+)
+
 data class BookingDto(
     val code: String,
     val status: String,
@@ -252,6 +265,7 @@ data class BookingDto(
     val refundPercent: Int? = null,
     val refundStatus: String? = null,
     val review: BookingReviewSummaryDto? = null,
+    val items: List<BookingItemDto>? = null,
 )
 
 data class BookingCountsDto(

@@ -157,6 +157,7 @@
     <string name="bookings_refund_pending">Đang xử lý hoàn</string>
     <string name="bookings_refund_completed">Đã hoàn tiền</string>
     <string name="bookings_code_label">Mã: %1$s</string>
+    <string name="bookings_multi_count">Đơn gộp · %1$d sân</string>
     <string name="bookings_total_label">Tổng thanh toán</string>
 
     <!-- Profile Screen -->

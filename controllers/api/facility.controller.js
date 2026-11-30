@@ -64,6 +64,7 @@ module.exports.checkoutOptions = async (req, res) => {
       await facilityService.listCheckoutOptions(
         req.query.facilityId,
         req.query.courtId || null,
+        req.user?._id || null,
       ),
     );
   } catch (error) {

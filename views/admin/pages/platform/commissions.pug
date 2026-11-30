@@ -483,6 +483,101 @@ block main
           strong= q ? "Không tìm thấy chủ sân khớp từ khóa" : "Không có chủ sân phát sinh trong kỳ này"
           p= q ? "Xóa chữ tìm rồi bấm Xem kỳ." : "Chọn kỳ trước hoặc đổi khoảng ngày, rồi bấm Xem kỳ."
 
+    section.hh-card.is-block.po-section
+      .po-head
+        div
+          p.hh-kicker Giải ngân
+          h2.sz-panel-title Phiếu giải ngân
+          p.sz-panel-sub Lịch sử đối soát và xác nhận chuyển khoản cho chủ sân
+        span.po-count #{payouts ? payouts.length : 0} phiếu
+      if payouts && payouts.length
+        .po-list
+          each p in payouts
+            -
+              const badgeClass = p.status === "paid"
+                ? "is-du"
+                : (p.status === "failed" ? "is-no" : (p.status === "processing" ? "is-cho" : "is-cho"))
+              const cardClass = p.status === "paid"
+                ? "is-paid"
+                : (p.status === "failed" ? "is-failed" : (p.status === "processing" ? "is-processing" : "is-pending"))
+            article.po-card(class=cardClass)
+              .po-card-top
+                .po-id
+                  code.po-code= p.code
+                  span.po-when= p.createdAtLabel
+                span.hh-badge(class=badgeClass)= p.statusLabel
+              .po-card-main
+                .po-who
+                  .hh-person
+                    span.hh-avatar(aria-hidden="true")= chuCai(p.ownerName)
+                    span
+                      strong= p.ownerName
+                      if p.bankName || p.accountNumber
+                        small.hh-quiet
+                          if p.bankName
+                            span.po-bank-tag= p.bankName
+                          if p.accountNumber
+                            |  · #{p.accountNumber}
+                          if p.accountName
+                            |  · #{p.accountName}
+                      else
+                        small.hh-quiet= p.bankText
+                  p.po-period= p.periodLabel
+                  if p.note
+                    p.po-note= p.note
+                .po-money
+                  .po-money-row
+                    span Online
+                    strong= p.grossOnlineLabel
+                  .po-money-row.is-minus
+                    span Phí sàn
+                    strong -#{p.onlineFeeLabel}
+                  .po-money-row(class=p.cashDebt > 0 ? "is-minus" : "")
+                    span Cấn trừ TM
+                    strong= p.cashDebt > 0 ? `-${p.cashDebtLabel}` : "0 ₫"
+                  .po-money-row.is-net
+                    span Thực chuyển
+                    strong= p.netPayoutLabel
+              .po-card-actions
+                if p.status === "paid"
+                  if p.transferRef
+                    .po-unc
+                      span.po-unc-label UNC
+                      code= p.transferRef
+                      if p.paidAtLabel
+                        span.po-when= p.paidAtLabel
+                  form.po-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
+                    input(type="hidden" name="_csrf" value=csrfToken || "")
+                    input(type="hidden" name="status" value="pending")
+                    input(type="hidden" name="note" value=(p.note || "Mở lại phiếu để xử lý lại"))
+                    button.hh-btn.is-ghost(type="submit" onclick="return confirm('Mở lại phiếu này về trạng thái chờ giải ngân?')") Mở lại
+                else if p.status === "failed"
+                  form.po-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
+                    input(type="hidden" name="_csrf" value=csrfToken || "")
+                    input(type="hidden" name="status" value="pending")
+                    button.hh-btn.is-primary(type="submit") Mở lại phiếu
+                else
+                  form.po-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
+                    input(type="hidden" name="_csrf" value=csrfToken || "")
+                    input(type="hidden" name="status" value="paid")
+                    .po-form-fields
+                      label.po-field
+                        span Mã UNC
+                        input(type="text" name="transferRef" value=p.transferRef || "" placeholder="Nhập mã giao dịch ngân hàng" autocomplete="off")
+                      label.po-field
+                        span Ghi chú
+                        input(type="text" name="note" value=p.note || "" placeholder="Tuỳ chọn" autocomplete="off")
+                    .po-form-btns
+                      if p.netPayout > 0
+                        button.hh-btn.is-primary(type="submit" onclick="this.form.status.value='paid'") Đã chuyển
+                        button.hh-btn.is-ghost(type="submit" onclick="this.form.status.value='processing'") Đang xử lý
+                      button.hh-btn.is-ghost(type="submit" onclick="this.form.status.value='failed'") Thất bại
+      else
+        .hh-empty
+          i.bi.bi-wallet2(aria-hidden="true")
+          strong Chưa có phiếu giải ngân
+          p Sau khi chốt kỳ đối soát, phiếu sẽ hiện tại đây để xác nhận chuyển khoản.
+
     dialog.hh-confirm#ds-confirm(aria-labelledby="ds-confirm-title")
       h2#ds-confirm-title(data-ds-title) Xác nhận
       dl.ds-tom(data-ds-body)

@@ -188,7 +188,7 @@ async function getVenueAndCourt(facilityId, courtId) {
   return { venue, court };
 }
 
-async function listCheckoutOptions(facilityId, courtId = null) {
+async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
   if (!facilityId || !mongoose.Types.ObjectId.isValid(facilityId)) {
     const err = new Error("Thiếu cơ sở");
     err.status = 400;
@@ -204,7 +204,8 @@ async function listCheckoutOptions(facilityId, courtId = null) {
   const [vouchers, drinks] = await Promise.all([
     Voucher.find({
       deleted: false,
-      status: "active",
+      // Không lấy inactive; expired nhưng còn hạn+còn lượt vẫn hiện (lệch sync sau gia hạn)
+      status: { $ne: "inactive" },
       $or: [
         { venue_ids: facilityId },
         { venue_id: facilityId },
@@ -212,15 +213,17 @@ async function listCheckoutOptions(facilityId, courtId = null) {
       ],
       start_date: { $lte: now },
       end_date: { $gte: now },
+      $expr: { $lt: ["$used_count", "$quantity"] },
     })
       .select(
-        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids court_ids",
+        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids court_ids redeemed_user_ids",
       )
       .lean(),
     drinkService.listForVenue(facilityId),
   ]);
 
   const venueDrinkIds = new Set((drinks || []).map((d) => String(d.id)));
+  const uid = userId ? String(userId) : "";
 
   const scopeLabel = {
     court: "tiền sân",
@@ -237,6 +240,10 @@ async function listCheckoutOptions(facilityId, courtId = null) {
   const selectedCourtId = courtId ? String(courtId) : "";
   const visibleVouchers = vouchers.filter((v) => {
     if ((v.apply_scope || "court") === "drink") return false;
+    if ((v.apply_scope || "court") === "account" && uid) {
+      const redeemed = (v.redeemed_user_ids || []).map(String);
+      if (redeemed.includes(uid)) return false;
+    }
     const scopedCourts = Array.isArray(v.court_ids)
       ? v.court_ids.map(String).filter(Boolean)
       : [];
