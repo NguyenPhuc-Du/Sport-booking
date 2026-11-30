@@ -6,50 +6,32 @@
     if (!searchInput || !clearSearchBtn) return;
     const hasValue = searchInput.value.trim().length > 0;
     clearSearchBtn.hidden = !hasValue;
-    const kbd = searchInput.parentElement.querySelector("kbd");
+    const kbd = searchInput.parentElement.querySelector("kbd:not(.gd-enter)");
     if (kbd) kbd.hidden = hasValue;
   }
   if (searchInput && clearSearchBtn) {
     searchInput.addEventListener("input", updateClearVisibility);
     clearSearchBtn.addEventListener("click", () => {
-      clearTimeout(searchTimer);
       const url = new URL(window.location.href);
       url.searchParams.delete("q");
       url.searchParams.delete("page");
       window.location.href = url.pathname + url.search;
     });
   }
-  let searchTimer = 0;
   const toolbarForm = document.querySelector(".ad-toolbar");
-  if (searchInput && document.querySelector("[data-mo-bo-loc]")) {
-    searchInput.addEventListener("input", () => {
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => {
-        const url = new URL(window.location.href);
-        const q = searchInput.value.trim();
-        const current = url.searchParams.get("q") || "";
-        if (q === current) return;
-        if (q) url.searchParams.set("q", q);
-        else url.searchParams.delete("q");
-        url.searchParams.delete("page");
-        window.location.href = url.pathname + url.search;
-      }, 400);
+  if (searchInput && toolbarForm && document.querySelector("[data-mo-bo-loc]")) {
+    toolbarForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const url = new URL(window.location.href);
+      const q = searchInput.value.trim();
+      if (q) url.searchParams.set("q", q);
+      else url.searchParams.delete("q");
+      const status = toolbarForm.querySelector("[name=status]");
+      if (status && status.value) url.searchParams.set("status", status.value);
+      else url.searchParams.delete("status");
+      url.searchParams.delete("page");
+      window.location.href = url.pathname + url.search;
     });
-    if (toolbarForm) {
-      toolbarForm.addEventListener("submit", (event) => {
-        event.preventDefault();
-        clearTimeout(searchTimer);
-        const url = new URL(window.location.href);
-        const q = searchInput.value.trim();
-        if (q) url.searchParams.set("q", q);
-        else url.searchParams.delete("q");
-        const status = toolbarForm.querySelector("[name=status]");
-        if (status && status.value) url.searchParams.set("status", status.value);
-        else url.searchParams.delete("status");
-        url.searchParams.delete("page");
-        window.location.href = url.pathname + url.search;
-      });
-    }
   }
   document.addEventListener("keydown", (event) => {
     if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;

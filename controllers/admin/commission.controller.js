@@ -48,18 +48,33 @@ const index = asyncHandler(async (req, res) => {
     commission.page(req.query),
     tab === "cau-hinh" ? rate.getRateConfigTable(req.query) : null,
   ]);
+  const tuKhoa = String(req.query.q || "").trim().toLowerCase();
+  const danhSach =
+    tab === "cau-hinh" || !tuKhoa
+      ? data.rows
+      : data.rows.filter((row) => {
+          const ten = String(row.ownerName || "").toLowerCase();
+          const email = String(row.ownerEmail || "").toLowerCase();
+          return ten.includes(tuKhoa) || email.includes(tuKhoa);
+        });
   const tong = summarizePeriodTotals(data.rows);
   const pagination = attachPaginationLinks(
-    paginateArray(data.rows, req.query.page, req.query.pageSize),
+    paginateArray(danhSach, req.query.page, req.query.pageSize),
     "/admin/commissions",
     {
       from: data.period.fromInput,
       to: data.period.toInput,
       cycle: data.period.cycle,
       pageSize: req.query.pageSize || "",
+      q: req.query.q || "",
     },
   );
   const loc = cauHinh ? rate.filterRateConfigTable(cauHinh, req.query) : null;
+  const chon = String(req.query.chon || "");
+  const selectedRow =
+    pagination.items.find((item) => String(item.ownerId) === chon) ||
+    pagination.items[0] ||
+    null;
   res.render("admin/pages/platform/commissions", {
     pageTitle: "Hoa hồng và đối soát",
     activeMenu: "commissions",
@@ -69,6 +84,8 @@ const index = asyncHandler(async (req, res) => {
     tong,
     rows: pagination.items,
     pagination,
+    chon: selectedRow ? String(selectedRow.ownerId) : "",
+    selectedRow,
     phanChu: loc ? loc.phanChu : null,
     phanLog: loc ? loc.phanLog : null,
     coLocChu: loc ? loc.coLocChu : false,
