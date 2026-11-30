@@ -2,7 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130g")
+  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130i")
 
 block main
   +alert-success(5000)
@@ -53,7 +53,7 @@ block main
     #pickBar.sz-pick-bar(data-allowed=(walkIn.allowed ? "true" : "false") data-reason=walkIn.reason || "")
       div
         strong#pickTitle.sz-pick-title Chọn ô giờ trên sơ đồ
-        p#pickHint.sz-pick-hint(aria-live="polite") Có thể chọn nhiều sân. Trên mỗi sân các ô phải liền nhau. Mỗi sân tạo một bill riêng.
+        p#pickHint.sz-pick-hint(aria-live="polite") Có thể chọn nhiều sân, nhiều cơ sở. Tất cả được gộp thành 1 bill.
       .sz-pick-actions
         button#pickClear.sz-pick-clear(type="button") Bỏ chọn
         button#pickBook.sz-btn.sz-btn-green.sz-pick-book(type="button" disabled) Đặt các sân đã chọn
@@ -97,6 +97,9 @@ block main
                     data-date=slot.date
                     data-start=slot.start
                     data-amount=slot.amount
+                    data-bill-code=slot.billCode
+                    data-bill-count=slot.billCount
+                    data-bill-amount=slot.billAmount
                     title="Đã có người đặt"
                     aria-label=`Đã có người đặt: ${slot.name}, ${h}:00`
                   )
@@ -184,7 +187,7 @@ block main
             select#walkInPay.bk-walkin-input(name="paymentMethod")
               option(value="cash") Tiền mặt tại quầy
               option(value="vnpay") Chuyển khoản QR
-        .bk-walkin-grid
+        .bk-walkin-grid#walkInVoucherBox
           .bk-walkin-field
             label.bk-walkin-label(for="walkInVoucherCourt") Voucher tiền sân
             select#walkInVoucherCourt.bk-walkin-input(name="voucherCourt")
@@ -193,7 +196,7 @@ block main
             label.bk-walkin-label(for="walkInVoucherOrder") Voucher hoá đơn
             select#walkInVoucherOrder.bk-walkin-input(name="voucherOrder")
               option(value="") Không dùng
-        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn. Khi đặt nhiều sân, voucher tính riêng trên từng bill.
+        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một voucher. Nếu mã áp dụng cho một sân trong bill, giảm giá tính trên tổng bill.
         .bk-walkin-foot
           button.bk-walkin-cancel(type="button" data-close-walkin="true") Hủy
           button.sz-btn.sz-btn-green.bk-walkin-submit(type="submit" disabled=!walkIn.allowed) Xác nhận đặt sân
@@ -201,4 +204,4 @@ block main
 block script
   script#walkInPriceRules(type="application/json")!= JSON.stringify(priceRules || [])
   script#walkInVouchers(type="application/json")!= JSON.stringify(vouchers || [])
-  script(src="/admin/js/bookings.js?v=20261130g")
+  script(src="/admin/js/bookings.js?v=20261130j")

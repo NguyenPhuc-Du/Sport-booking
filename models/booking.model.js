@@ -6,6 +6,7 @@ const bookingSchema = new mongoose.Schema(
     guestName: { type: String, default: "" },
     guestPhone: { type: String, default: "" },
     code: { type: String, required: true, unique: true, index: true },
+    billCode: { type: String, default: "", index: true },
     status: {
       type: String,
       enum: ["pending_payment", "upcoming", "completed", "cancelled"],
