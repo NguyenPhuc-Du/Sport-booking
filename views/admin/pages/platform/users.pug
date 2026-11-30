@@ -13,8 +13,8 @@ block main
     if can("user:create")
       button.sz-btn.sz-btn-green(type="button" data-open="dialog-create") Thêm tài khoản mới
 
-  form.pf-filters(method="get" action="/admin/users")
-    input.sz-input(type="search" name="q" value=q placeholder="Tìm theo tên, email hoặc số điện thoại")
+  form.pf-filters(method="get" action="/admin/users" data-tim-nhap data-keep-label)
+    input.sz-input(type="search" name="q" value=q placeholder="Tìm theo tên, email hoặc số điện thoại" data-tim-o)
     select.sz-select(name="role")
       option(value="" selected=!role) Tất cả vai trò
       each item in roles
@@ -23,7 +23,7 @@ block main
       option(value="" selected=!status) Tất cả trạng thái
       each item in statuses
         option(value=item.code selected=status === item.code)= item.label
-    button.sz-btn.sz-btn-dark(type="submit") Lọc
+    button.sz-btn.sz-btn-dark(type="submit" data-tim-nut) Tìm kiếm
     a.sz-btn(href="/admin/users") Xóa lọc
 
   section.sz-card.sz-panel
@@ -157,3 +157,6 @@ block main
       .pf-dialog-actions
         button.sz-btn(type="button" data-close) Hủy
         button.sz-btn.sz-btn-green(type="submit") Tạo tài khoản
+
+block script
+  script(src="/admin/js/search-input.js" defer)

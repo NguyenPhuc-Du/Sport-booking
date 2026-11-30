@@ -4,33 +4,35 @@ const { downloadExcel } = require("../../helpers/excel-export");
 const { exportReceiptPdf, formatCurrency } = require("../../helpers/pdf-receipt");
 
 const index = asyncHandler(async (req, res) => {
-  const [data, phu] = await Promise.all([
-    payment.listPayments({
-      q: req.query.q,
-      from: req.query.from,
-      to: req.query.to,
-      page: req.query.page,
-      pageSize: req.query.pageSize,
-      owner: req.query.owner,
-      hinhThuc: req.query.hinhThuc,
-      soTu: req.query.soTu,
-      soDen: req.query.soDen,
-      sort: req.query.sort,
-      dir: req.query.dir,
-      t1: req.query.t1,
-      o1: req.query.o1,
-      v1: req.query.v1,
-      t2: req.query.t2,
-      o2: req.query.o2,
-      v2: req.query.v2,
-      l2: req.query.l2,
-    }),
-    payment.getPaymentById(req.query.chon),
-  ]);
+  const data = await payment.listPayments({
+    q: req.query.q,
+    from: req.query.from,
+    to: req.query.to,
+    page: req.query.page,
+    pageSize: req.query.pageSize,
+    owner: req.query.owner,
+    hinhThuc: req.query.hinhThuc,
+    soTu: req.query.soTu,
+    soDen: req.query.soDen,
+    sort: req.query.sort,
+    dir: req.query.dir,
+    t1: req.query.t1,
+    o1: req.query.o1,
+    v1: req.query.v1,
+    t2: req.query.t2,
+    o2: req.query.o2,
+    v2: req.query.v2,
+    l2: req.query.l2,
+  });
+  let chon = String(req.query.chon || "");
+  if (!chon && data.items && data.items.length) {
+    chon = String(data.items[0].id);
+  }
+  const phu = chon ? await payment.getPaymentById(chon) : null;
   res.render("admin/pages/platform/payments", {
     pageTitle: "Giao dịch thanh toán",
     phu,
-    chon: String(req.query.chon || ""),
+    chon: phu ? String(phu.id) : chon,
     ...data,
   });
 });

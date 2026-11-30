@@ -44,11 +44,17 @@ module.exports.index = async (req, res) => {
 
 module.exports.create = async (req, res) => {
   try {
-    const booking = await bookingService.createWalkIn(res.locals.user.id, req.body);
-    const saved = Number(booking && booking.discount) || 0;
-    req.flash("success", saved
-      ? `Đặt sân tại quầy thành công, đã giảm ${saved.toLocaleString("vi-VN")}đ`
-      : "Đặt sân tại quầy thành công");
+    const created = await bookingService.createWalkIn(res.locals.user.id, req.body);
+    const bookings = Array.isArray(created) ? created : [created];
+    const saved = bookings.reduce((sum, booking) => sum + (Number(booking && booking.discount) || 0), 0);
+    const count = bookings.length;
+    const discountText = saved ? `, đã giảm ${saved.toLocaleString("vi-VN")}đ` : "";
+    req.flash(
+      "success",
+      count > 1
+        ? `Đã tạo 1 bill gồm ${count} sân${discountText}`
+        : `Đặt sân tại quầy thành công${discountText}`,
+    );
   } catch (error) {
     req.flash("error", error.message || "Đặt sân thất bại");
   }
@@ -67,7 +73,8 @@ module.exports.list = async (req, res) => {
 module.exports.exportList = async (req, res) => {
   const rows = await bookingService.listBookingsForExport(res.locals.user.id, req.query);
   await downloadExcel(res, "dat-san.xlsx", [
-    { header: "Mã đơn", key: "code", width: 22 },
+    { header: "Mã bill", key: "billCode", width: 22 },
+    { header: "Mã sân", key: "code", width: 22 },
     { header: "Ngày", key: "date", width: 14 },
     { header: "Giờ", key: "time", width: 16 },
     { header: "Khách", key: "name", width: 24 },
@@ -80,35 +87,68 @@ module.exports.exportList = async (req, res) => {
 };
 
 module.exports.bookingPdf = async (req, res) => {
-  const booking = await bookingService.findOwnedByCode(res.locals.user.id, req.params.code);
-  if (!booking) return res.status(404).type("text/plain").send("Không thấy đơn đặt sân");
+  const rows = await bookingService.findBill(res.locals.user.id, req.params.code);
+  if (!rows.length) return res.status(404).type("text/plain").send("Không thấy đơn đặt sân");
 
-  const drinks = booking.drinks || [];
-  const subtotals = [["Tiền sân", formatCurrency(booking.courtPrice)]];
-  if (Number(booking.discount) > 0) subtotals.push(["Giảm giá", "− " + formatCurrency(booking.discount)]);
-  if (drinks.length) subtotals.push(["Tiền nước", formatCurrency(booking.drinkTotal)]);
+  const head = rows[0];
+  const customerName = head.customerName || head.guestName || "";
+  const customerPhone = head.customerPhone || head.guestPhone || "";
+  if (rows.length === 1) {
+    const booking = head;
+    const drinks = booking.drinks || [];
+    const subtotals = [["Tiền sân", formatCurrency(booking.courtPrice)]];
+    if (Number(booking.discount) > 0) subtotals.push(["Giảm giá", "− " + formatCurrency(booking.discount)]);
+    if (drinks.length) subtotals.push(["Tiền nước", formatCurrency(booking.drinkTotal)]);
+    exportReceiptPdf(res, `${booking.code}.pdf`, {
+      title: "Phiếu đặt sân",
+      info: [
+        ["Mã đơn", booking.code],
+        ["Khách", customerName],
+        ["Số điện thoại", customerPhone],
+        ["Cơ sở", booking.facilityName],
+        ["Sân", booking.courtName],
+        ["Ngày", vnDate(booking.date) || booking.date],
+        ["Giờ", `${booking.timeStart} - ${booking.timeEnd}`],
+        ["Trạng thái", bookingService.STATUS_LABEL[booking.status] || booking.statusLabel || booking.status],
+      ],
+      itemsTitle: drinks.length ? "Đồ uống" : undefined,
+      items: drinks.length ? drinks.map((line) => ({
+        name: line.name,
+        qty: line.qty,
+        amount: formatCurrency((Number(line.price) || 0) * (Number(line.qty) || 0)),
+      })) : undefined,
+      subtotals,
+      totalLabel: "Tổng tiền",
+      total: formatCurrency(booking.amount),
+    });
+    return;
+  }
 
-  exportReceiptPdf(res, `${booking.code}.pdf`, {
+  const courtPrice = rows.reduce((sum, row) => sum + (Number(row.courtPrice) || 0), 0);
+  const discount = rows.reduce((sum, row) => sum + (Number(row.discount) || 0), 0);
+  const amount = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const venues = [...new Set(rows.map((row) => row.facilityName).filter(Boolean))].join(", ");
+  const subtotals = [["Tiền sân", formatCurrency(courtPrice)]];
+  if (discount > 0) subtotals.push(["Giảm giá", "− " + formatCurrency(discount)]);
+  exportReceiptPdf(res, `${head.billCode || head.code}.pdf`, {
     title: "Phiếu đặt sân",
     info: [
-      ["Mã đơn", booking.code],
-      ["Khách", booking.customerName],
-      ["Số điện thoại", booking.customerPhone],
-      ["Cơ sở", booking.facilityName],
-      ["Sân", booking.courtName],
-      ["Ngày", vnDate(booking.date) || booking.date],
-      ["Giờ", `${booking.timeStart} - ${booking.timeEnd}`],
-      ["Trạng thái", bookingService.STATUS_LABEL[booking.status] || booking.statusLabel || booking.status],
+      ["Mã bill", head.billCode || head.code],
+      ["Khách", customerName],
+      ["Số điện thoại", customerPhone],
+      ["Cơ sở", venues],
+      ["Ngày", vnDate(head.date) || head.date],
+      ["Số sân", String(rows.length)],
     ],
-    itemsTitle: drinks.length ? "Đồ uống" : undefined,
-    items: drinks.length ? drinks.map((line) => ({
-      name: line.name,
-      qty: line.qty,
-      amount: formatCurrency((Number(line.price) || 0) * (Number(line.qty) || 0)),
-    })) : undefined,
+    itemsTitle: "Các sân trong bill",
+    items: rows.map((row) => ({
+      name: `${row.facilityName} — ${row.courtName} (${row.timeStart} - ${row.timeEnd})`,
+      qty: 1,
+      amount: formatCurrency(row.courtPrice),
+    })),
     subtotals,
-    totalLabel: "Tổng tiền",
-    total: formatCurrency(booking.amount),
+    totalLabel: "Tổng bill",
+    total: formatCurrency(amount),
   });
 };
 

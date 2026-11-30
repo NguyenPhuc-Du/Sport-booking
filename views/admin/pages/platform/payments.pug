@@ -144,61 +144,136 @@ block main
         a.ad-chip(href=bo({ page: "" })) Liên kết cũ đang lọc thêm ×
       a.ad-chip.is-clear(href="/admin/payments") Xóa tất cả
   if items.length
-    .ad-table-wrap.gd-scroll
-      table.ad-table.gd-table
-        thead
-          tr
-            th Mã đơn
-            th Mã giao dịch
-            th
-              a(href=bo({ sort: "", dir: sort !== "amount" && dir === "desc" ? "asc" : "", page: "" })) Thời gian
-                if sort !== "amount"
-                  span= dir === "asc" ? " ↑" : " ↓"
-            th Liên quan đến
-            th Hình thức
-            th.ad-num
-              a(href=bo({ sort: "amount", dir: sort === "amount" && dir === "desc" ? "asc" : "", page: "" })) Số tiền
-                if sort === "amount"
-                  span= dir === "asc" ? " ↑" : " ↓"
-            th Ghi chú
-            th
-              span.ad-sr Mở
-        tbody
-          each row in items
-            tr(data-href=bo({ chon: row.id }) class=phu && phu.id === row.id ? "is-chon" : "")
-              td(data-nhan="Mã đơn")
-                span.gd-ma(title=row.booking)= row.bookingNgan || "—"
-              td(data-nhan="Mã giao dịch")
-                span.gd-ma(title=row.code)= row.codeNgan
-                button.gd-copy(type="button" data-copy=row.code aria-label=`Sao chép ${row.code}`)
-                  i.bi.bi-copy(aria-hidden="true")
-              td(data-nhan="Thời gian")
-                strong.gd-ngay-dam= row.ngay
-                small.gd-gio= row.gio
-              td(data-nhan="Liên quan đến")
-                .gd-nguoi
-                  span.gd-avatar(aria-hidden="true")= chuCai(row.account)
-                  span
-                    strong= row.account
-                    if row.phu
-                      small= row.phu
-              td(data-nhan="Hình thức")
-                span.gd-hinh(class=row.hinh === "nen-tang" ? "is-nen" : "is-mat")
-                  i.bi(class=row.hinh === "nen-tang" ? "bi-phone" : "bi-cash" aria-hidden="true")
-                  = row.hinhNhan
-              td.ad-num(data-nhan="Số tiền")
-                strong= row.amount
-              td(data-nhan="Ghi chú")
-                span.gd-note(title=row.note)= row.note || "—"
-              td.gd-mo(data-nhan="")
-                i.bi.bi-chevron-right(aria-hidden="true")
-    .ad-pager-row.gd-pager
-      +adminPagination(pagination, "giao dịch")
-      label.ad-size Số dòng
-        select(aria-label="Số dòng mỗi trang" data-page-size)
-          option(value="10" selected=String(pagination.pageSize) === "10") 10
-          option(value="20" selected=String(pagination.pageSize) === "20") 20
-          option(value="50" selected=String(pagination.pageSize) === "50") 50
+    -
+      const curIdx = viTri >= 0 ? viTri : 0
+      const prevTx = curIdx > 0 ? items[curIdx - 1] : null
+      const nextTx = curIdx < items.length - 1 ? items[curIdx + 1] : null
+      const curPage = Number((pagination && pagination.page) || 1)
+      const curSize = Number((pagination && pagination.pageSize) || 10)
+      const totalItems = Number((pagination && pagination.totalItems) || items.length)
+      const fromIdx = (curPage - 1) * curSize + 1
+      const toIdx = fromIdx + items.length - 1
+    .ad-md
+      .ad-md-main
+        .ad-table-wrap
+          table.ad-table.gd-table
+            thead
+              tr
+                th Mã đơn / GD
+                th
+                  a(href=bo({ sort: "", dir: sort !== "amount" && dir === "desc" ? "asc" : "", page: "" })) Thời gian
+                    if sort !== "amount"
+                      span= dir === "asc" ? " ↑" : " ↓"
+                th Liên quan đến
+                th Hình thức
+                th.ad-num
+                  a(href=bo({ sort: "amount", dir: sort === "amount" && dir === "desc" ? "asc" : "", page: "" })) Số tiền
+                    if sort === "amount"
+                      span= dir === "asc" ? " ↑" : " ↓"
+            tbody
+              each row in items
+                - const isSelected = phu && phu.id === row.id
+                tr(data-href=bo({ chon: row.id }) class=isSelected ? "is-chon" : "")
+                  td(data-nhan="Mã đơn / GD")
+                    strong.gd-ma(title=row.booking style="display:block;")= row.bookingNgan || "—"
+                    span(style="display:inline-flex;align-items:center;gap:4px;")
+                      small.gd-ma(title=row.code style="color:#64748b;")= row.codeNgan
+                      button.gd-copy(type="button" data-copy=row.code aria-label=`Sao chép ${row.code}`)
+                        i.bi.bi-copy(aria-hidden="true")
+                  td(data-nhan="Thời gian")
+                    strong.gd-ngay-dam= row.ngay
+                    small.gd-gio= row.gio
+                  td(data-nhan="Liên quan đến")
+                    .gd-nguoi
+                      span.gd-avatar(aria-hidden="true")= chuCai(row.account)
+                      span
+                        strong= row.account
+                        if row.phu
+                          small= row.phu
+                  td(data-nhan="Hình thức")
+                    span.gd-hinh(class=row.hinh === "nen-tang" ? "is-nen" : "is-mat")
+                      i.bi(class=row.hinh === "nen-tang" ? "bi-phone" : "bi-cash" aria-hidden="true")
+                      = row.hinhNhan
+                  td.ad-num(data-nhan="Số tiền")
+                    strong= row.amount
+        .ad-md-foot
+          span.ad-md-count Hiển thị #{fromIdx}–#{toIdx} / #{totalItems} giao dịch
+          .ad-pager-row
+            +adminPagination(pagination, "giao dịch")
+            label.ad-size Số dòng
+              select(aria-label="Số dòng mỗi trang" data-page-size)
+                option(value="10" selected=String(pagination.pageSize) === "10") 10
+                option(value="20" selected=String(pagination.pageSize) === "20") 20
+                option(value="50" selected=String(pagination.pageSize) === "50") 50
+
+      aside.ad-md-sub(aria-label="Chi tiết giao dịch")
+        if phu
+          .ad-md-sub-head
+            span.ad-md-sub-tag BIÊN LAI
+              strong #{curIdx + 1} / #{items.length}
+            .ad-md-nav
+              if prevTx
+                a.ad-icon-btn(href=bo({ chon: prevTx.id }) aria-label="Giao dịch trước" title="Giao dịch trước")
+                  i.bi.bi-chevron-left
+              else
+                span.ad-icon-btn.is-disabled(aria-disabled="true")
+                  i.bi.bi-chevron-left
+              if nextTx
+                a.ad-icon-btn(href=bo({ chon: nextTx.id }) aria-label="Giao dịch sau" title="Giao dịch sau")
+                  i.bi.bi-chevron-right
+              else
+                span.ad-icon-btn.is-disabled(aria-disabled="true")
+                  i.bi.bi-chevron-right
+          .ad-md-receipt-hero
+            span.gd-hinh(class=phu.hinh === "nen-tang" ? "is-nen" : "is-mat")
+              i.bi(class=phu.hinh === "nen-tang" ? "bi-shield-check" : "bi-cash-stack" style="margin-right:4px;")
+              = phu.hinhNhan
+            strong.ad-md-receipt-amount= phu.amount
+            span.ad-md-receipt-time
+              i.bi.bi-clock(style="margin-right:4px;")
+              = phu.when
+          .ad-md-actions
+            button.ad-btn.is-ghost(type="button" data-copy=phu.code aria-label="Sao chép mã giao dịch")
+              i.bi.bi-copy
+              |  Chép mã GD
+            button.ad-btn.is-ghost(type="button" onclick="window.print()")
+              i.bi.bi-printer
+              |  In
+          .ad-md-section
+            h3 Định danh chứng từ
+            dl.ad-md-info
+              div
+                dt Mã giao dịch
+                dd.ad-mono= phu.code
+              div
+                dt Mã đơn đặt sân
+                dd.ad-mono(style="color:#047857;")= phu.booking || "—"
+          .ad-md-section
+            h3 Đối tác &amp; Khách hàng
+            dl.ad-md-info
+              div
+                dt Chủ sân thụ hưởng
+                dd= phu.account || "—"
+              div
+                dt Người thanh toán
+                dd= phu.nguoi || "—"
+              div
+                dt Email
+                dd= phu.email || "—"
+              div
+                dt Số điện thoại
+                dd= phu.phone || "—"
+          .ad-md-section
+            h3 Nội dung &amp; Ghi chú
+            p.ad-md-empty-note(style="color:#0f172a;line-height:1.5;")= phu.note || "—"
+          a.ad-btn.ad-md-cta(href=`/admin/payments/${phu.id}/pdf` target="_blank" rel="noopener")
+            i.bi.bi-file-earmark-pdf(style="margin-right:6px;")
+            | Xuất biên lai PDF
+        else
+          .ad-empty
+            i.bi.bi-receipt
+            strong Chọn một giao dịch
+            p Bấm vào một dòng bên trái để xem biên lai chi tiết.
   else
     .ad-empty
       i.bi.bi-receipt
@@ -206,76 +281,6 @@ block main
       p Thử đổi ngày, hình thức hoặc xóa bộ lọc.
       if q || from || to || hinhThuc || soTu || soDen || owner || locCu
         a.ad-btn.is-ghost(href="/admin/payments") Xóa lọc
-  if phu
-    dialog.gd-drawer#gd-drawer(aria-labelledby="gd-tieu-de" data-mo style="width:min(460px,100vw);")
-      header(style="align-items:flex-start;background:linear-gradient(135deg,#0f172a 0%,#064e3b 100%);color:#fff;padding:22px 22px 20px;border-bottom:none;")
-        div(style="flex:1;min-width:0;")
-          .d-flex.align-items-center.gap-2(style="display:flex;align-items:center;gap:8px;margin-bottom:8px;")
-            span(style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;") BIÊN LAI GIAO DỊCH
-            span.gd-hinh(class=phu.hinh === "nen-tang" ? "is-nen" : "is-mat" style="font-size:11.5px;padding:2px 9px;")
-              i.bi(class=phu.hinh === "nen-tang" ? "bi-shield-check" : "bi-cash-stack" style="margin-right:4px;")
-              = phu.hinhNhan
-          h2#gd-tieu-de(style="margin:0 0 6px;font-size:30px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;")= phu.amount
-          p.gd-gio(style="margin:0;color:#cbd5e1;font-size:13px;")
-            i.bi.bi-clock(style="margin-right:5px;")
-            = phu.when
-        button.gd-dong(
-          type="button"
-          data-gd-dong
-          aria-label="Đóng chi tiết"
-          style="width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,0.14);color:#ffffff;border:1px solid rgba(255,255,255,0.2);display:inline-grid;place-items:center;font-size:20px;line-height:1;padding:0;flex:none;align-self:flex-start;"
-        ) ×
-
-      div(style="flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:14px;background:#f8fafc;")
-        section(style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;")
-          h3(style="margin:0 0 10px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;") Định danh chứng từ
-          div(style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed #e2e8f0;")
-            span(style="color:#64748b;font-size:13.5px;") Mã giao dịch
-            div(style="display:flex;align-items:center;gap:6px;")
-              strong.gd-ma(style="color:#0f172a;font-weight:800;background:#f1f5f9;padding:3px 8px;border-radius:6px;")= phu.code
-              button.ad-btn.is-ghost(type="button" data-copy=phu.code aria-label="Sao chép mã giao dịch" style="padding:3px 8px;font-size:12px;height:28px;")
-                i.bi.bi-copy(style="margin-right:4px;")
-                | Chép
-          div(style="display:flex;justify-content:space-between;align-items:center;padding:8px 0 2px;")
-            span(style="color:#64748b;font-size:13.5px;") Mã đơn đặt sân
-            strong(style="font-family:ui-monospace,monospace;color:#047857;font-size:14px;")= phu.booking
-
-        section(style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;")
-          h3(style="margin:0 0 10px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;") Đối tác &amp; Khách hàng
-          div(style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed #e2e8f0;")
-            span(style="color:#64748b;font-size:13.5px;") Chủ sân thụ hưởng
-            strong(style="color:#0f172a;font-size:13.5px;text-align:right;")= phu.account
-          div(style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed #e2e8f0;")
-            span(style="color:#64748b;font-size:13.5px;") Người thanh toán
-            strong(style="color:#0f172a;font-size:13.5px;text-align:right;")= phu.nguoi
-          div(style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed #e2e8f0;")
-            span(style="color:#64748b;font-size:13.5px;") Email liên hệ
-            strong(style="color:#334155;font-size:13px;text-align:right;")= phu.email
-          div(style="display:flex;justify-content:space-between;align-items:center;padding:8px 0 2px;")
-            span(style="color:#64748b;font-size:13.5px;") Số điện thoại
-            strong(style="color:#0f172a;font-size:13.5px;text-align:right;")= phu.phone
-
-        section(style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;")
-          h3(style="margin:0 0 6px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;") Nội dung &amp; Ghi chú hạch toán
-          p(style="margin:0;color:#0f172a;font-size:13.5px;line-height:1.5;font-weight:500;")= phu.note
-
-      footer(style="background:#ffffff;padding:14px 20px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;")
-        .d-flex.gap-1(style="display:flex;gap:6px;")
-          if viTri > 0
-            a.gd-btn(href=bo({ chon: items[viTri - 1].id }) title="Giao dịch trước") ← Trước
-          else
-            span.gd-btn.is-off ← Trước
-          if viTri >= 0 && viTri < items.length - 1
-            a.gd-btn(href=bo({ chon: items[viTri + 1].id }) title="Giao dịch sau") Sau →
-          else
-            span.gd-btn.is-off Sau →
-        .d-flex.gap-1(style="display:flex;gap:6px;")
-          button.gd-btn(type="button" data-gd-in)
-            i.bi.bi-printer(style="margin-right:5px;")
-            | In
-          a.gd-btn.is-primary(href=`/admin/payments/${phu.id}/pdf` target="_blank" rel="noopener")
-            i.bi.bi-file-earmark-pdf(style="margin-right:5px;")
-            | Xuất PDF
 
 block script
   script(src="/admin/js/table-list.js" defer)

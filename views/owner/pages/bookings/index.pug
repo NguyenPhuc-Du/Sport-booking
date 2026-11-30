@@ -2,7 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130e")
+  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130i")
 
 block main
   +alert-success(5000)
@@ -53,10 +53,10 @@ block main
     #pickBar.sz-pick-bar(data-allowed=(walkIn.allowed ? "true" : "false") data-reason=walkIn.reason || "")
       div
         strong#pickTitle.sz-pick-title Chọn ô giờ trên sơ đồ
-        p#pickHint.sz-pick-hint(aria-live="polite") Bấm các ô trống liền nhau trên cùng một sân. 08 → 09 → 10 được, 08 → 10 thì không.
+        p#pickHint.sz-pick-hint(aria-live="polite") Có thể chọn nhiều sân, nhiều cơ sở. Tất cả được gộp thành 1 bill.
       .sz-pick-actions
         button#pickClear.sz-pick-clear(type="button") Bỏ chọn
-        button#pickBook.sz-btn.sz-btn-green.sz-pick-book(type="button" disabled) Đặt các giờ đã chọn
+        button#pickBook.sz-btn.sz-btn-green.sz-pick-book(type="button" disabled) Đặt các sân đã chọn
 
     .sz-timeline-wrap
       .sz-timeline
@@ -97,6 +97,9 @@ block main
                     data-date=slot.date
                     data-start=slot.start
                     data-amount=slot.amount
+                    data-bill-code=slot.billCode
+                    data-bill-count=slot.billCount
+                    data-bill-amount=slot.billAmount
                     title="Đã có người đặt"
                     aria-label=`Đã có người đặt: ${slot.name}, ${h}:00`
                   )
@@ -157,15 +160,16 @@ block main
     .bk-modal-card.bk-walkin-card(role="dialog" aria-modal="true" aria-labelledby="walkInTitle")
       button.bk-modal-close(type="button" data-close-walkin="true" aria-label="Đóng")
         i.bi.bi-x-lg
-      h3#walkInTitle.bk-walkin-title Đặt các giờ đã chọn
+      h3#walkInTitle.bk-walkin-title Đặt các sân đã chọn
       if !walkIn.allowed
         p.bk-walkin-hint.is-warn= walkIn.reason
       form#walkInForm(action=`${prefixOwner}/bookings/create` method="POST")
         input(type="hidden" name="date" value=dateValue)
+        input#walkInSlots(type="hidden" name="slots")
         input#walkInCourt(type="hidden" name="court")
         input#walkInStart(type="hidden" name="timeStart")
         input#walkInEnd(type="hidden" name="timeEnd")
-        p#walkInSummary.bk-walkin-summary Chọn ô giờ trên sơ đồ trước khi đặt.
+        div#walkInSummary.bk-walkin-summary Chọn ô giờ trên sơ đồ trước khi đặt.
         .bk-walkin-grid
           .bk-walkin-field
             label.bk-walkin-label(for="walkInName") Tên khách
@@ -183,7 +187,7 @@ block main
             select#walkInPay.bk-walkin-input(name="paymentMethod")
               option(value="cash") Tiền mặt tại quầy
               option(value="vnpay") Chuyển khoản QR
-        .bk-walkin-grid
+        .bk-walkin-grid#walkInVoucherBox
           .bk-walkin-field
             label.bk-walkin-label(for="walkInVoucherCourt") Voucher tiền sân
             select#walkInVoucherCourt.bk-walkin-input(name="voucherCourt")
@@ -192,7 +196,7 @@ block main
             label.bk-walkin-label(for="walkInVoucherOrder") Voucher hoá đơn
             select#walkInVoucherOrder.bk-walkin-input(name="voucherOrder")
               option(value="") Không dùng
-        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn.
+        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một voucher. Nếu mã áp dụng cho một sân trong bill, giảm giá tính trên tổng bill.
         .bk-walkin-foot
           button.bk-walkin-cancel(type="button" data-close-walkin="true") Hủy
           button.sz-btn.sz-btn-green.bk-walkin-submit(type="submit" disabled=!walkIn.allowed) Xác nhận đặt sân
@@ -200,4 +204,4 @@ block main
 block script
   script#walkInPriceRules(type="application/json")!= JSON.stringify(priceRules || [])
   script#walkInVouchers(type="application/json")!= JSON.stringify(vouchers || [])
-  script(src="/admin/js/bookings.js?v=20261130e")
+  script(src="/admin/js/bookings.js?v=20261130j")

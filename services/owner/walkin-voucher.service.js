@@ -66,7 +66,7 @@ async function listUsableVouchers(venueIds) {
     $expr: { $lt: ["$used_count", "$quantity"] },
   })
     .select(
-      "code name campaign_id venue_id venue_ids court_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount",
+      "code name campaign_id venue_id venue_ids court_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount quantity used_count",
     )
     .sort({ code: 1 })
     .lean();
@@ -102,8 +102,133 @@ async function listUsableVouchers(venueIds) {
         discountValue: Number(voucher.discount_value) || 0,
         maxDiscount: voucher.max_discount == null ? null : Number(voucher.max_discount),
         minOrderAmount: Number(voucher.min_order_amount) || 0,
+        quantity: Number(voucher.quantity) || 0,
+        usedCount: Number(voucher.used_count) || 0,
       };
     });
+}
+
+async function assignVoucherCodes(codes, slots, requestedPerSlot) {
+  const directed = Array.isArray(requestedPerSlot);
+  const unique = directed
+    ? [...new Set(requestedPerSlot.map((code) => String(code || "").trim().toUpperCase()).filter(Boolean))]
+    : [...new Set((codes || []).filter(Boolean))];
+  const codesPerSlot = (slots || []).map(() => []);
+  if (!unique.length) return codesPerSlot;
+
+  const vouchers = await listUsableVouchers(
+    [...new Set(slots.map((slot) => slot.venueId).filter(Boolean))],
+  );
+  const byCode = new Map(vouchers.map((voucher) => [voucher.code, voucher]));
+  const missing = unique.filter((code) => !byCode.has(code));
+  if (missing.length) {
+    throw fail(`Mã giảm giá không hợp lệ hoặc đã hết hạn: ${missing.join(", ")}`);
+  }
+
+  if (directed) {
+    requestedPerSlot.forEach((raw, index) => {
+      const code = String(raw || "").trim().toUpperCase();
+      if (!code) return;
+      const voucher = byCode.get(code);
+      if (!slotMatchesVoucher(voucher, slots[index], true)) {
+        throw fail(`Mã ${code} không áp dụng cho sân đã chọn`);
+      }
+      if (Number(slots[index].amount) < (Number(voucher.minOrderAmount) || 0)) {
+        throw fail(`Sân chưa đủ đơn tối thiểu để dùng mã ${code}`);
+      }
+    });
+  }
+
+  unique.forEach((code) => {
+    const voucher = byCode.get(code);
+    const scoped = [];
+    const priced = [];
+    slots.forEach((slot, index) => {
+      if (directed && String(requestedPerSlot[index] || "").trim().toUpperCase() !== code) return;
+      if (!slotMatchesVoucher(voucher, slot, true)) return;
+      scoped.push(index);
+      if (Number(slot.amount) >= (Number(voucher.minOrderAmount) || 0)) priced.push(index);
+    });
+    if (!scoped.length) {
+      throw fail(`Mã ${code} không áp dụng cho sân nào trong lần đặt này`);
+    }
+    if (!priced.length) {
+      throw fail(`Chưa có sân nào đủ đơn tối thiểu để dùng mã ${code}`);
+    }
+    const targets = !directed && voucher.applyScope === "account" ? priced.slice(0, 1) : priced;
+    const left = Math.max(0, (Number(voucher.quantity) || 0) - (Number(voucher.usedCount) || 0));
+    if (left < targets.length) {
+      throw fail(`Mã ${code} chỉ còn ${left} lượt, trong khi có ${targets.length} sân đủ điều kiện`);
+    }
+    targets.forEach((index) => codesPerSlot[index].push(code));
+  });
+  return codesPerSlot;
+}
+
+function slotMatchesVoucher(voucher, slot, ignoreMin) {
+  const venueId = String(slot.venueId || "");
+  const venues = voucher.venueIds || [];
+  if (!venues.includes(venueId)) return false;
+  const courts = voucher.courtIds || [];
+  if (courts.length && !courts.includes(String(slot.courtId))) return false;
+  if (voucher.dayType && voucher.dayType !== "all" && voucher.dayType !== dayKind(slot.date)) return false;
+  if (voucher.timeStart || voucher.timeEnd) {
+    if (!voucher.timeStart || !voucher.timeEnd || !slot.timeStart) return false;
+    const at = minutesOf(slot.timeStart);
+    if (at < minutesOf(voucher.timeStart) || at >= minutesOf(voucher.timeEnd)) return false;
+  }
+  if (!ignoreMin && Number(slot.amount) < (Number(voucher.minOrderAmount) || 0)) return false;
+  return true;
+}
+
+function dayKind(date) {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6 ? "weekend" : "weekday";
+}
+
+function minutesOf(value) {
+  const [hour, minute] = String(value || "0:0").slice(0, 5).split(":").map(Number);
+  return hour * 60 + (minute || 0);
+}
+
+async function pickBillVoucher(codes, slots) {
+  const unique = [...new Set((codes || []).filter(Boolean))];
+  if (!unique.length) return null;
+  if (unique.length > 1) throw fail("Một bill chỉ được chọn một voucher");
+  const vouchers = await listUsableVouchers(
+    [...new Set(slots.map((slot) => slot.venueId).filter(Boolean))],
+  );
+  const voucher = vouchers.find((item) => item.code === unique[0]);
+  if (!voucher) throw fail(`Mã ${unique[0]} không hợp lệ hoặc đã hết hạn`);
+  const match = slots.find((slot) => slotMatchesVoucher(voucher, slot, true));
+  if (!match) throw fail(`Mã ${voucher.code} không áp dụng cho sân nào trong bill`);
+  const total = slots.reduce((sum, slot) => sum + (Number(slot.amount) || 0), 0);
+  if (total < (Number(voucher.minOrderAmount) || 0)) {
+    throw fail(`Tổng bill chưa đủ điều kiện áp dụng mã ${voucher.code}`);
+  }
+  const left = Math.max(0, (Number(voucher.quantity) || 0) - (Number(voucher.usedCount) || 0));
+  if (left < 1) throw fail(`Mã ${voucher.code} đã hết lượt sử dụng`);
+  return { voucher, match };
+}
+
+async function assertVoucherCapacity(codes, times) {
+  const unique = [...new Set((codes || []).filter(Boolean))];
+  const count = Number(times) || 1;
+  if (!unique.length || count <= 1) return;
+  const docs = await Voucher.find({ code: { $in: unique }, deleted: false })
+    .select("code quantity used_count apply_scope")
+    .lean();
+  for (const code of unique) {
+    const doc = docs.find((item) => item.code === code);
+    if (!doc) throw fail(`Mã ${code} không hợp lệ`);
+    if (doc.apply_scope === "account") {
+      throw fail(`Mã ${code} chỉ dùng 1 lần cho mỗi tài khoản, không áp dụng khi đặt nhiều sân`);
+    }
+    const left = Math.max(0, (Number(doc.quantity) || 0) - (Number(doc.used_count) || 0));
+    if (left < count) {
+      throw fail(`Mã ${code} chỉ còn ${left} lượt, không đủ cho ${count} sân`);
+    }
+  }
 }
 
 async function assertVoucherScopes(codes, allowed, message) {
@@ -120,12 +245,14 @@ async function assertVoucherScopes(codes, allowed, message) {
 }
 
 async function releaseVoucherUses(codes) {
-  const unique = [...new Set((codes || []).filter(Boolean))];
-  if (!unique.length) return;
-  await Voucher.updateMany(
-    { code: { $in: unique }, used_count: { $gt: 0 } },
-    { $inc: { used_count: -1 } },
-  );
+  const list = (codes || []).filter(Boolean);
+  if (!list.length) return;
+  const counts = new Map();
+  list.forEach((code) => counts.set(code, (counts.get(code) || 0) + 1));
+  await Promise.all([...counts.entries()].map(([code, times]) => Voucher.updateOne(
+    { code, used_count: { $gte: times } },
+    { $inc: { used_count: -times } },
+  )));
 }
 
 async function consumeVoucherUses(codes, userId = null) {
@@ -173,6 +300,9 @@ module.exports = {
   advanceDateMax,
   listUsableVouchers,
   assertVoucherScopes,
+  assertVoucherCapacity,
+  assignVoucherCodes,
+  pickBillVoucher,
   consumeVoucherUses,
   releaseVoucherUses,
 };

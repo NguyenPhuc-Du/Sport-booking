@@ -53,7 +53,10 @@ function listByAccountType(loai) {
     ]);
     let phu = null;
     let loiPhu = "";
-    const chon = String(req.query.chon || "");
+    let chon = String(req.query.chon || "");
+    if (!chon && data.users && data.users.length) {
+      chon = String(data.users[0]._id);
+    }
     if (mongoose.isValidObjectId(chon)) {
       try {
         phu = await accountService.getAccountDetail(loai, chon, {});
