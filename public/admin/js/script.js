@@ -112,7 +112,7 @@
         const h = val > 0 ? Math.max(6, (val / max) * innerH) : 0;
         const y = baseY - h;
         const valText = formatShortBarValue(d);
-        const showEveryLabel = !isDense || idx % 2 === 0 || idx === weekData.length - 1;
+        const showEveryLabel = (!isMini && weekData.length <= 12) || !isDense || idx % 2 === 0 || idx === weekData.length - 1;
 
         const bgTrack = `<rect x="${x}" y="${pad.t}" width="${barW}" height="${innerH}" rx="${Math.min(6, barW / 2)}" fill="#f1f5f9" opacity="0.55"></rect>`;
         const barEl =

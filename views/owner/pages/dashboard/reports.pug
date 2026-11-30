@@ -46,22 +46,15 @@ block head
     }
     .rp-note { font-size:12px; color:#64748b; }
     .rp-table td, .rp-table th { white-space:nowrap; vertical-align:middle; }
-    .rp-table th.rp-col-action,
-    .rp-table td.rp-col-action {
-      width: 140px;
-      text-align: right;
-      padding-left: 8px;
+    .rp-line[data-rp-toggle] { cursor:pointer; }
+    .rp-line[data-rp-toggle]:hover td { background:#f0fdfa; }
+    .rp-line[data-rp-toggle]:focus-visible { outline:2px solid #99f6e4; outline-offset:-2px; }
+    .rp-line-chevron {
+      margin-left:8px; font-size:12px; color:#0f766e;
+      transition:transform .18s ease; vertical-align:-1px;
     }
-    .rp-detail-btn {
-      display:inline-flex; align-items:center; gap:5px; padding:5px 12px;
-      border-radius:999px; border:1px solid #cbd5e1; background:#f8fafc;
-      color:#0f766e; font-size:12px; font-weight:700; cursor:pointer;
-      transition:all .15s ease;
-    }
-    .rp-detail-btn:hover { background:#ecfdf5; border-color:#5eead4; color:#115e59; }
-    .rp-detail-btn.is-open { background:#0f766e; border-color:#0f766e; color:#fff; }
-    .rp-detail-btn i { font-size:11px; transition:transform .18s ease; }
-    .rp-detail-btn.is-open i { transform:rotate(180deg); }
+    .rp-line.is-open td { background:#f0fdfa; }
+    .rp-line.is-open .rp-line-chevron { transform:rotate(180deg); }
     .rp-detail-row { display:none; background:#f8fafc; }
     .rp-detail-row.is-open { display:table-row; }
     .rp-detail-row td {
@@ -314,16 +307,14 @@ block main
                   tr
                     th Khoản mục
                     th Số tiền
-                    th.rp-col-action
                 tbody
-                  tr
-                    td= qm.thu.label
+                  tr.rp-line(data-rp-toggle=((qm.thu.details || []).length ? "thu" : undefined) tabindex=((qm.thu.details || []).length ? "0" : undefined))
+                    td
+                      span= qm.thu.label
+                      if (qm.thu.details || []).length
+                        i.bi.bi-chevron-down.rp-line-chevron
                     td
                       strong= money(qm.thu.total)
-                    td.rp-col-action
-                      button.rp-detail-btn(type="button" data-rp-toggle="thu")
-                        span.js-rp-toggle-text Xem chi tiết
-                        i.bi.bi-chevron-down
                   each d in (qm.thu.details || [])
                     tr.rp-detail-row(data-rp-parent="thu")
                       td
@@ -335,15 +326,13 @@ block main
                             span.rp-detail-meta= d.note
                       td
                         span.rp-detail-money= money(d.total)
-                      td.rp-col-action
-                  tr
-                    td= qm.chi.label
+                  tr.rp-line(data-rp-toggle=((qm.chi.details || []).length ? "chi" : undefined) tabindex=((qm.chi.details || []).length ? "0" : undefined))
+                    td
+                      span= qm.chi.label
+                      if (qm.chi.details || []).length
+                        i.bi.bi-chevron-down.rp-line-chevron
                     td
                       strong= money(qm.chi.total)
-                    td.rp-col-action
-                      button.rp-detail-btn(type="button" data-rp-toggle="chi")
-                        span.js-rp-toggle-text Xem chi tiết
-                        i.bi.bi-chevron-down
                   each d in (qm.chi.details || [])
                     tr.rp-detail-row(data-rp-parent="chi")
                       td
@@ -355,13 +344,11 @@ block main
                             span.rp-detail-meta= d.note
                       td
                         span.rp-detail-money= money(d.total)
-                      td.rp-col-action
                   tr
                     td
                       strong= qm.profit.label
                     td
                       strong= money(qm.profit.total)
-                    td.rp-col-action
               else if qm.mode === "quarter"
                 - const qKey = "q" + (qm.focusQuarter || 1)
                 thead
@@ -369,17 +356,15 @@ block main
                     th #{qm.year}
                     th Quý #{qm.focusQuarter}
                     th Tổng
-                    th.rp-col-action
                 tbody
-                  tr
-                    td= qm.thu.label
+                  tr.rp-line(data-rp-toggle=((qm.thu.details || []).length ? "thu" : undefined) tabindex=((qm.thu.details || []).length ? "0" : undefined))
+                    td
+                      span= qm.thu.label
+                      if (qm.thu.details || []).length
+                        i.bi.bi-chevron-down.rp-line-chevron
                     td= money(qm.thu[qKey])
                     td
                       strong= money(qm.thu.total)
-                    td.rp-col-action
-                      button.rp-detail-btn(type="button" data-rp-toggle="thu")
-                        span.js-rp-toggle-text Xem chi tiết
-                        i.bi.bi-chevron-down
                   each d in (qm.thu.details || [])
                     tr.rp-detail-row(data-rp-parent="thu")
                       td
@@ -392,16 +377,14 @@ block main
                       td= money(d[qKey])
                       td
                         span.rp-detail-money= money(d.total)
-                      td.rp-col-action
-                  tr
-                    td= qm.chi.label
+                  tr.rp-line(data-rp-toggle=((qm.chi.details || []).length ? "chi" : undefined) tabindex=((qm.chi.details || []).length ? "0" : undefined))
+                    td
+                      span= qm.chi.label
+                      if (qm.chi.details || []).length
+                        i.bi.bi-chevron-down.rp-line-chevron
                     td= money(qm.chi[qKey])
                     td
                       strong= money(qm.chi.total)
-                    td.rp-col-action
-                      button.rp-detail-btn(type="button" data-rp-toggle="chi")
-                        span.js-rp-toggle-text Xem chi tiết
-                        i.bi.bi-chevron-down
                   each d in (qm.chi.details || [])
                     tr.rp-detail-row(data-rp-parent="chi")
                       td
@@ -414,7 +397,6 @@ block main
                       td= money(d[qKey])
                       td
                         span.rp-detail-money= money(d.total)
-                      td.rp-col-action
                   tr
                     td
                       strong= qm.profit.label
@@ -422,7 +404,6 @@ block main
                       strong= money(qm.profit[qKey])
                     td
                       strong= money(qm.profit.total)
-                    td.rp-col-action
               else
                 thead
                   tr
@@ -432,20 +413,18 @@ block main
                     th Q3
                     th Q4
                     th Tổng
-                    th.rp-col-action
                 tbody
-                  tr
-                    td= qm.thu.label
+                  tr.rp-line(data-rp-toggle=((qm.thu.details || []).length ? "thu" : undefined) tabindex=((qm.thu.details || []).length ? "0" : undefined))
+                    td
+                      span= qm.thu.label
+                      if (qm.thu.details || []).length
+                        i.bi.bi-chevron-down.rp-line-chevron
                     td= money(qm.thu.q1)
                     td= money(qm.thu.q2)
                     td= money(qm.thu.q3)
                     td= money(qm.thu.q4)
                     td
                       strong= money(qm.thu.total)
-                    td.rp-col-action
-                      button.rp-detail-btn(type="button" data-rp-toggle="thu")
-                        span.js-rp-toggle-text Xem chi tiết
-                        i.bi.bi-chevron-down
                   each d in (qm.thu.details || [])
                     tr.rp-detail-row(data-rp-parent="thu")
                       td
@@ -461,19 +440,17 @@ block main
                       td= money(d.q4)
                       td
                         span.rp-detail-money= money(d.total)
-                      td.rp-col-action
-                  tr
-                    td= qm.chi.label
+                  tr.rp-line(data-rp-toggle=((qm.chi.details || []).length ? "chi" : undefined) tabindex=((qm.chi.details || []).length ? "0" : undefined))
+                    td
+                      span= qm.chi.label
+                      if (qm.chi.details || []).length
+                        i.bi.bi-chevron-down.rp-line-chevron
                     td= money(qm.chi.q1)
                     td= money(qm.chi.q2)
                     td= money(qm.chi.q3)
                     td= money(qm.chi.q4)
                     td
                       strong= money(qm.chi.total)
-                    td.rp-col-action
-                      button.rp-detail-btn(type="button" data-rp-toggle="chi")
-                        span.js-rp-toggle-text Xem chi tiết
-                        i.bi.bi-chevron-down
                   each d in (qm.chi.details || [])
                     tr.rp-detail-row(data-rp-parent="chi")
                       td
@@ -489,7 +466,6 @@ block main
                       td= money(d.q4)
                       td
                         span.rp-detail-money= money(d.total)
-                      td.rp-col-action
                   tr
                     td
                       strong= qm.profit.label
@@ -503,7 +479,6 @@ block main
                       strong= money(qm.profit.q4)
                     td
                       strong= money(qm.profit.total)
-                    td.rp-col-action
 
     else if tab === "customers"
       .rp-fin-layout
@@ -765,17 +740,21 @@ block script
     })();
 
     (function () {
-      document.querySelectorAll("[data-rp-toggle]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var group = btn.getAttribute("data-rp-toggle");
-          var isOpen = btn.classList.toggle("is-open");
-          var label = btn.querySelector(".js-rp-toggle-text");
-          if (label) label.textContent = isOpen ? "Thu gọn" : "Xem chi tiết";
+      document.querySelectorAll("[data-rp-toggle]").forEach(function (row) {
+        function toggle() {
+          var group = row.getAttribute("data-rp-toggle");
+          var isOpen = row.classList.toggle("is-open");
           document
             .querySelectorAll('[data-rp-parent="' + group + '"]')
-            .forEach(function (row) {
-              row.classList.toggle("is-open", isOpen);
+            .forEach(function (detail) {
+              detail.classList.toggle("is-open", isOpen);
             });
+        }
+        row.addEventListener("click", toggle);
+        row.addEventListener("keydown", function (event) {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          toggle();
         });
       });
     })();
