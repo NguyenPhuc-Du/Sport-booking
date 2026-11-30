@@ -732,6 +732,7 @@ textarea.vc-input {
 .vc-filter-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .vc-btn-filter {

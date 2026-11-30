@@ -4,9 +4,9 @@ include ../../../mixins/pagination.pug
 include ../../../mixins/owner-adv-filter.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130ui5")
-  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130ui5")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130ui5")
+  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130flt1")
+  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130flt1")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
 
 block main
   +alert-success(5000)
@@ -360,5 +360,5 @@ block script
       const detailCell = table.querySelector(".sl-detail-cell");
       if (detailCell) detailCell.addEventListener("click", (event) => event.stopPropagation());
     })();
-  script(src="/owner/js/filter-logic.js" defer)
-  script(src="/owner/js/filter-modal.js" defer)
+  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
+  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)
