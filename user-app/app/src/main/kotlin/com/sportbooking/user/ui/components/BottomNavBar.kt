@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,7 @@ data class BottomNavTab(
 val defaultBottomNavTabs = listOf(
     BottomNavTab("home", R.string.tab_home, Icons.Rounded.Home),
     BottomNavTab("bookings", R.string.tab_bookings, Icons.Rounded.CalendarMonth),
+    BottomNavTab("cart", R.string.tab_cart, Icons.Rounded.ShoppingCart),
     BottomNavTab("account", R.string.tab_profile, Icons.Rounded.Person),
 )
 

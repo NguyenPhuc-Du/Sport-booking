@@ -101,7 +101,6 @@ data class Voucher(
     val timeStart: String = "",
     val timeEnd: String = "",
     val productIds: List<String> = emptyList(),
-    val venueIds: List<String> = emptyList(),
 )
 
 data class VoucherDiscount(

@@ -20,31 +20,63 @@ function parseCodes(input) {
   ];
 }
 
-async function restoreCodes(codes) {
+async function restoreCodes(codes, userId = null) {
   const unique = parseCodes(codes);
   if (!unique.length) return;
   await Voucher.updateMany(
     { code: { $in: unique }, used_count: { $gt: 0 } },
     { $inc: { used_count: -1 } },
   );
+  if (userId) {
+    await Voucher.updateMany(
+      { code: { $in: unique }, apply_scope: "account" },
+      { $pull: { redeemed_user_ids: userId } },
+    );
+  }
 }
 
-async function reserveVouchers(rawCodes) {
+async function reserveVouchers(rawCodes, userId = null) {
   const codes = parseCodes(rawCodes);
   const reserved = [];
   for (const code of codes) {
-    const updated = await Voucher.findOneAndUpdate(
-      {
-        code,
-        deleted: false,
-        status: "active",
-        $expr: { $lt: ["$used_count", "$quantity"] },
-      },
-      { $inc: { used_count: 1 } },
-      { returnDocument: "after" },
-    );
+    const current = await Voucher.findOne({
+      code,
+      deleted: false,
+      status: "active",
+    }).lean();
+    if (!current) {
+      await restoreCodes(reserved, userId);
+      throw httpError(409, `Mã giảm giá ${code} không hợp lệ`);
+    }
+    if (current.apply_scope === "account") {
+      if (!userId) {
+        await restoreCodes(reserved, userId);
+        throw httpError(400, `Mã ${code} dành cho tài khoản — vui lòng đăng nhập`);
+      }
+      const redeemed = (current.redeemed_user_ids || []).map(String);
+      if (redeemed.includes(String(userId))) {
+        await restoreCodes(reserved, userId);
+        throw httpError(400, `Bạn đã sử dụng mã ${code} rồi`);
+      }
+    }
+
+    const filter = {
+      code,
+      deleted: false,
+      status: "active",
+      $expr: { $lt: ["$used_count", "$quantity"] },
+    };
+    const update = { $inc: { used_count: 1 } };
+    if (current.apply_scope === "account" && userId) {
+      filter.redeemed_user_ids = { $ne: userId };
+      update.$addToSet = { redeemed_user_ids: userId };
+    }
+
+    const updated = await Voucher.findOneAndUpdate(filter, update, {
+      returnDocument: "after",
+    });
     if (!updated) {
-      await restoreCodes(reserved);
+      await restoreCodes(reserved, userId);
       throw httpError(409, `Mã giảm giá ${code} vừa hết lượt sử dụng`);
     }
     reserved.push(code);
@@ -64,7 +96,7 @@ async function releaseVouchers(bookingId) {
     { returnDocument: "before" },
   );
   if (!booking || !booking.voucherCode) return;
-  await restoreCodes(booking.voucherCode);
+  await restoreCodes(booking.voucherCode, booking.userId || null);
 }
 
 module.exports = {

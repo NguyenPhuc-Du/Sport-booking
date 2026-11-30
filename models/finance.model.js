@@ -39,10 +39,17 @@ const voucherSchema = new mongoose.Schema(
     ],
     apply_scope: {
       type: String,
-      enum: ["court", "drink", "order"],
+      enum: ["court", "drink", "order", "account"],
       default: "court",
       required: true,
     },
+    /** Voucher account: mỗi userId chỉ dùng 1 lần */
+    redeemed_user_ids: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
     day_type: {
       type: String,
       enum: ["all", "weekday", "weekend"],

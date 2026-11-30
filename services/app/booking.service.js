@@ -114,6 +114,7 @@ async function resolveSelection(body) {
     voucherCode: body.voucherCode,
     voucherCodes: body.voucherCodes,
     venueId: pair.venue._id,
+    userId: body.userId || null,
   });
   return {
     venue: pair.venue,
@@ -129,8 +130,11 @@ async function resolveSelection(body) {
   };
 }
 
-async function quote(body) {
-  const { venue, court, quote: price, start, end } = await resolveSelection(body);
+async function quote(body, userId = null) {
+  const { venue, court, quote: price, start, end } = await resolveSelection({
+    ...body,
+    userId,
+  });
   return {
     facilityId: String(venue._id),
     facilityName: venue.name,
@@ -170,14 +174,17 @@ async function create({ userId, body, ipAddr }) {
     }
   }
 
-  const { venue, court, quote, start, end } = await resolveSelection(body);
+  const { venue, court, quote, start, end } = await resolveSelection({
+    ...body,
+    userId,
+  });
   const code = `SPZ${Date.now()}`;
 
   // Atomically reserve drinks and vouchers before persisting booking
   await drinkService.decrementStock(quote.drinks);
   let reservedCodes = [];
   try {
-    reservedCodes = await voucherStock.reserveVouchers(quote.voucherCodes);
+    reservedCodes = await voucherStock.reserveVouchers(quote.voucherCodes, userId);
   } catch (error) {
     await drinkService.restoreStock(quote.drinks);
     throw error;
@@ -212,7 +219,7 @@ async function create({ userId, body, ipAddr }) {
     });
   } catch (error) {
     await drinkService.restoreStock(quote.drinks);
-    await voucherStock.restoreCodes(reservedCodes);
+    await voucherStock.restoreCodes(reservedCodes, userId);
     if (error.code === 11000) {
       throw httpError(409, "Khung giờ vừa được người khác đặt");
     }

@@ -4,7 +4,12 @@ block head
   link(rel="stylesheet" href="/admin/css/drinks.css")
   link(rel="stylesheet" href="/admin/css/drink-index.css")
   style.
-    .rp-hero { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+    .rp-hero {
+      display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px;
+      padding:18px 20px; border-radius:20px;
+      background:linear-gradient(120deg, rgba(15,118,110,.1), rgba(255,255,255,.95) 46%, #f8fafc);
+      border:1px solid rgba(148,163,184,.28);
+    }
     .rp-actions { display:flex; flex-wrap:wrap; gap:10px; }
     .rp-btn {
       display:inline-flex; align-items:center; gap:8px; border-radius:12px;
@@ -64,6 +69,21 @@ block head
     .rp-detail-btn.is-open i { transform:rotate(180deg); }
     .rp-detail-row { display:none; background:#f8fafc; }
     .rp-detail-row.is-open { display:table-row; }
+    .rp-main-row { cursor:pointer; }
+    .rp-main-row:hover td { background:#f0fdfa; }
+    .rp-main-row.is-open td { background:#ecfdf5; }
+    .rp-main-label {
+      display:inline-flex; align-items:center; gap:8px; font-weight:700; color:#0f172a;
+    }
+    .rp-main-label i {
+      font-size:12px; color:#0f766e; transition:transform .18s ease;
+    }
+    .rp-main-row.is-open .rp-main-label i { transform:rotate(180deg); }
+    .rp-main-hint {
+      margin-left:6px; font-size:11.5px; font-weight:600; color:#64748b;
+    }
+    .rp-split { display:grid; grid-template-columns:1.25fr .75fr; gap:16px; align-items:start; }
+    @media (max-width:992px) { .rp-split { grid-template-columns:1fr; } }
     .rp-detail-row td {
       padding-top:10px !important; padding-bottom:10px !important;
       border-top:1px dashed #e2e8f0 !important; color:#334155; font-size:13.5px;
@@ -86,6 +106,29 @@ block head
     .rp-stat-sub { margin-top:4px; font-size:11.5px; color:#64748b; font-weight:600; }
     .rp-period-box { display:none; }
     .rp-period-box.is-on { display:block; }
+    .rp-period-pills {
+      display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;
+    }
+    .rp-period-pill {
+      border:1px solid #cbd5e1; background:#fff; color:#334155;
+      border-radius:999px; padding:8px 14px; font-size:13px; font-weight:700;
+      cursor:pointer; transition:all .15s ease;
+    }
+    .rp-period-pill:hover { border-color:#0f766e; color:#0f766e; background:#f0fdfa; }
+    .rp-period-pill.is-on {
+      background:#0f766e; border-color:#0f766e; color:#fff;
+      box-shadow:0 8px 18px rgba(15,118,110,.22);
+    }
+    .rp-prod-layout { display:grid; grid-template-columns:1.2fr .8fr; gap:16px; align-items:start; }
+    .rp-prod-chart {
+      border:1px solid #e2e8f0; border-radius:16px; padding:14px; background:#f8fafc;
+      min-height:280px;
+    }
+    .rp-prod-chart h3 { font-size:13px; font-weight:800; margin:0 0 12px; color:#0f172a; }
+    .rp-prod-chart canvas { width:100% !important; height:260px !important; display:block; }
+    @media (max-width:992px) {
+      .rp-prod-layout { grid-template-columns:1fr; }
+    }
     @media (max-width:992px) {
       .rp-grid, .rp-grid-3 { grid-template-columns:1fr 1fr; }
     }
@@ -99,6 +142,9 @@ block main
   - const qm = typeof quarterMatrix !== "undefined" ? quarterMatrix : { year: f.year, thu: {}, chi: {}, profit: {} }
   - const cust = typeof customerStats !== "undefined" ? customerStats : { rows: [], all: { name: "TẤT CẢ", total: 0 }, totalCount: 0 }
   - const prod = typeof productStats !== "undefined" ? productStats : { rows: [], all: { name: "Tất cả", total: 0 }, totalCount: 0, showQuarters: false }
+  - const chartProd = typeof productChart !== "undefined" ? productChart : []
+  - const chartOverview = typeof overviewChart !== "undefined" ? overviewChart : []
+  - const chartCust = typeof customerChart !== "undefined" ? customerChart : []
   - const money = (n) => `${Number(n || 0).toLocaleString("vi-VN")}đ`
   - const qs = (o = {}) => { const p = Object.assign({}, f, o, { run: 1 }); return Object.keys(p).filter((k) => p[k] !== undefined && p[k] !== "" && p[k] !== false).map((k) => k + "=" + encodeURIComponent(p[k] === true ? "1" : p[k])).join("&"); }
   - const tab = f.tab || "overview"
@@ -106,11 +152,13 @@ block main
   - const custRows = showAll ? cust.rows : cust.rows.slice(0, 10)
   - const prodRows = showAll ? prod.rows : prod.rows.slice(0, 10)
   - const showResults = Boolean(typeof hasResults !== "undefined" && hasResults)
+  - const overviewHeading = (typeof overviewTitle !== "undefined" && overviewTitle) ? overviewTitle : (qm.title || "Tổng hợp")
+  - const kindLabel = f.kindLabel || (f.periodType === "year" ? "năm" : (f.periodType === "quarter" ? "quý" : (f.periodType === "month" ? "tháng" : "ngày")))
 
-  .rp-hero
+  .rp-hero.d-flex.justify-content-between.align-items-start.flex-wrap.gap-3
     div
       h1.sz-title Báo cáo tài chính
-      p.sz-subtitle Chọn bộ lọc rồi bấm Lọc để xem tổng hợp, khách hàng và sản phẩm
+      p.sz-subtitle Chọn kiểu kỳ, khoảng thời gian rồi Lọc — tổng hợp theo ngày / tháng / quý / năm, khách hàng và sản phẩm
     if showResults
       .rp-actions
         a.rp-btn.rp-btn-primary(href=`${prefixOwner}/dashboard/reports/export.xlsx?${qs()}`)
@@ -125,6 +173,12 @@ block main
     form#report-filter(method="GET" action=`${prefixOwner}/dashboard/reports`)
       input(type="hidden" name="run" value="1")
       input(type="hidden" name="tab" value=tab)
+      input#periodType(type="hidden" name="periodType" value=(f.periodType || "date"))
+      .rp-period-pills#periodPills(role="tablist" aria-label="Kiểu thời gian")
+        button.rp-period-pill(type="button" data-period="date" class=(f.periodType === "date" || !f.periodType ? "is-on" : undefined)) Theo ngày
+        button.rp-period-pill(type="button" data-period="month" class=(f.periodType === "month" ? "is-on" : undefined)) Theo tháng
+        button.rp-period-pill(type="button" data-period="quarter" class=(f.periodType === "quarter" ? "is-on" : undefined)) Theo quý
+        button.rp-period-pill(type="button" data-period="year" class=(f.periodType === "year" ? "is-on" : undefined)) Theo năm
       .rp-grid.mb-3
         .rp-field
           label Cơ sở
@@ -132,12 +186,6 @@ block main
             option(value="") Tất cả cơ sở
             each v in (venues || [])
               option(value=v._id selected=(String(f.venueId || "") === String(v._id)))= v.name
-        .rp-field
-          label Kiểu thời gian
-          select#periodType.sz-input(name="periodType")
-            option(value="date" selected=(f.periodType === "date" || !f.periodType)) Theo ngày
-            option(value="quarter" selected=(f.periodType === "quarter")) Theo quý
-            option(value="year" selected=(f.periodType === "year")) Theo năm
         .rp-field
           label Tổng tiền HĐ từ (VND)
           input.sz-input(type="number" name="amountMin" placeholder="VD: 100000" min="0" step="1" value=(f.amountMin === "" || f.amountMin === undefined ? "" : f.amountMin))
@@ -154,24 +202,52 @@ block main
             label Đến ngày
             input.sz-input(type="date" name="dateTo" value=f.dateTo)
 
+      #period-month.rp-period-box(class=(f.periodType === "month" ? "is-on" : undefined))
+        .rp-grid.mb-3
+          .rp-field
+            label Từ năm
+            input.sz-input(type="number" name="yearFrom" min="2020" max="2100" value=(f.yearFrom || f.year))
+          .rp-field
+            label Từ tháng
+            select.sz-input(name="monthFrom")
+              - for (let m = 1; m <= 12; m++)
+                option(value=m selected=(Number(f.monthFrom || f.month || new Date().getMonth() + 1) === m)) Tháng #{m}
+          .rp-field
+            label Đến năm
+            input.sz-input(type="number" name="yearTo" min="2020" max="2100" value=(f.yearTo || f.year))
+          .rp-field
+            label Đến tháng
+            select.sz-input(name="monthTo")
+              - for (let m = 1; m <= 12; m++)
+                option(value=m selected=(Number(f.monthTo || f.month || new Date().getMonth() + 1) === m)) Tháng #{m}
+
       #period-quarter.rp-period-box(class=(f.periodType === "quarter" ? "is-on" : undefined))
-        .rp-grid-3.mb-3
+        .rp-grid.mb-3
           .rp-field
-            label Năm
-            input.sz-input(type="number" name="year" min="2020" max="2100" value=f.year)
+            label Từ năm
+            input.sz-input(type="number" name="yearFrom" min="2020" max="2100" value=(f.yearFrom || f.year))
           .rp-field
-            label Quý
-            select.sz-input(name="quarter")
-              option(value="1" selected=(Number(f.quarter) === 1)) Quý 1
-              option(value="2" selected=(Number(f.quarter) === 2)) Quý 2
-              option(value="3" selected=(Number(f.quarter) === 3)) Quý 3
-              option(value="4" selected=(Number(f.quarter) === 4)) Quý 4
+            label Từ quý
+            select.sz-input(name="quarterFrom")
+              - for (let q = 1; q <= 4; q++)
+                option(value=q selected=(Number(f.quarterFrom || f.quarter || 1) === q)) Quý #{q}
+          .rp-field
+            label Đến năm
+            input.sz-input(type="number" name="yearTo" min="2020" max="2100" value=(f.yearTo || f.year))
+          .rp-field
+            label Đến quý
+            select.sz-input(name="quarterTo")
+              - for (let q = 1; q <= 4; q++)
+                option(value=q selected=(Number(f.quarterTo || f.quarter || 1) === q)) Quý #{q}
 
       #period-year.rp-period-box(class=(f.periodType === "year" ? "is-on" : undefined))
         .rp-grid-3.mb-3
           .rp-field
-            label Năm
-            input.sz-input#yearOnly(type="number" min="2020" max="2100" value=f.year disabled=(f.periodType !== "year"))
+            label Từ năm
+            input.sz-input#yearFromOnly(type="number" name="yearFrom" min="2020" max="2100" value=(f.yearFrom || f.year) disabled=(f.periodType !== "year"))
+          .rp-field
+            label Đến năm
+            input.sz-input#yearToOnly(type="number" name="yearTo" min="2020" max="2100" value=(f.yearTo || f.year) disabled=(f.periodType !== "year"))
 
       .d-flex.flex-wrap.gap-2
         button.rp-btn.rp-btn-primary(type="submit")
@@ -187,29 +263,29 @@ block main
 
   else
     .row.g-3.mb-3
-      .col-12.col-md-3
+      .col-12.col-md-4.col-lg
         .rp-stat
-          span.rp-stat-label Kỳ báo cáo
+          span.rp-stat-label Kỳ báo cáo · #{s.invoiceCount} hóa đơn
           .rp-stat-value(style="font-size:1rem")= periodLabel
-      .col-12.col-md-3
-        .rp-stat
-          span.rp-stat-label Số hóa đơn
-          .rp-stat-value= s.invoiceCount
-      .col-12.col-md-3
+      .col-6.col-md-4.col-lg
         .rp-stat
           span.rp-stat-label Tổng thu
           .rp-stat-value= s.revenueText
           if s.courtRevenueText || s.drinkRevenueText
             .rp-stat-sub Sân: #{s.courtRevenueText || "0đ"} · Nước: #{s.drinkRevenueText || "0đ"}
-      .col-12.col-md-3
+      .col-6.col-md-4.col-lg
+        .rp-stat
+          span.rp-stat-label Tổng chi
+          .rp-stat-value= s.expenseText
+          if s.receiptCount != null
+            .rp-stat-sub #{s.receiptCount} phiếu nhập kho
+      .col-12.col-md-4.col-lg
         .rp-stat.is-profit
-          span.rp-stat-label Lợi nhuận
+          span.rp-stat-label Thu − chi
           .rp-stat-value= s.profitText
-          if s.expenseText
-            .rp-stat-sub Tổng chi nhập nước: #{s.expenseText}
 
     .rp-tabs
-      a.rp-tab(href=`?${qs({ tab: "overview", expand: showAll ? 1 : "" })}` class=(tab === "overview" ? "active" : undefined)) Tổng hợp quý
+      a.rp-tab(href=`?${qs({ tab: "overview", expand: showAll ? 1 : "" })}` class=(tab === "overview" ? "active" : undefined))= overviewHeading
       a.rp-tab(href=`?${qs({ tab: "customers", expand: showAll ? 1 : "" })}` class=(tab === "customers" ? "active" : undefined)) Theo khách hàng
       a.rp-tab(href=`?${qs({ tab: "products", expand: showAll ? 1 : "" })}` class=(tab === "products" ? "active" : undefined)) Theo sản phẩm
 
@@ -217,270 +293,299 @@ block main
       .rp-panel
         .rp-section-head
           if qm.mode === "quarter"
-            h2.sz-title(style="font-size:1.15rem;margin:0") Tổng hợp thu / chi / lợi nhuận · quý #{qm.focusQuarter}/#{qm.year}
+            h2.sz-title(style="font-size:1.15rem;margin:0") #{qm.title || "Tổng hợp quý"} · quý #{qm.focusQuarter}/#{qm.year}
           else if qm.mode === "period"
-            h2.sz-title(style="font-size:1.15rem;margin:0") Tổng hợp thu / chi / lợi nhuận · kỳ đã chọn
+            h2.sz-title(style="font-size:1.15rem;margin:0") #{qm.title || overviewHeading} · #{qm.periodLabel || periodLabel}
           else
-            h2.sz-title(style="font-size:1.15rem;margin:0") Tổng hợp thu / chi / lợi nhuận · năm #{qm.year}
-        .sz-table-wrap
-          table.sz-table.rp-table
-            if qm.mode === "period"
-              thead
-                tr
-                  th Khoản mục
-                  th Số tiền
-                  th.rp-col-action
-              tbody
-                tr
-                  td= qm.thu.label
-                  td
-                    strong= money(qm.thu.total)
-                  td.rp-col-action
-                    button.rp-detail-btn(type="button" data-rp-toggle="thu")
-                      span.js-rp-toggle-text Xem chi tiết
-                      i.bi.bi-chevron-down
-                each d in (qm.thu.details || [])
-                  tr.rp-detail-row(data-rp-parent="thu")
+            h2.sz-title(style="font-size:1.15rem;margin:0") #{qm.title || "Tổng hợp năm"} · năm #{qm.year}
+        p.rp-note.mb-2 Bấm vào dòng Tổng thu / Tổng chi để mở chi tiết sân · nước
+        .rp-split
+          .sz-table-wrap
+            table.sz-table.rp-table
+              if qm.mode === "period"
+                thead
+                  tr
+                    th Khoản mục
+                    th Số tiền
+                tbody
+                  tr.rp-main-row(data-rp-toggle="thu" tabindex="0")
                     td
-                      .rp-detail-sub
-                        span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
-                          i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
-                        span.rp-detail-title= d.label
-                        if d.note
-                          span.rp-detail-meta= d.note
+                      span.rp-main-label
+                        i.bi.bi-chevron-down
+                        | #{qm.thu.label}
+                      span.rp-main-hint Chi tiết
                     td
-                      span.rp-detail-money= money(d.total)
-                    td.rp-col-action
-                tr
-                  td= qm.chi.label
-                  td
-                    strong= money(qm.chi.total)
-                  td.rp-col-action
-                    button.rp-detail-btn(type="button" data-rp-toggle="chi")
-                      span.js-rp-toggle-text Xem chi tiết
-                      i.bi.bi-chevron-down
-                each d in (qm.chi.details || [])
-                  tr.rp-detail-row(data-rp-parent="chi")
+                      strong= money(qm.thu.total)
+                  each d in (qm.thu.details || [])
+                    tr.rp-detail-row(data-rp-parent="thu")
+                      td
+                        .rp-detail-sub
+                          span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
+                            i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
+                          span.rp-detail-title= d.label
+                          if d.note
+                            span.rp-detail-meta= d.note
+                      td
+                        span.rp-detail-money= money(d.total)
+                  tr.rp-main-row(data-rp-toggle="chi" tabindex="0")
                     td
-                      .rp-detail-sub
-                        span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
-                          i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
-                        span.rp-detail-title= d.label
-                        if d.note
-                          span.rp-detail-meta= d.note
+                      span.rp-main-label
+                        i.bi.bi-chevron-down
+                        | #{qm.chi.label}
+                      span.rp-main-hint Chi tiết
                     td
-                      span.rp-detail-money= money(d.total)
-                    td.rp-col-action
-                tr
-                  td
-                    strong= qm.profit.label
-                  td
-                    strong= money(qm.profit.total)
-                  td.rp-col-action
-            else if qm.mode === "quarter"
-              - const qKey = "q" + (qm.focusQuarter || 1)
-              thead
-                tr
-                  th #{qm.year}
-                  th Quý #{qm.focusQuarter}
-                  th Tổng
-                  th.rp-col-action
-              tbody
-                tr
-                  td= qm.thu.label
-                  td= money(qm.thu[qKey])
-                  td
-                    strong= money(qm.thu.total)
-                  td.rp-col-action
-                    button.rp-detail-btn(type="button" data-rp-toggle="thu")
-                      span.js-rp-toggle-text Xem chi tiết
-                      i.bi.bi-chevron-down
-                each d in (qm.thu.details || [])
-                  tr.rp-detail-row(data-rp-parent="thu")
+                      strong= money(qm.chi.total)
+                  each d in (qm.chi.details || [])
+                    tr.rp-detail-row(data-rp-parent="chi")
+                      td
+                        .rp-detail-sub
+                          span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
+                            i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
+                          span.rp-detail-title= d.label
+                          if d.note
+                            span.rp-detail-meta= d.note
+                      td
+                        span.rp-detail-money= money(d.total)
+                  tr
                     td
-                      .rp-detail-sub
-                        span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
-                          i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
-                        span.rp-detail-title= d.label
-                        if d.note
-                          span.rp-detail-meta= d.note
-                    td= money(d[qKey])
+                      strong= qm.profit.label
                     td
-                      span.rp-detail-money= money(d.total)
-                    td.rp-col-action
-                tr
-                  td= qm.chi.label
-                  td= money(qm.chi[qKey])
-                  td
-                    strong= money(qm.chi.total)
-                  td.rp-col-action
-                    button.rp-detail-btn(type="button" data-rp-toggle="chi")
-                      span.js-rp-toggle-text Xem chi tiết
-                      i.bi.bi-chevron-down
-                each d in (qm.chi.details || [])
-                  tr.rp-detail-row(data-rp-parent="chi")
+                      strong= money(qm.profit.total)
+              else if qm.mode === "quarter"
+                - const qKey = "q" + (qm.focusQuarter || 1)
+                thead
+                  tr
+                    th #{qm.year}
+                    th Quý #{qm.focusQuarter}
+                    th Tổng
+                tbody
+                  tr.rp-main-row(data-rp-toggle="thu" tabindex="0")
                     td
-                      .rp-detail-sub
-                        span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
-                          i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
-                        span.rp-detail-title= d.label
-                        if d.note
-                          span.rp-detail-meta= d.note
-                    td= money(d[qKey])
+                      span.rp-main-label
+                        i.bi.bi-chevron-down
+                        | #{qm.thu.label}
+                    td= money(qm.thu[qKey])
                     td
-                      span.rp-detail-money= money(d.total)
-                    td.rp-col-action
-                tr
-                  td
-                    strong= qm.profit.label
-                  td
-                    strong= money(qm.profit[qKey])
-                  td
-                    strong= money(qm.profit.total)
-                  td.rp-col-action
-            else
-              thead
-                tr
-                  th #{qm.year}
-                  th Q1
-                  th Q2
-                  th Q3
-                  th Q4
-                  th Tổng
-                  th.rp-col-action
-              tbody
-                tr
-                  td= qm.thu.label
-                  td= money(qm.thu.q1)
-                  td= money(qm.thu.q2)
-                  td= money(qm.thu.q3)
-                  td= money(qm.thu.q4)
-                  td
-                    strong= money(qm.thu.total)
-                  td.rp-col-action
-                    button.rp-detail-btn(type="button" data-rp-toggle="thu")
-                      span.js-rp-toggle-text Xem chi tiết
-                      i.bi.bi-chevron-down
-                each d in (qm.thu.details || [])
-                  tr.rp-detail-row(data-rp-parent="thu")
+                      strong= money(qm.thu.total)
+                  each d in (qm.thu.details || [])
+                    tr.rp-detail-row(data-rp-parent="thu")
+                      td
+                        .rp-detail-sub
+                          span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
+                            i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
+                          span.rp-detail-title= d.label
+                          if d.note
+                            span.rp-detail-meta= d.note
+                      td= money(d[qKey])
+                      td
+                        span.rp-detail-money= money(d.total)
+                  tr.rp-main-row(data-rp-toggle="chi" tabindex="0")
                     td
-                      .rp-detail-sub
-                        span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
-                          i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
-                        span.rp-detail-title= d.label
-                        if d.note
-                          span.rp-detail-meta= d.note
-                    td= money(d.q1)
-                    td= money(d.q2)
-                    td= money(d.q3)
-                    td= money(d.q4)
+                      span.rp-main-label
+                        i.bi.bi-chevron-down
+                        | #{qm.chi.label}
+                    td= money(qm.chi[qKey])
                     td
-                      span.rp-detail-money= money(d.total)
-                    td.rp-col-action
-                tr
-                  td= qm.chi.label
-                  td= money(qm.chi.q1)
-                  td= money(qm.chi.q2)
-                  td= money(qm.chi.q3)
-                  td= money(qm.chi.q4)
-                  td
-                    strong= money(qm.chi.total)
-                  td.rp-col-action
-                    button.rp-detail-btn(type="button" data-rp-toggle="chi")
-                      span.js-rp-toggle-text Xem chi tiết
-                      i.bi.bi-chevron-down
-                each d in (qm.chi.details || [])
-                  tr.rp-detail-row(data-rp-parent="chi")
+                      strong= money(qm.chi.total)
+                  each d in (qm.chi.details || [])
+                    tr.rp-detail-row(data-rp-parent="chi")
+                      td
+                        .rp-detail-sub
+                          span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
+                            i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
+                          span.rp-detail-title= d.label
+                          if d.note
+                            span.rp-detail-meta= d.note
+                      td= money(d[qKey])
+                      td
+                        span.rp-detail-money= money(d.total)
+                  tr
                     td
-                      .rp-detail-sub
-                        span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
-                          i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
-                        span.rp-detail-title= d.label
-                        if d.note
-                          span.rp-detail-meta= d.note
-                    td= money(d.q1)
-                    td= money(d.q2)
-                    td= money(d.q3)
-                    td= money(d.q4)
+                      strong= qm.profit.label
                     td
-                      span.rp-detail-money= money(d.total)
-                    td.rp-col-action
-                tr
-                  td
-                    strong= qm.profit.label
-                  td
-                    strong= money(qm.profit.q1)
-                  td
-                    strong= money(qm.profit.q2)
-                  td
-                    strong= money(qm.profit.q3)
-                  td
-                    strong= money(qm.profit.q4)
-                  td
-                    strong= money(qm.profit.total)
-                  td.rp-col-action
+                      strong= money(qm.profit[qKey])
+                    td
+                      strong= money(qm.profit.total)
+              else
+                thead
+                  tr
+                    th #{qm.year}
+                    th Q1
+                    th Q2
+                    th Q3
+                    th Q4
+                    th Tổng
+                tbody
+                  tr.rp-main-row(data-rp-toggle="thu" tabindex="0")
+                    td
+                      span.rp-main-label
+                        i.bi.bi-chevron-down
+                        | #{qm.thu.label}
+                    td= money(qm.thu.q1)
+                    td= money(qm.thu.q2)
+                    td= money(qm.thu.q3)
+                    td= money(qm.thu.q4)
+                    td
+                      strong= money(qm.thu.total)
+                  each d in (qm.thu.details || [])
+                    tr.rp-detail-row(data-rp-parent="thu")
+                      td
+                        .rp-detail-sub
+                          span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
+                            i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
+                          span.rp-detail-title= d.label
+                          if d.note
+                            span.rp-detail-meta= d.note
+                      td= money(d.q1)
+                      td= money(d.q2)
+                      td= money(d.q3)
+                      td= money(d.q4)
+                      td
+                        span.rp-detail-money= money(d.total)
+                  tr.rp-main-row(data-rp-toggle="chi" tabindex="0")
+                    td
+                      span.rp-main-label
+                        i.bi.bi-chevron-down
+                        | #{qm.chi.label}
+                    td= money(qm.chi.q1)
+                    td= money(qm.chi.q2)
+                    td= money(qm.chi.q3)
+                    td= money(qm.chi.q4)
+                    td
+                      strong= money(qm.chi.total)
+                  each d in (qm.chi.details || [])
+                    tr.rp-detail-row(data-rp-parent="chi")
+                      td
+                        .rp-detail-sub
+                          span.rp-detail-icon(class=(d.key === "court" ? "is-court" : "is-drink"))
+                            i.bi(class=(d.key === "court" ? "bi-grid-3x3-gap-fill" : "bi-cup-straw"))
+                          span.rp-detail-title= d.label
+                          if d.note
+                            span.rp-detail-meta= d.note
+                      td= money(d.q1)
+                      td= money(d.q2)
+                      td= money(d.q3)
+                      td= money(d.q4)
+                      td
+                        span.rp-detail-money= money(d.total)
+                  tr
+                    td
+                      strong= qm.profit.label
+                    td
+                      strong= money(qm.profit.q1)
+                    td
+                      strong= money(qm.profit.q2)
+                    td
+                      strong= money(qm.profit.q3)
+                    td
+                      strong= money(qm.profit.q4)
+                    td
+                      strong= money(qm.profit.total)
+          if chartOverview.length
+            .rp-prod-chart
+              h3 Thu / chi / lợi nhuận
+              canvas#rp-overview-chart(width="480" height="300" role="img" aria-label="Biểu đồ tổng hợp")
+              script#rp-overview-chart-data(type="application/json")!= JSON.stringify(chartOverview).replace(/</g, "\\u003c")
 
     else if tab === "customers"
       .rp-panel
         .rp-section-head
           div
-            h2.sz-title(style="font-size:1.15rem;margin:0")= cust.showYears ? `Theo khách hàng và năm (${(cust.years || []).join(" - ")})` : "Theo khách hàng"
-            p.rp-note.mb-0 #{cust.totalCount} khách · đang xem #{custRows.length} dòng
+            h2.sz-title(style="font-size:1.15rem;margin:0")= cust.showYears ? `Theo khách hàng và năm (${(cust.years || []).join(" - ")})` : `Theo khách hàng · tổng hợp ${kindLabel}`
+            p.rp-note.mb-0 #{cust.totalCount} khách · đang xem #{custRows.length} dòng · bấm vào dòng khách để xem hóa đơn
           if cust.totalCount > 10
             if showAll
               a.rp-btn.rp-btn-soft(href=`?${qs({ tab: "customers", expand: "" })}`) Thu gọn
             else
-              a.rp-btn.rp-btn-outline(href=`?${qs({ tab: "customers", expand: 1 })}`) Xem tất cả
-        .sz-table-wrap
-          table.sz-table.rp-table
-            thead
-              if cust.showYears
-                tr
-                  th Khách hàng
-                  th SĐT
-                  each yCol in (cust.years || [])
-                    th= yCol
-                  th TỔNG
-              else
-                tr
-                  th Khách hàng
-                  th SĐT
-                  th Tổng
-            tbody
-              each row in custRows
+              a.rp-btn.rp-btn-outline(href=`?${qs({ tab: "customers", expand: 1 })}`) Xem thêm
+        .rp-split
+          .sz-table-wrap
+            table.sz-table.rp-table
+              thead
                 if cust.showYears
                   tr
-                    td= row.name
-                    td= row.phone || "—"
-                    td= money(row.y1)
-                    td= money(row.y2)
-                    td= money(row.y3)
-                    td
-                      strong= money(row.total)
+                    th Khách hàng
+                    th SĐT
+                    each yCol in (cust.years || [])
+                      th= yCol
+                    th TỔNG
                 else
                   tr
-                    td= row.name
-                    td= row.phone || "—"
+                    th Khách hàng
+                    th SĐT
+                    th Tổng
+              tbody
+                each row, cIdx in custRows
+                  - const custKey = "cust-" + cIdx
+                  if cust.showYears
+                    tr.rp-main-row(data-rp-toggle=custKey tabindex="0" class=(row.details && row.details.length ? undefined : "is-empty"))
+                      td
+                        span.rp-main-label
+                          if row.details && row.details.length
+                            i.bi.bi-chevron-down
+                          | #{row.name}
+                      td= row.phone || "—"
+                      td= money(row.y1)
+                      td= money(row.y2)
+                      td= money(row.y3)
+                      td
+                        strong= money(row.total)
+                    each d in (row.details || [])
+                      tr.rp-detail-row(data-rp-parent=custKey)
+                        td(colspan="2")
+                          .rp-detail-sub
+                            span.rp-detail-icon(class=(d.type === "Nước" ? "is-drink" : "is-court"))
+                              i.bi(class=(d.type === "Nước" ? "bi-cup-straw" : "bi-grid-3x3-gap-fill"))
+                            span.rp-detail-title= d.code || d.type
+                            if d.date
+                              span.rp-detail-meta= d.date
+                        td(colspan="3")
+                        td
+                          span.rp-detail-money= money(d.amount)
+                  else
+                    tr.rp-main-row(data-rp-toggle=custKey tabindex="0" class=(row.details && row.details.length ? undefined : "is-empty"))
+                      td
+                        span.rp-main-label
+                          if row.details && row.details.length
+                            i.bi.bi-chevron-down
+                          | #{row.name}
+                      td= row.phone || "—"
+                      td
+                        strong= money(row.total)
+                    each d in (row.details || [])
+                      tr.rp-detail-row(data-rp-parent=custKey)
+                        td(colspan="2")
+                          .rp-detail-sub
+                            span.rp-detail-icon(class=(d.type === "Nước" ? "is-drink" : "is-court"))
+                              i.bi(class=(d.type === "Nước" ? "bi-cup-straw" : "bi-grid-3x3-gap-fill"))
+                            span.rp-detail-title= d.code || d.type
+                            if d.date
+                              span.rp-detail-meta= d.date
+                        td
+                          span.rp-detail-money= money(d.amount)
+                if cust.showYears
+                  tr
+                    td(colspan="2")
+                      strong= cust.all.name
                     td
-                      strong= money(row.total)
-              if cust.showYears
-                tr
-                  td(colspan="2")
-                    strong= cust.all.name
-                  td
-                    strong= money(cust.all.y1)
-                  td
-                    strong= money(cust.all.y2)
-                  td
-                    strong= money(cust.all.y3)
-                  td
-                    strong= money(cust.all.total)
-              else
-                tr
-                  td(colspan="2")
-                    strong= cust.all.name
-                  td
-                    strong= money(cust.all.total)
+                      strong= money(cust.all.y1)
+                    td
+                      strong= money(cust.all.y2)
+                    td
+                      strong= money(cust.all.y3)
+                    td
+                      strong= money(cust.all.total)
+                else
+                  tr
+                    td(colspan="2")
+                      strong= cust.all.name
+                    td
+                      strong= money(cust.all.total)
+          if chartCust.length
+            .rp-prod-chart
+              h3 Top 10 khách hàng
+              canvas#rp-customer-chart(width="480" height="300" role="img" aria-label="Biểu đồ top khách hàng")
+              script#rp-customer-chart-data(type="application/json")!= JSON.stringify(chartCust).replace(/</g, "\\u003c")
 
     else if tab === "products"
       .rp-panel
@@ -492,23 +597,24 @@ block main
             if showAll
               a.rp-btn.rp-btn-soft(href=`?${qs({ tab: "products", expand: "" })}`) Thu gọn
             else
-              a.rp-btn.rp-btn-outline(href=`?${qs({ tab: "products", expand: 1 })}`) Xem tất cả
-        .sz-table-wrap
-          table.sz-table.rp-table
-            thead
-              if prod.showQuarters
-                tr
-                  th Sản phẩm
-                  th Q1
-                  th Q2
-                  th Q3
-                  th Q4
-                  th TỔNG
-              else
-                tr
-                  th Sản phẩm
-                  th TỔNG
-            tbody
+              a.rp-btn.rp-btn-outline(href=`?${qs({ tab: "products", expand: 1 })}`) Xem thêm
+        .rp-prod-layout
+          .sz-table-wrap
+            table.sz-table.rp-table
+              thead
+                if prod.showQuarters
+                  tr
+                    th Sản phẩm
+                    th Q1
+                    th Q2
+                    th Q3
+                    th Q4
+                    th TỔNG
+                else
+                  tr
+                    th Sản phẩm
+                    th TỔNG
+              tbody
               each row in prodRows
                 if prod.showQuarters
                   tr
@@ -544,19 +650,25 @@ block main
                     strong= prod.all.name
                   td
                     strong= money(prod.all.total)
+          if chartProd.length
+            .rp-prod-chart
+              h3 Top 10 sản phẩm (doanh thu)
+              canvas#rp-product-chart(width="480" height="300" role="img" aria-label="Biểu đồ top sản phẩm")
+              script#rp-product-chart-data(type="application/json")!= JSON.stringify(chartProd).replace(/</g, "\\u003c")
 
 block script
+  script(src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js")
   script.
     (function () {
       var select = document.getElementById("periodType");
       if (!select) return;
       var boxes = {
         date: document.getElementById("period-date"),
+        month: document.getElementById("period-month"),
         quarter: document.getElementById("period-quarter"),
         year: document.getElementById("period-year"),
       };
-      var yearOnly = document.getElementById("yearOnly");
-      var quarterYear = document.querySelector('#period-quarter input[name="year"]');
+      var pills = document.querySelectorAll("#periodPills [data-period]");
 
       function setDisabled(box, disabled) {
         if (!box) return;
@@ -573,32 +685,87 @@ block script
           boxes[key].classList.toggle("is-on", on);
           setDisabled(boxes[key], !on);
         });
-        if (yearOnly) {
-          if (type === "year") {
-            yearOnly.setAttribute("name", "year");
-            if (quarterYear) quarterYear.removeAttribute("name");
-          } else {
-            yearOnly.removeAttribute("name");
-            if (quarterYear) quarterYear.setAttribute("name", "year");
-          }
-        }
+        pills.forEach(function (pill) {
+          pill.classList.toggle("is-on", pill.getAttribute("data-period") === type);
+        });
       }
-      select.addEventListener("change", sync);
+
+      pills.forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          select.value = pill.getAttribute("data-period") || "date";
+          sync();
+        });
+      });
       sync();
     })();
 
     (function () {
-      document.querySelectorAll("[data-rp-toggle]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var group = btn.getAttribute("data-rp-toggle");
-          var isOpen = btn.classList.toggle("is-open");
-          var label = btn.querySelector(".js-rp-toggle-text");
-          if (label) label.textContent = isOpen ? "Thu gọn" : "Xem chi tiết";
-          document
-            .querySelectorAll('[data-rp-parent="' + group + '"]')
-            .forEach(function (row) {
-              row.classList.toggle("is-open", isOpen);
-            });
+      if (typeof Chart === "undefined") return;
+      function moneyTip(ctx) {
+        return (Number(ctx.raw) || 0).toLocaleString("vi-VN") + "đ";
+      }
+      function makeBar(canvasId, dataId, label, colors) {
+        var dataNode = document.getElementById(dataId);
+        var canvas = document.getElementById(canvasId);
+        if (!dataNode || !canvas) return;
+        var rows = JSON.parse(dataNode.textContent || "[]");
+        if (!rows.length) return;
+        new Chart(canvas, {
+          type: "bar",
+          data: {
+            labels: rows.map(function (r) { return String(r.name || "").slice(0, 18); }),
+            datasets: [{
+              label: label,
+              data: rows.map(function (r) { return Number(r.total) || 0; }),
+              backgroundColor: rows.map(function (r, i) {
+                return r.color || (colors && colors[i % colors.length]) || "#0f766e";
+              }),
+              borderRadius: 6,
+              maxBarThickness: 36,
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: moneyTip } },
+            },
+            scales: {
+              x: {
+                ticks: { maxRotation: 45, minRotation: 30, font: { size: 10 } },
+                grid: { display: false },
+              },
+              y: {
+                beginAtZero: true,
+                ticks: {
+                  callback: function (v) { return Number(v).toLocaleString("vi-VN"); },
+                },
+              },
+            },
+          },
+        });
+      }
+      makeBar("rp-product-chart", "rp-product-chart-data", "Doanh thu");
+      makeBar("rp-customer-chart", "rp-customer-chart-data", "Doanh thu");
+      makeBar("rp-overview-chart", "rp-overview-chart-data", "Số tiền", ["#0f766e", "#2563eb", "#f59e0b", "#059669"]);
+    })();
+
+    (function () {
+      function toggleGroup(trigger) {
+        var group = trigger.getAttribute("data-rp-toggle");
+        if (!group || trigger.classList.contains("is-empty")) return;
+        var isOpen = trigger.classList.toggle("is-open");
+        document.querySelectorAll('[data-rp-parent="' + group + '"]').forEach(function (row) {
+          row.classList.toggle("is-open", isOpen);
+        });
+      }
+      document.querySelectorAll(".rp-main-row[data-rp-toggle], [data-rp-toggle].rp-detail-btn").forEach(function (el) {
+        el.addEventListener("click", function () { toggleGroup(el); });
+        el.addEventListener("keydown", function (event) {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          toggleGroup(el);
         });
       });
     })();

@@ -54,7 +54,11 @@ import com.sportbooking.user.ui.components.EmptyState
 import com.sportbooking.user.ui.components.ErrorState
 import com.sportbooking.user.ui.components.LoadingScreen
 import com.sportbooking.user.ui.components.PrimaryButton
+import com.sportbooking.user.ui.components.SecondaryButton
 import com.sportbooking.user.ui.components.TimeSlotChip
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import com.sportbooking.user.ui.theme.SportBookingTheme
 import com.sportbooking.user.ui.theme.extraColors
 import com.sportbooking.user.ui.theme.spacing
@@ -79,11 +83,20 @@ fun BookingScreen(
     viewModel: BookingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.cartAdded.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     BookingContent(
         state = state,
         onBack = onBack,
         onCheckout = onCheckout,
+        onAddToCart = { viewModel.addCurrentSelectionToCart() },
+        snackbarHostState = snackbarHostState,
         onEvent = { event ->
             when (event) {
                 is BookingUiEvent.SelectCourt -> viewModel.onCourtSelected(event.courtId)
@@ -104,6 +117,8 @@ fun BookingContent(
     onCheckout: (courtId: String, date: String, time: String, hours: Int) -> Unit,
     onEvent: (BookingUiEvent) -> Unit,
     modifier: Modifier = Modifier,
+    onAddToCart: () -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val dates = remember { (0..13).map { LocalDate.now().plusDays(it.toLong()) } }
     val selectedCourt = state.courts.find { it.id == state.courtId }
@@ -112,6 +127,7 @@ fun BookingContent(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
@@ -184,6 +200,12 @@ fun BookingContent(
                             }
                         }
 
+                        if (selectedSlots.isNotEmpty()) {
+                            SecondaryButton(
+                                text = stringResource(R.string.cart_add),
+                                onClick = onAddToCart,
+                            )
+                        }
                         PrimaryButton(
                             text = if (selectedSlots.isNotEmpty()) {
                                 stringResource(R.string.booking_continue_cta)

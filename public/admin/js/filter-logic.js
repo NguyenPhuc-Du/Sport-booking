@@ -1,7 +1,8 @@
 const TEXT_OPERATORS = [
-  ["contains", "chứa"],
+  ["contains", "chứa (%N%)"],
   ["eq", "bằng"],
   ["starts", "bắt đầu bằng"],
+  ["ends", "kết thúc bằng"],
   ["ne", "không phải"],
   ["ncontains", "không chứa"],
 ];
@@ -9,19 +10,20 @@ const TEXT_OPERATORS = [
 function buildFilterQuery(rows, joinMode) {
   const validRows = rows.filter((item) => item.field);
   if (validRows.length > 2) return { error: "Chỉ lọc được 2 điều kiện một lần." };
-  const missingDate = validRows.find((item) => item.field === "createdAt" && !item.value && (!item.from || !item.to));
-  if (missingDate) return { error: "Chọn đủ từ ngày và đến ngày." };
   const dateRanges = validRows.filter((item) => item.from || item.to);
+  const missingDate = dateRanges.find((item) => !item.from || !item.to);
+  if (missingDate) return { error: "Chọn đủ từ ngày và đến ngày." };
   if (dateRanges.length && validRows.length > 1) {
     return { error: "Khoảng ngày đã dùng hết 2 điều kiện. Hãy bỏ điều kiện kia." };
   }
   const params = {};
   if (dateRanges.length) {
     if (dateRanges[0].from > dateRanges[0].to) return { error: "Từ ngày phải trước hoặc trùng đến ngày." };
-    params.t1 = "createdAt";
+    const dateField = dateRanges[0].field || "createdAt";
+    params.t1 = dateField;
     params.o1 = "gte";
     params.v1 = dateRanges[0].from;
-    params.t2 = "createdAt";
+    params.t2 = dateField;
     params.o2 = "lte";
     params.v2 = dateRanges[0].to;
     params.l2 = "and";
@@ -47,8 +49,15 @@ function parseFilterConditions(p) {
   const toCondition = (field, operator, value) => (field && value ? { field, operator: operator || "contains", value } : null);
   const first = toCondition(p.t1, p.o1, p.v1);
   const second = toCondition(p.t2, p.o2, p.v2);
-  const isDateRange = first && second && first.field === "createdAt" && second.field === "createdAt" && first.operator === "gte" && second.operator === "lte";
-  if (isDateRange) return { joinMode: "and", rows: [{ field: "createdAt", from: first.value, to: second.value }] };
+  const isDateRange =
+    first &&
+    second &&
+    first.field === second.field &&
+    first.operator === "gte" &&
+    second.operator === "lte";
+  if (isDateRange) {
+    return { joinMode: "and", rows: [{ field: first.field, from: first.value, to: second.value }] };
+  }
   return { joinMode: p.l2 === "or" ? "or" : p.l2 === "not" ? "not" : "and", rows: [first, second].filter(Boolean) };
 }
 

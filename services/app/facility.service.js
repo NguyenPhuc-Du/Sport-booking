@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Venue = require("../../models/facilities.model");
 const Court = require("../../models/court.model");
 const CourtType = require("../../models/court-types.model");
+const Campaign = require("../../models/campaign.model");
 const Voucher = require("../../models/finance.model");
 const drinkService = require("./drink.service");
 const reviewService = require("./review.service");
@@ -195,16 +196,25 @@ async function listCheckoutOptions(facilityId) {
   }
 
   const now = new Date();
+  const campaignIds = await Campaign.find({
+    deleted: false,
+    status: "active",
+    $or: [{ venue_ids: facilityId }, { venue_id: facilityId }],
+  }).distinct("_id");
   const [vouchers, drinks] = await Promise.all([
     Voucher.find({
       deleted: false,
       status: "active",
-      $or: [{ venue_ids: facilityId }, { venue_id: facilityId }],
+      $or: [
+        { venue_ids: facilityId },
+        { venue_id: facilityId },
+        ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
+      ],
       start_date: { $lte: now },
       end_date: { $gte: now },
     })
       .select(
-        "code name venue_id venue_ids apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids",
+        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids",
       )
       .lean(),
     drinkService.listForVenue(facilityId),
@@ -216,6 +226,7 @@ async function listCheckoutOptions(facilityId) {
     court: "tiền sân",
     drink: "đồ uống",
     order: "hoá đơn",
+    account: "1 lần/tài khoản",
   };
   const dayLabel = {
     all: "mọi ngày",
@@ -240,16 +251,6 @@ async function listCheckoutOptions(facilityId) {
       // Nếu voucher đồ uống áp dụng nhiều cơ sở mà cơ sở hiện tại có sản phẩm khác ID, cho phép áp dụng toàn bộ nước tại cơ sở này
       const effectiveProductIds =
         rawProducts.length > 0 && localProducts.length > 0 ? localProducts : [];
-      const venueIds = [
-        ...new Set(
-          (Array.isArray(v.venue_ids) && v.venue_ids.length
-            ? v.venue_ids
-            : [v.venue_id]
-          )
-            .filter(Boolean)
-            .map(String),
-        ),
-      ];
       return {
         code: v.code,
         name: v.name,
@@ -263,7 +264,6 @@ async function listCheckoutOptions(facilityId) {
         timeStart: v.time_start || "",
         timeEnd: v.time_end || "",
         productIds: effectiveProductIds,
-        venueIds,
         valueText,
         remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
       };

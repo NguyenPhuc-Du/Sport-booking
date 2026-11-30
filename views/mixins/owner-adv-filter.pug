@@ -1,0 +1,15 @@
+mixin ownerAdvFilter(schemaJson, scopeId)
+  - const sid = scopeId || "owner"
+  input(type="hidden" name="t1" value=f.t1 || "")
+  input(type="hidden" name="o1" value=f.o1 || "")
+  input(type="hidden" name="v1" value=f.v1 || "")
+  input(type="hidden" name="t2" value=f.t2 || "")
+  input(type="hidden" name="o2" value=f.o2 || "")
+  input(type="hidden" name="v2" value=f.v2 || "")
+  input(type="hidden" name="l2" value=f.l2 || "")
+  button.sz-adv-btn(type="button" data-mo-bo-loc data-admin=sid title="Lọc nâng cao" aria-haspopup="dialog")
+    i.bi.bi-sliders
+    span Lọc nâng cao
+    span.ad-loc-dem(data-loc-dem hidden)
+  .ad-chips(data-loc-chips hidden)
+  script#bo-loc-schema(type="application/json")!= schemaJson

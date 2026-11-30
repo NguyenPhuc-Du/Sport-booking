@@ -41,28 +41,106 @@ function defaultRange() {
   };
 }
 
+function clampInt(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function monthStart(year, month) {
+  return `${year}-${String(month).padStart(2, "0")}-01`;
+}
+
+function monthEnd(year, month) {
+  const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+  return `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+}
+
+function quarterBounds(year, quarter) {
+  const startMonth = (Number(quarter) - 1) * 3 + 1;
+  const endMonth = startMonth + 2;
+  return {
+    dateFrom: monthStart(year, startMonth),
+    dateTo: monthEnd(year, endMonth),
+  };
+}
+
+function periodKindLabel(periodType) {
+  if (periodType === "year") return "năm";
+  if (periodType === "quarter") return "quý";
+  if (periodType === "month") return "tháng";
+  return "ngày";
+}
+
 function resolvePeriod(query = {}) {
   const defaults = defaultRange();
-  const periodType = ["date", "quarter", "year"].includes(query.periodType)
-    ? query.periodType
+  const rawPeriod = String(query.periodType || "");
+  const periodType = ["date", "day", "month", "quarter", "year"].includes(rawPeriod)
+    ? rawPeriod === "day"
+      ? "date"
+      : rawPeriod
     : "date";
   const year = String(query.year || defaults.year).replace(/\D/g, "").slice(0, 4) || defaults.year;
-  const quarter = Math.min(4, Math.max(1, Number(query.quarter) || 1));
+  const quarter = clampInt(query.quarter, 1, 4, 1);
+  const month = clampInt(query.month, 1, 12, new Date().getMonth() + 1);
   let dateFrom = String(query.dateFrom || defaults.dateFrom);
   let dateTo = String(query.dateTo || defaults.dateTo);
+  let yearFrom = clampInt(query.yearFrom || year, 2020, 2100, Number(year));
+  let yearTo = clampInt(query.yearTo || year, 2020, 2100, Number(year));
+  let monthFrom = clampInt(query.monthFrom || month, 1, 12, month);
+  let monthTo = clampInt(query.monthTo || month, 1, 12, month);
+  let quarterFrom = clampInt(query.quarterFrom || quarter, 1, 4, quarter);
+  let quarterTo = clampInt(query.quarterTo || quarter, 1, 4, quarter);
 
   if (periodType === "year") {
-    dateFrom = `${year}-01-01`;
-    dateTo = `${year}-12-31`;
+    if (yearFrom > yearTo) [yearFrom, yearTo] = [yearTo, yearFrom];
+    dateFrom = `${yearFrom}-01-01`;
+    dateTo = `${yearTo}-12-31`;
   } else if (periodType === "quarter") {
-    const startMonth = (quarter - 1) * 3 + 1;
-    const endMonth = startMonth + 2;
-    const lastDay = new Date(Date.UTC(Number(year), endMonth, 0)).getUTCDate();
-    dateFrom = `${year}-${String(startMonth).padStart(2, "0")}-01`;
-    dateTo = `${year}-${String(endMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+    const fromY = clampInt(query.yearFrom || year, 2020, 2100, Number(year));
+    const toY = clampInt(query.yearTo || year, 2020, 2100, Number(year));
+    yearFrom = fromY;
+    yearTo = toY;
+    let a = { y: fromY, q: quarterFrom };
+    let b = { y: toY, q: quarterTo };
+    if (a.y > b.y || (a.y === b.y && a.q > b.q)) [a, b] = [b, a];
+    yearFrom = a.y;
+    yearTo = b.y;
+    quarterFrom = a.q;
+    quarterTo = b.q;
+    dateFrom = quarterBounds(a.y, a.q).dateFrom;
+    dateTo = quarterBounds(b.y, b.q).dateTo;
+  } else if (periodType === "month") {
+    const fromY = clampInt(query.yearFrom || year, 2020, 2100, Number(year));
+    const toY = clampInt(query.yearTo || year, 2020, 2100, Number(year));
+    let a = { y: fromY, m: monthFrom };
+    let b = { y: toY, m: monthTo };
+    if (a.y > b.y || (a.y === b.y && a.m > b.m)) [a, b] = [b, a];
+    yearFrom = a.y;
+    yearTo = b.y;
+    monthFrom = a.m;
+    monthTo = b.m;
+    dateFrom = monthStart(a.y, a.m);
+    dateTo = monthEnd(b.y, b.m);
+  } else if (dateFrom > dateTo) {
+    [dateFrom, dateTo] = [dateTo, dateFrom];
   }
 
-  return { periodType, year, quarter, dateFrom, dateTo };
+  return {
+    periodType,
+    year: String(yearTo || year),
+    quarter,
+    month,
+    yearFrom,
+    yearTo,
+    monthFrom,
+    monthTo,
+    quarterFrom,
+    quarterTo,
+    dateFrom,
+    dateTo,
+    kindLabel: periodKindLabel(periodType),
+  };
 }
 
 function normalizeFilter(query = {}) {
@@ -424,7 +502,17 @@ function buildQuarterMatrix(year, invoices, expensesByQuarter) {
     q4: thu.q4 - chi.q4,
     total: thu.total - chi.total,
   };
-  return { mode: "year", thu, chi, profit, year: Number(year), focusQuarter: null };
+  return {
+    mode: "year",
+    thu,
+    chi,
+    profit,
+    year: Number(year),
+    focusQuarter: null,
+    kindLabel: "năm",
+    title: "Tổng hợp năm",
+    periodLabel: `Năm ${year}`,
+  };
 }
 
 /** Ma trận chỉ 1 quý (hoặc 1 kỳ ngày) — không đổ cả năm. */
@@ -433,8 +521,12 @@ function buildFocusedMatrix(filter, invoices, expenseTotal, receiptCount = 0) {
   const expense = Number(expenseTotal || 0);
   const profit = revenue - expense;
   const br = summarizeInvoiceBreakdown(invoices, null);
-  if (filter.periodType === "quarter") {
-    const q = Number(filter.quarter) || 1;
+  const singleQuarter =
+    filter.periodType === "quarter" &&
+    Number(filter.quarterFrom || filter.quarter) === Number(filter.quarterTo || filter.quarter) &&
+    Number(filter.yearFrom || filter.year) === Number(filter.yearTo || filter.year);
+  if (singleQuarter) {
+    const q = Number(filter.quarterTo || filter.quarter) || 1;
     const courtDetail = {
       key: "court",
       label: "Tiền sân",
@@ -506,15 +598,21 @@ function buildFocusedMatrix(filter, invoices, expenseTotal, receiptCount = 0) {
       mode: "quarter",
       year: Number(filter.year),
       focusQuarter: q,
+      kindLabel: "quý",
+      title: `Tổng hợp quý`,
+      periodLabel: `Quý ${q}/${filter.year}`,
       thu,
       chi,
       profit: ln,
     };
   }
+  const kind = filter.kindLabel || periodKindLabel(filter.periodType);
   return {
     mode: "period",
     year: Number(filter.year),
     focusQuarter: null,
+    kindLabel: kind,
+    title: `Tổng hợp ${kind}`,
     periodLabel: `${filter.dateFrom} → ${filter.dateTo}`,
     thu: {
       label: "Tổng thu (hóa đơn)",
@@ -631,16 +729,30 @@ function groupCustomersPeriod(invoices) {
         name: inv.customer || "Khách",
         phone: inv.phone || "",
         total: 0,
+        details: [],
       });
     }
-    map.get(key).total += Number(inv.amount || 0);
+    const row = map.get(key);
+    row.total += Number(inv.amount || 0);
+    row.details.push({
+      code: inv.code || "",
+      date: inv.date || (inv.paidAt ? String(inv.paidAt).slice(0, 10) : ""),
+      type: inv.type === "sale" ? "Nước" : "Sân",
+      amount: Number(inv.amount || 0),
+    });
   });
-  const rows = [...map.values()].sort((a, b) => b.total - a.total);
+  const rows = [...map.values()]
+    .map((row) => ({
+      ...row,
+      details: row.details.sort((a, b) => String(b.date).localeCompare(String(a.date))),
+    }))
+    .sort((a, b) => b.total - a.total);
   const all = {
     id: "all",
     name: "TẤT CẢ",
     phone: "",
     total: rows.reduce((sum, row) => sum + row.total, 0),
+    details: [],
   };
   return { rows, all, totalCount: rows.length, showYears: false, years: [] };
 }
@@ -665,14 +777,28 @@ function groupCustomersByYear(invoices, targetYear) {
         y2: 0,
         y3: 0,
         total: 0,
+        details: [],
       });
     }
     const row = map.get(key);
     const amt = Number(inv.amount || 0);
     row[`y${yearIdx + 1}`] += amt;
     row.total += amt;
+    if (invYear === y) {
+      row.details.push({
+        code: inv.code || "",
+        date: inv.date || (inv.paidAt ? String(inv.paidAt).slice(0, 10) : ""),
+        type: inv.type === "sale" ? "Nước" : "Sân",
+        amount: amt,
+      });
+    }
   });
-  const rows = [...map.values()].sort((a, b) => b.total - a.total);
+  const rows = [...map.values()]
+    .map((row) => ({
+      ...row,
+      details: (row.details || []).sort((a, b) => String(b.date).localeCompare(String(a.date))),
+    }))
+    .sort((a, b) => b.total - a.total);
   const all = {
     id: "all",
     name: "TẤT CẢ",
@@ -739,39 +865,44 @@ async function buildReport(ownerId, query) {
     },
     customerStats: { rows: [], all: { name: "TẤT CẢ", phone: "", total: 0 }, totalCount: 0 },
     productStats: { rows: [], all: { name: "Tất cả", total: 0 }, totalCount: 0, showQuarters: false },
+    productChart: [],
+    overviewChart: [],
+    customerChart: [],
     periodLabel: `${filter.dateFrom} → ${filter.dateTo}`,
+    overviewTitle: `Tổng hợp ${filter.kindLabel || periodKindLabel(filter.periodType)}`,
   };
 
   if (!filter.run) return base;
 
-  const cacheKey = `owner:report:v5:${ownerId}:${JSON.stringify(filter)}`;
+  const cacheKey = `owner:report:v6:${ownerId}:${JSON.stringify(filter)}`;
   return cache.remember(cacheKey, CACHE_TTL, async () => {
-    const yearNum = Number(filter.year);
-    const isYearMode = filter.periodType === "year";
-    const invoiceLoadFilter = isYearMode
+    const yearNum = Number(filter.yearTo || filter.year);
+    const isSingleYear =
+      filter.periodType === "year" && Number(filter.yearFrom || yearNum) === yearNum;
+    const invoiceLoadFilter = isSingleYear
       ? { ...filter, dateFrom: `${yearNum - 2}-01-01`, dateTo: `${yearNum}-12-31` }
       : filter;
     const [rawInvoices, expenseResult] = await Promise.all([
       loadInvoices(venueIds, invoiceLoadFilter),
-      isYearMode
+      isSingleYear
         ? expensesByQuarter(venueIds, yearNum)
         : loadExpense(venueIds, filter),
     ]);
-    const quarterExpense = isYearMode
+    const quarterExpense = isSingleYear
       ? expenseResult
       : { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: Number(expenseResult?.receiptCount || 0) };
-    const rangeExpense = isYearMode
+    const rangeExpense = isSingleYear
       ? (quarterExpense[1] || 0) +
         (quarterExpense[2] || 0) +
         (quarterExpense[3] || 0) +
         (quarterExpense[4] || 0)
       : Number(expenseResult?.total ?? expenseResult ?? 0);
     const rangeReceiptCount = Number(
-      (isYearMode ? quarterExpense.receiptCount : expenseResult?.receiptCount) || 0,
+      (isSingleYear ? quarterExpense.receiptCount : expenseResult?.receiptCount) || 0,
     );
 
     const allLoadedInvoices = applyAmountFilter(rawInvoices, filter);
-    const invoices = isYearMode
+    const invoices = isSingleYear
       ? allLoadedInvoices.filter((inv) => {
           const d = inv.paidAt ? new Date(inv.paidAt) : parseDateInput(inv.date);
           return d && d.getUTCFullYear() === yearNum;
@@ -780,22 +911,22 @@ async function buildReport(ownerId, query) {
     const rangeRevenue = invoices.reduce((sum, row) => sum + Number(row.amount || 0), 0);
     const br = summarizeInvoiceBreakdown(
       invoices,
-      isYearMode ? yearNum : null,
+      isSingleYear ? yearNum : null,
     );
 
     let quarterMatrix;
-    if (isYearMode) {
+    if (isSingleYear) {
       quarterMatrix = buildQuarterMatrix(yearNum, invoices, quarterExpense);
     } else {
       quarterMatrix = buildFocusedMatrix(filter, invoices, rangeExpense, rangeReceiptCount);
     }
 
-    const customerStats = isYearMode
+    const customerStats = isSingleYear
       ? groupCustomersByYear(allLoadedInvoices, yearNum)
       : groupCustomersPeriod(invoices);
 
     const productStats =
-      isYearMode
+      isSingleYear
         ? (() => {
             const byQuarter = groupByProduct(invoices, yearNum);
             return {
@@ -807,6 +938,27 @@ async function buildReport(ownerId, query) {
             };
           })()
         : { ...groupProductsPeriod(invoices), showQuarters: false };
+
+    const kind = filter.kindLabel || periodKindLabel(filter.periodType);
+    let periodLabel = `${filter.dateFrom} → ${filter.dateTo}`;
+    if (filter.periodType === "year") {
+      periodLabel =
+        Number(filter.yearFrom) === Number(filter.yearTo)
+          ? `Năm ${filter.yearTo}`
+          : `Năm ${filter.yearFrom} → ${filter.yearTo}`;
+    } else if (filter.periodType === "quarter") {
+      periodLabel =
+        Number(filter.yearFrom) === Number(filter.yearTo) &&
+        Number(filter.quarterFrom) === Number(filter.quarterTo)
+          ? `Quý ${filter.quarterTo}/${filter.yearTo}`
+          : `Quý ${filter.quarterFrom}/${filter.yearFrom} → Quý ${filter.quarterTo}/${filter.yearTo}`;
+    } else if (filter.periodType === "month") {
+      periodLabel =
+        Number(filter.yearFrom) === Number(filter.yearTo) &&
+        Number(filter.monthFrom) === Number(filter.monthTo)
+          ? `Tháng ${String(filter.monthTo).padStart(2, "0")}/${filter.yearTo}`
+          : `Tháng ${String(filter.monthFrom).padStart(2, "0")}/${filter.yearFrom} → ${String(filter.monthTo).padStart(2, "0")}/${filter.yearTo}`;
+    }
 
     return {
       ...base,
@@ -834,12 +986,26 @@ async function buildReport(ownerId, query) {
       quarterMatrix,
       customerStats,
       productStats,
-      periodLabel:
-        filter.periodType === "year"
-          ? `Năm ${filter.year}`
-          : filter.periodType === "quarter"
-            ? `Quý ${filter.quarter}/${filter.year}`
-            : `${filter.dateFrom} → ${filter.dateTo}`,
+      periodLabel,
+      overviewTitle: `Tổng hợp ${kind}`,
+      productChart: productStats.rows.slice(0, 10).map((row) => ({
+        name: row.name,
+        total: Number(row.total || 0),
+      })),
+      overviewChart: [
+        { name: "Thu sân", total: Number(br.courtTotal || 0), color: "#0f766e" },
+        { name: "Thu nước", total: Number(br.drinkTotal || 0), color: "#2563eb" },
+        { name: "Chi nhập", total: Number(rangeExpense || 0), color: "#f59e0b" },
+        {
+          name: "Lợi nhuận",
+          total: Math.max(0, rangeRevenue - rangeExpense),
+          color: "#059669",
+        },
+      ],
+      customerChart: customerStats.rows.slice(0, 10).map((row) => ({
+        name: row.name,
+        total: Number(row.total || 0),
+      })),
     };
   });
 }

@@ -392,6 +392,7 @@ private fun VoucherSectionEntries(
         Triple("court", R.string.checkout_voucher_scope_court, R.string.checkout_voucher_pick_court),
         Triple("drink", R.string.checkout_voucher_scope_drink, R.string.checkout_voucher_pick_drink),
         Triple("order", R.string.checkout_voucher_scope_order, R.string.checkout_voucher_pick_order),
+        Triple("account", R.string.checkout_voucher_scope_account, R.string.checkout_voucher_pick_account),
     )
     val accent = MaterialTheme.colorScheme.tertiary
     val visibleScopes = scopes.mapNotNull { entry ->
@@ -578,12 +579,10 @@ private fun VoucherPickerSheet(
     val titleRes = when (scope) {
         "drink" -> R.string.checkout_voucher_scope_drink
         "order" -> R.string.checkout_voucher_scope_order
+        "account" -> R.string.checkout_voucher_scope_account
         else -> R.string.checkout_voucher_scope_court
     }
-    val hintRes = when (scope) {
-        "order" -> R.string.checkout_voucher_scope_hint
-        else -> R.string.checkout_voucher_scope_hint
-    }
+    val hintRes = R.string.checkout_voucher_scope_hint
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -810,14 +809,6 @@ private fun VoucherTicketCard(
                             text = stringResource(R.string.checkout_voucher_remaining, voucher.remaining),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (voucher.venueIds.size > 1) {
-                        Text(
-                            text = "· ${voucher.venueIds.size} cơ sở",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }

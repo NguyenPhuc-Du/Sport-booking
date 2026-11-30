@@ -1,7 +1,7 @@
 extends ../../layouts/default.pug
 
 block main
-  .d-flex.justify-content-between.align-items-start.flex-wrap.gap-3.mb-4
+  .sz-dash-hero.d-flex.justify-content-between.align-items-start.flex-wrap.gap-3.mb-4
     div
       h1.sz-title Tổng quan Hoạt động & Doanh thu
       p.sz-subtitle
@@ -14,7 +14,8 @@ block main
     .sz-range#rangeTabs
       a(href=`${prefixOwner}/dashboard?range=7d` class=(range === "7d" ? "active" : undefined)) 7 ngày qua
       a(href=`${prefixOwner}/dashboard?range=month` class=(range === "month" ? "active" : undefined)) Tháng này
-      a(href=`${prefixOwner}/dashboard?range=quarter` class=(range === "quarter" ? "active" : undefined))= `Quý này`
+      a(href=`${prefixOwner}/dashboard?range=quarter` class=(range === "quarter" ? "active" : undefined)) Quý này
+      a(href=`${prefixOwner}/dashboard?range=year` class=(range === "year" ? "active" : undefined)) Năm này
 
   .row.g-3.mb-3
     each s in stats
@@ -35,7 +36,7 @@ block main
           .sz-legend
             span.sz-legend-dot
             |  Doanh thu ngày
-        #barChart.sz-chart.mt-auto(class=(range === "month" ? "is-dense" : undefined) data-chart=JSON.stringify(chartData) aria-label="Biểu đồ doanh thu")
+        #barChart.sz-chart.mt-auto(class=((range === "month" || range === "year") ? "is-dense" : undefined) data-chart=JSON.stringify(chartData) aria-label="Biểu đồ doanh thu")
     .col-12.col-xl-4
       .sz-card.sz-panel.h-100.d-flex.flex-column.justify-content-between
         div
@@ -46,7 +47,7 @@ block main
             a.sz-link(href=`${prefixOwner}/drinks/sales`) Phiếu bán →
           .sz-drink-total= drinkChart.total
           p.sz-drink-meta.mb-2= `${drinkChart.orders} phiếu bán`
-        #drinkChart.sz-chart.sz-chart-mini.mt-auto(class=(range === "month" ? "is-dense" : undefined) data-chart=JSON.stringify(drinkChart.chartData) aria-label="Biểu đồ doanh thu giải khát")
+        #drinkChart.sz-chart.sz-chart-mini.mt-auto(class=((range === "month" || range === "year") ? "is-dense" : undefined) data-chart=JSON.stringify(drinkChart.chartData) aria-label="Biểu đồ doanh thu giải khát")
 
   .row.g-3.mb-3.sz-equal-row
     .col-12.col-xl-6
