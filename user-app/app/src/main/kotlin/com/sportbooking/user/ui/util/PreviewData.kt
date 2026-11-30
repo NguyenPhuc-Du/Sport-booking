@@ -158,6 +158,16 @@ object PreviewData {
             valueText = "Giảm 15%",
             remaining = 15,
         ),
+        Voucher(
+            code = "ONCE100",
+            description = "Giảm 100% còn lại · 1 lần/tài khoản",
+            name = "Ưu đãi tài khoản",
+            applyScope = "account",
+            discountType = "percent",
+            discountValue = 100,
+            valueText = "Giảm 100%",
+            remaining = 1,
+        ),
     )
 
     val paymentMethods = listOf(

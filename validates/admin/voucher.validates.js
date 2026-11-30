@@ -60,20 +60,33 @@ function validateVoucher(req, res, next, isEdit = false) {
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 
-  const qty = Number(quantity);
+  const scope = apply_scope || "court";
+  if (!["court", "order", "account"].includes(scope)) {
+    req.flash("error", "Loại áp dụng không hợp lệ");
+    return res.redirect(req.get("Referer") || "/owner/finance");
+  }
+
+  // Mã 1 lần / tài khoản: mỗi user đúng 1 lần (cố định trên form)
+  if (scope === "account") {
+    req.body.quantity = "1";
+  }
+
+  // Giảm 100% hoặc giảm cố định: không dùng trần giảm tối đa
   if (
-    quantity === undefined ||
-    quantity === "" ||
+    discount_type === "fixed" ||
+    (discount_type === "percent" && discountVal >= 100)
+  ) {
+    req.body.max_discount = "0";
+  }
+
+  const qty = Number(req.body.quantity);
+  if (
+    req.body.quantity === undefined ||
+    req.body.quantity === "" ||
     isNaN(qty) ||
     qty < 1
   ) {
     req.flash("error", "Số lượng voucher phải từ 1 trở lên");
-    return res.redirect(req.get("Referer") || "/owner/finance");
-  }
-
-  const scope = apply_scope || "court";
-  if (!["court", "order", "account"].includes(scope)) {
-    req.flash("error", "Loại áp dụng không hợp lệ");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 

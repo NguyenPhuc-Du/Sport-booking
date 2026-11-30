@@ -85,6 +85,12 @@ data class CheckoutUiState(
         } else {
             drinks.sumOf { drink -> drink.price * (drinkQty[drink.id] ?: 0) }
         }
+        val slotHints = quote?.items?.map {
+            VoucherSlotHint(date = it.date, time = it.time, courtPrice = it.courtPrice)
+        }.orEmpty().ifEmpty {
+            // mergeItems is CheckoutViewModel private — use quote date/time or single booking
+            listOf(VoucherSlotHint(effectiveDate, effectiveTime, courtPrice))
+        }
         return vouchers.usableNow(
             date = effectiveDate,
             time = effectiveTime,
@@ -98,6 +104,7 @@ data class CheckoutUiState(
                 drinkQty
             },
             scope = scope,
+            slotHints = slotHints,
         )
     }
 }
@@ -150,7 +157,15 @@ class CheckoutViewModel @Inject constructor(
             }
             val optionResults = coroutineScope {
                 facilityIds.map { fid ->
-                    async { fid to getOptions(fid) }
+                    async {
+                        val cid = when {
+                            mergeItems.isNotEmpty() ->
+                                mergeItems.firstOrNull { it.facilityId == fid }?.courtId
+                            fid == facilityId -> courtId
+                            else -> null
+                        }
+                        fid to getOptions(fid, cid)
+                    }
                 }.awaitAll()
             }
             val failures = optionResults.mapNotNull { (fid, result) ->
@@ -386,7 +401,10 @@ class CheckoutViewModel @Inject constructor(
             }
             val courtPrice = current.quote?.courtPrice ?: 0L
             val drinkTotal = current.drinks.sumOf { drink -> drink.price * (current.drinkQty[drink.id] ?: 0) }
-            if (matched.isUsableNow(date, time, courtPrice, drinkTotal, current.drinks, current.drinkQty)) {
+            val hints = current.quote?.items?.map {
+                VoucherSlotHint(it.date, it.time, it.courtPrice)
+            }.orEmpty()
+            if (matched.isUsableNow(date, time, courtPrice, drinkTotal, current.drinks, current.drinkQty, hints)) {
                 _state.update { st ->
                     st.copy(
                         sheetSelection = applyExclusiveSelection(st.sheetSelection, scope, matched.code),
@@ -660,11 +678,14 @@ class CheckoutViewModel @Inject constructor(
     ): Map<String, String> {
         if (selected.isEmpty()) return selected
         val catalog = vouchers.associateBy { it.code.uppercase() }
+        val hints = _state.value.quote?.items?.map {
+            VoucherSlotHint(it.date, it.time, it.courtPrice)
+        }.orEmpty()
         return selected.filter { (scope, code) ->
             val voucher = catalog[code.uppercase()] ?: return@filter false
             val voucherScope = normalizeVoucherScope(voucher.applyScope)
             if (voucherScope != scope) return@filter false
-            voucher.isUsableNow(date, time, courtPrice, drinkTotal, drinks, drinkQty)
+            voucher.isUsableNow(date, time, courtPrice, drinkTotal, drinks, drinkQty, hints)
         }
     }
 

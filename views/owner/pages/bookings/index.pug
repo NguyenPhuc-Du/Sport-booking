@@ -2,7 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130i")
+  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130n")
 
 block main
   +alert-success(5000)
@@ -71,6 +71,8 @@ block main
               strong= row.name
               if row.venue
                 small.sz-court-venue= row.venue
+              if row.openTime
+                small.sz-court-hours #{row.openTime}–#{row.closeTime}
               if row.status === "open"
                 small.sz-open Đang mở
               else if row.status === "empty"
@@ -81,9 +83,14 @@ block main
                   |  Đang bảo trì
             each h in hours
               - const slot = row.slots[h]
-              - const canPick = !slot && row.status === "open" && row.id && walkIn.allowed && (h + ":00") >= walkIn.startMin
-              - const hourEnd = String(Number(h) + 1).padStart(2, "0")
-              .sz-timeline-cell(class=canPick ? "is-free" : (!slot ? "is-closed" : undefined) title=(!canPick && !slot && row.status === "open" && walkIn.allowed ? "Đã qua giờ" : undefined))
+              - const hourStart = h + ":00"
+              - const hourEnd = String(Number(h) + 1).padStart(2, "0") + ":00"
+              - const openTime = row.openTime || "06:00"
+              - const closeTime = row.closeTime || "22:00"
+              - const withinHours = hourStart >= openTime && hourEnd <= closeTime
+              - const canPick = !slot && withinHours && row.status === "open" && row.id && walkIn.allowed && hourStart >= walkIn.startMin
+              - const shut = !slot && !withinHours
+              .sz-timeline-cell(class=(canPick ? "is-free" : (slot ? undefined : (shut ? "is-closed is-shut" : "is-closed"))) title=(slot ? undefined : (shut ? `Ngoài giờ mở cửa (${openTime}–${closeTime})` : (!canPick && row.status === "open" && walkIn.allowed ? "Đã qua giờ" : undefined))))
                 if slot
                   button.sz-slot(
                     type="button"
@@ -113,7 +120,7 @@ block main
                     data-label=courtLabel
                     data-hour=h
                     aria-pressed="false"
-                    aria-label=`Chọn ${h}:00 đến ${hourEnd}:00, ${courtLabel}`
+                    aria-label=`Chọn ${hourStart} đến ${hourEnd}, ${courtLabel}`
                   )
                     i.bi.bi-plus-lg
                     i.bi.bi-check-lg
@@ -193,10 +200,14 @@ block main
             select#walkInVoucherCourt.bk-walkin-input(name="voucherCourt")
               option(value="") Không dùng
           .bk-walkin-field
+            label.bk-walkin-label(for="walkInVoucherAccount") Voucher tài khoản (1 lần)
+            select#walkInVoucherAccount.bk-walkin-input(name="voucherAccount")
+              option(value="") Không dùng
+          .bk-walkin-field
             label.bk-walkin-label(for="walkInVoucherOrder") Voucher hoá đơn
             select#walkInVoucherOrder.bk-walkin-input(name="voucherOrder")
               option(value="") Không dùng
-        p#walkInVoucherHint.bk-walkin-hint Chỉ chọn một voucher. Nếu mã áp dụng cho một sân trong bill, giảm giá tính trên tổng bill.
+        p#walkInVoucherHint.bk-walkin-hint Sân + tài khoản (1 lần) có thể cộng. Hoá đơn dùng riêng. Giảm trên tổng bill khi mã khớp một sân.
         .bk-walkin-foot
           button.bk-walkin-cancel(type="button" data-close-walkin="true") Hủy
           button.sz-btn.sz-btn-green.bk-walkin-submit(type="submit" disabled=!walkIn.allowed) Xác nhận đặt sân
@@ -204,4 +215,4 @@ block main
 block script
   script#walkInPriceRules(type="application/json")!= JSON.stringify(priceRules || [])
   script#walkInVouchers(type="application/json")!= JSON.stringify(vouchers || [])
-  script(src="/admin/js/bookings.js?v=20261130j")
+  script(src="/admin/js/bookings.js?v=20261201a")

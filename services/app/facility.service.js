@@ -239,10 +239,18 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
 
   const selectedCourtId = courtId ? String(courtId) : "";
   const visibleVouchers = vouchers.filter((v) => {
-    if ((v.apply_scope || "court") === "drink") return false;
-    if ((v.apply_scope || "court") === "account" && uid) {
+    const scope = v.apply_scope || "court";
+    // Voucher 1 lần/TK: đã dùng thì không hiện lại cho user đó
+    if (scope === "account" && uid) {
       const redeemed = (v.redeemed_user_ids || []).map(String);
       if (redeemed.includes(uid)) return false;
+    }
+    // Voucher đồ uống: chỉ hiện nếu còn món khớp tại cơ sở (hoặc không giới hạn món)
+    if (scope === "drink") {
+      const rawProducts = (v.product_ids || []).map(String).filter(Boolean);
+      if (rawProducts.length && !rawProducts.some((id) => venueDrinkIds.has(id))) {
+        return false;
+      }
     }
     const scopedCourts = Array.isArray(v.court_ids)
       ? v.court_ids.map(String).filter(Boolean)
@@ -268,6 +276,10 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
       // Nếu voucher đồ uống áp dụng nhiều cơ sở mà cơ sở hiện tại có sản phẩm khác ID, cho phép áp dụng toàn bộ nước tại cơ sở này
       const effectiveProductIds =
         rawProducts.length > 0 && localProducts.length > 0 ? localProducts : [];
+      const globalRemaining = Math.max((v.quantity || 0) - (v.used_count || 0), 0);
+      // Với mã 1 lần/TK: mỗi user còn đúng 1 lượt (nếu còn trong pool)
+      const remaining =
+        scope === "account" ? (globalRemaining > 0 ? 1 : 0) : globalRemaining;
       return {
         code: v.code,
         name: v.name,
@@ -283,7 +295,7 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
         productIds: effectiveProductIds,
         courtIds: (v.court_ids || []).map(String),
         valueText,
-        remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
+        remaining,
       };
     }),
     payments: [

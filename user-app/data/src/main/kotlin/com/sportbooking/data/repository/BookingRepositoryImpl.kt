@@ -21,8 +21,11 @@ class BookingRepositoryImpl @Inject constructor(
     private val api: SportApi,
     private val caller: ApiCaller,
 ) : BookingRepository {
-    override suspend fun checkoutOptions(facilityId: String): DomainResult<CheckoutOptions> {
-        return when (val result = caller.call { api.checkoutOptions(facilityId) }) {
+    override suspend fun checkoutOptions(
+        facilityId: String,
+        courtId: String?,
+    ): DomainResult<CheckoutOptions> {
+        return when (val result = caller.call { api.checkoutOptions(facilityId, courtId) }) {
             is DomainResult.Success -> DomainResult.Success(result.data.toDomain())
             is DomainResult.Failure -> result
         }

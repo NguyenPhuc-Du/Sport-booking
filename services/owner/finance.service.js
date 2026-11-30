@@ -192,7 +192,11 @@ function mapVoucherDisplay(item) {
   item.display_value = formatVnd(item.discount_value);
   item.display_minorder = formatVnd(item.min_order_amount || 0);
   item.percentUsed =
-    item.quantity > 0 ? (item.used_count / item.quantity) * 100 : 0;
+    item.apply_scope === "account"
+      ? 0
+      : item.quantity > 0
+        ? (item.used_count / item.quantity) * 100
+        : 0;
   item.start_date_display = formatDate(item.start_date);
   item.end_date_display = formatDate(item.end_date);
   item.apply_scope = item.apply_scope || "court";
@@ -843,6 +847,17 @@ module.exports.createVoucher = async (body, ownerId) => {
     throw err;
   }
 
+  // Account voucher: 1 lần/user; pool lớn để nhiều user đều nhận được 1 lượt
+  const ACCOUNT_POOL = 100000;
+  let maxDiscount = parseInt(body.max_discount, 10) || 0;
+  if (body.discount_type === "fixed" || (body.discount_type === "percent" && discountVal >= 100)) {
+    maxDiscount = 0;
+  }
+  let quantity =
+    scope.apply_scope === "account"
+      ? ACCOUNT_POOL
+      : parseInt(body.quantity, 10) || 0;
+
   const primaryVenueId = selectedVenueIds.includes(String(campaign.venue_id))
     ? campaign.venue_id
     : selectedVenueIds[0];
@@ -858,9 +873,9 @@ module.exports.createVoucher = async (body, ownerId) => {
     ...scope,
     discount_type: body.discount_type,
     discount_value: discountVal,
-    max_discount: parseInt(body.max_discount, 10) || 0,
+    max_discount: maxDiscount,
     min_order_amount: parseInt(body.min_order_amount, 10) || 0,
-    quantity: parseInt(body.quantity, 10) || 0,
+    quantity,
     used_count: 0,
     start_date: campaign.start_date,
     end_date: campaign.end_date,
@@ -978,6 +993,16 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
     throw err;
   }
 
+  const ACCOUNT_POOL = 100000;
+  let maxDiscount = parseInt(body.max_discount, 10) || 0;
+  if (body.discount_type === "fixed" || (body.discount_type === "percent" && discountVal >= 100)) {
+    maxDiscount = 0;
+  }
+  let quantity =
+    scope.apply_scope === "account"
+      ? Math.max(ACCOUNT_POOL, (voucher.used_count || 0) + 1)
+      : parseInt(body.quantity, 10) || 0;
+
   const targetStatus = body.status === "inactive" ? "inactive" : "active";
   if (targetStatus === "active") {
     if (campaign.end_date && new Date(campaign.end_date) < new Date()) {
@@ -985,9 +1010,8 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
       err.status = 400;
       throw err;
     }
-    const newQty = parseInt(body.quantity, 10) || 0;
-    if (newQty <= voucher.used_count) {
-      const err = new Error(`Số lượng voucher (${newQty}) phải lớn hơn số lượt đã dùng (${voucher.used_count}) để có thể kích hoạt lại!`);
+    if (quantity <= voucher.used_count) {
+      const err = new Error(`Số lượng voucher (${quantity}) phải lớn hơn số lượt đã dùng (${voucher.used_count}) để có thể kích hoạt lại!`);
       err.status = 400;
       throw err;
     }
@@ -1006,9 +1030,9 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
   voucher.product_ids = scope.product_ids;
   voucher.discount_type = body.discount_type;
   voucher.discount_value = discountVal;
-  voucher.max_discount = parseInt(body.max_discount, 10) || 0;
+  voucher.max_discount = maxDiscount;
   voucher.min_order_amount = parseInt(body.min_order_amount, 10) || 0;
-  voucher.quantity = parseInt(body.quantity, 10) || 0;
+  voucher.quantity = quantity;
   voucher.status = targetStatus;
   voucher.owner_id = ownerId;
   voucher.venue_id = primaryVenueId;

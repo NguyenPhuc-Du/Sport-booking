@@ -417,17 +417,22 @@
     return null;
   }
 
-  function sharedVoucher() {
+  function sharedVouchers() {
     var courtV = selectedVoucher("walkInVoucherCourt");
     var orderV = selectedVoucher("walkInVoucherOrder");
-    if (courtV && orderV) {
-      return { error: "Chỉ được chọn một loại voucher: tiền sân hoặc hoá đơn." };
+    var accountV = selectedVoucher("walkInVoucherAccount");
+    if (orderV && (courtV || accountV)) {
+      return { error: "Voucher hoá đơn phải dùng riêng, không cộng với sân / tài khoản." };
     }
-    return { voucher: courtV || orderV };
+    return { vouchers: [courtV, accountV, orderV].filter(Boolean) };
   }
 
   function rangeVoucher(range, multi) {
-    if (!multi) return sharedVoucher();
+    if (!multi) {
+      var shared = sharedVouchers();
+      if (shared.error) return shared;
+      return { voucher: (shared.vouchers || [])[0] || null };
+    }
     var code = pickedVoucher[range.court] || "";
     if (!code) return { voucher: null };
     var voucher = voucherByCode(code);
@@ -436,43 +441,83 @@
   }
 
   function stackCourtQuote(ranges) {
-    var shared = sharedVoucher();
+    var shared = sharedVouchers();
     if (shared.error) return { ok: false, message: shared.error };
-    var voucher = shared.voucher;
+    var list = shared.vouchers || [];
     var date = bookingDate();
     var gross = 0;
-    var matched = 0;
+    var courtBase = 0;
     for (var i = 0; i < ranges.length; i += 1) {
       var priced = quoteSelection(ranges[i]);
       if (!priced.ok) return priced;
       gross += priced.total;
-      if (voucher && voucherFits(voucher, ranges[i].venue, date, ranges[i].start, voucher.applyScope, ranges[i].court)) {
-        matched += 1;
+    }
+    var courtV = list.find(function (v) { return v.applyScope === "court"; });
+    var orderV = list.find(function (v) { return v.applyScope === "order"; });
+    var accountV = list.find(function (v) { return v.applyScope === "account"; });
+
+    function anyMatch(voucher) {
+      return ranges.some(function (range) {
+        return voucherFits(voucher, range.venue, date, range.start, voucher.applyScope, range.court);
+      });
+    }
+
+    if (courtV) {
+      if (!anyMatch(courtV)) {
+        return { ok: false, message: "Mã " + courtV.code + " không áp dụng cho sân nào trong bill" };
+      }
+      for (var c = 0; c < ranges.length; c += 1) {
+        if (voucherFits(courtV, ranges[c].venue, date, ranges[c].start, "court", ranges[c].court)) {
+          courtBase += quoteSelection(ranges[c]).total;
+        }
+      }
+      if (courtBase < (Number(courtV.minOrderAmount) || 0)) {
+        return { ok: false, message: "Tổng sân chưa đủ điều kiện áp dụng mã " + courtV.code };
       }
     }
-    if (voucher && !matched) {
-      return { ok: false, message: "Mã " + voucher.code + " không áp dụng cho sân nào trong bill" };
+    if (orderV) {
+      if (!anyMatch(orderV)) {
+        return { ok: false, message: "Mã " + orderV.code + " không áp dụng cho sân nào trong bill" };
+      }
+      if (gross < (Number(orderV.minOrderAmount) || 0)) {
+        return { ok: false, message: "Tổng bill chưa đủ điều kiện áp dụng mã " + orderV.code };
+      }
     }
-    if (voucher && gross < (Number(voucher.minOrderAmount) || 0)) {
-      return { ok: false, message: "Tổng bill chưa đủ điều kiện áp dụng mã " + voucher.code };
+    if (accountV) {
+      if (!anyMatch(accountV)) {
+        return { ok: false, message: "Mã " + accountV.code + " không áp dụng cho sân nào trong bill" };
+      }
     }
-    var discount = voucher ? rawDiscount(voucher, gross) : 0;
+
+    var courtDiscount = courtV ? rawDiscount(courtV, courtBase || 0) : 0;
+    var orderDiscount = orderV ? rawDiscount(orderV, gross) : 0;
+    var afterCourt = Math.max(gross - courtDiscount, 0);
+    if (accountV && afterCourt < (Number(accountV.minOrderAmount) || 0)) {
+      return { ok: false, message: "Tổng bill chưa đủ điều kiện áp dụng mã " + accountV.code };
+    }
+    var accountDiscount = accountV && !orderV ? rawDiscount(accountV, afterCourt) : 0;
+    var discount = courtDiscount + orderDiscount + accountDiscount;
     return {
       ok: true,
       discount: discount,
       payable: Math.max(gross - discount, 0),
       gross: gross,
-      applied: discount ? 1 : 0,
+      applied: [courtV, accountV, orderV].filter(Boolean).length,
     };
   }
 
   function lockOtherVoucher(chosenId) {
     var court = document.getElementById("walkInVoucherCourt");
     var order = document.getElementById("walkInVoucherOrder");
-    if (!court || !order) return;
+    var account = document.getElementById("walkInVoucherAccount");
     var chosen = document.getElementById(chosenId);
-    var other = chosenId === "walkInVoucherCourt" ? order : court;
-    if (chosen && chosen.value) other.value = "";
+    if (!chosen || !chosen.value) return;
+    if (chosenId === "walkInVoucherOrder") {
+      if (court) court.value = "";
+      if (account) account.value = "";
+      return;
+    }
+    if (order) order.value = "";
   }
 
   function splitLabel(label) {
@@ -552,11 +597,11 @@
       if (ranges.length > 1) {
         hint.textContent = quote.discount
           ? ranges.length + " sân gộp 1 bill. Voucher tính trên tổng, giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + "."
-          : ranges.length + " sân được gộp thành 1 bill. Voucher của sân phù hợp sẽ giảm trên tổng bill.";
+          : ranges.length + " sân được gộp thành 1 bill. Có thể cộng sân + tài khoản (1 lần); hoá đơn dùng riêng.";
       } else if (quote.discount) {
         hint.textContent = "Giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + ".";
       } else {
-        hint.textContent = "Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn.";
+        hint.textContent = "Sân + tài khoản (1 lần) có thể cộng. Hoá đơn dùng riêng.";
       }
     }
     return true;
@@ -593,10 +638,15 @@
     var dateInput = document.getElementById("bookingDate");
     var date = dateInput ? dateInput.value : "";
     fillVoucherSelect(document.getElementById("walkInVoucherCourt"), "court", ranges, date);
+    fillVoucherSelect(document.getElementById("walkInVoucherAccount"), "account", ranges, date);
     fillVoucherSelect(document.getElementById("walkInVoucherOrder"), "order", ranges, date);
-    lockOtherVoucher(document.getElementById("walkInVoucherCourt") && document.getElementById("walkInVoucherCourt").value
-      ? "walkInVoucherCourt"
-      : "walkInVoucherOrder");
+    if (document.getElementById("walkInVoucherOrder") && document.getElementById("walkInVoucherOrder").value) {
+      lockOtherVoucher("walkInVoucherOrder");
+    } else if (document.getElementById("walkInVoucherCourt") && document.getElementById("walkInVoucherCourt").value) {
+      lockOtherVoucher("walkInVoucherCourt");
+    } else if (document.getElementById("walkInVoucherAccount") && document.getElementById("walkInVoucherAccount").value) {
+      lockOtherVoucher("walkInVoucherAccount");
+    }
     return paintVoucherQuote(ranges);
   }
 
@@ -758,7 +808,7 @@
     });
   }
 
-  ["walkInVoucherCourt", "walkInVoucherOrder"].forEach(function (id) {
+  ["walkInVoucherCourt", "walkInVoucherAccount", "walkInVoucherOrder"].forEach(function (id) {
     var select = document.getElementById(id);
     if (!select) return;
     select.addEventListener("change", function () {

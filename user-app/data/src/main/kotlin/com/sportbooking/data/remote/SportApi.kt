@@ -71,7 +71,10 @@ interface SportApi {
     ): SlotScheduleDto
 
     @GET("checkout/options")
-    suspend fun checkoutOptions(@Query("facilityId") facilityId: String): CheckoutOptionsDto
+    suspend fun checkoutOptions(
+        @Query("facilityId") facilityId: String,
+        @Query("courtId") courtId: String? = null,
+    ): CheckoutOptionsDto
 
     @POST("bookings/quote")
     suspend fun quote(@Body body: BookingRequest): BookingQuoteDto

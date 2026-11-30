@@ -39,10 +39,13 @@ async function reserveVouchers(rawCodes, userId = null) {
   const codes = parseCodes(rawCodes);
   const reserved = [];
   for (const code of codes) {
+    const now = new Date();
     const current = await Voucher.findOne({
       code,
       deleted: false,
-      status: "active",
+      status: { $ne: "inactive" },
+      start_date: { $lte: now },
+      end_date: { $gte: now },
     }).lean();
     if (!current) {
       await restoreCodes(reserved, userId);
@@ -63,7 +66,9 @@ async function reserveVouchers(rawCodes, userId = null) {
     const filter = {
       code,
       deleted: false,
-      status: "active",
+      status: { $ne: "inactive" },
+      start_date: { $lte: now },
+      end_date: { $gte: now },
       $expr: { $lt: ["$used_count", "$quantity"] },
     };
     const update = { $inc: { used_count: 1 } };
