@@ -221,7 +221,8 @@ function computeDiscount(voucher, base) {
     discount = voucher.discount_value;
   } else {
     discount = Math.round((base * voucher.discount_value) / 100);
-    if (voucher.max_discount != null) {
+    // Chỉ áp trần khi max_discount > 0 (100% / không nhập = giảm đủ tỷ lệ)
+    if (voucher.max_discount != null && Number(voucher.max_discount) > 0) {
       discount = Math.min(discount, voucher.max_discount);
     }
   }

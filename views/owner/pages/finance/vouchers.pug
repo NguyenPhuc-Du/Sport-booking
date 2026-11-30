@@ -221,9 +221,13 @@ block main
                       if item.max_discount > 0
                         .sz-muted(style="font-size: 11px") Tối đa #{Number(item.max_discount).toLocaleString('vi-VN')}đ
                   td.vc-usage
-                    span.vc-usage-text #{item.used_count}/#{item.quantity}
-                    .vc-bar
-                      .vc-bar-fill(style=`width: ${item.percentUsed}%`)
+                    if item.apply_scope === "account"
+                      span.vc-usage-text #{item.redeemed_count || item.used_count} TK
+                      .sz-muted(style="font-size: 11px") 1 lần / tài khoản
+                    else
+                      span.vc-usage-text #{item.used_count}/#{item.quantity}
+                      .vc-bar
+                        .vc-bar-fill(style=`width: ${item.percentUsed}%`)
                   td.text-center
                     if item.status == "expired"
                       span.vc-status.vc-status-muted #{item.status_label || "hết hạn"}
@@ -370,9 +374,11 @@ block script
         meta(root, "Phạm vi", scopeLabel[item.apply_scope] || item.apply_scope);
         meta(root, "Sân áp dụng", item.court_names_label || "—");
         meta(root, "Khung giờ / ngày", item.time_label);
-        meta(root, "Đã dùng", `${item.used_count}/${item.quantity}`);
         if (item.apply_scope === "account") {
-          meta(root, "Tài khoản đã dùng", String(item.redeemed_count || 0));
+          meta(root, "Lượt / tài khoản", "1 lần (cố định)");
+          meta(root, "Tài khoản đã dùng", String(item.redeemed_count || item.used_count || 0));
+        } else {
+          meta(root, "Đã dùng", `${item.used_count}/${item.quantity}`);
         }
         meta(root, "Trạng thái", item.status_label || item.status);
         if (item.display_minorder) meta(root, "Đơn tối thiểu", item.display_minorder);
