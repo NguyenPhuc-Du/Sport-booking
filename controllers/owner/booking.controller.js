@@ -73,7 +73,8 @@ module.exports.list = async (req, res) => {
 module.exports.exportList = async (req, res) => {
   const rows = await bookingService.listBookingsForExport(res.locals.user.id, req.query);
   await downloadExcel(res, "dat-san.xlsx", [
-    { header: "Mã đơn", key: "code", width: 22 },
+    { header: "Mã bill", key: "billCode", width: 22 },
+    { header: "Mã sân", key: "code", width: 22 },
     { header: "Ngày", key: "date", width: 14 },
     { header: "Giờ", key: "time", width: 16 },
     { header: "Khách", key: "name", width: 24 },

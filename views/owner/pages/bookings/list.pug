@@ -3,7 +3,7 @@ include ../../../mixins/alert.pug
 include ../../../mixins/owner-adv-filter.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261129c")
+  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130m")
   link(rel="stylesheet" href="/admin/css/admin.css")
 
 block main
@@ -19,7 +19,7 @@ block main
   .d-flex.justify-content-between.align-items-start.flex-wrap.gap-3.mb-4
     div
       h1.sz-title Danh sách đặt sân
-      p.sz-subtitle Toàn bộ đơn của các cơ sở, mới nhất xếp trước.
+      p.sz-subtitle Mỗi lần đặt nhiều sân, nhiều cơ sở được gộp thành một bill.
     a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings`)
       i.bi.bi-calendar3
       | Sơ đồ timeline
@@ -28,11 +28,11 @@ block main
     .bk-list-head.mb-3
       div
         h2.sz-panel-title Tất cả lịch đặt
-        p.bk-day-sub.mb-0 Gồm mọi ngày và mọi trạng thái của các cơ sở bạn quản lý.
+        p.bk-day-sub.mb-0 Một bill có thể gồm nhiều sân và nhiều cơ sở.
       .bk-day-summary-pill
         span Tổng của bộ lọc:
         strong= fmt(tongTien)
-        span.bk-count-tag #{totalCount} đơn
+        span.bk-count-tag #{totalCount} bill
     form.bk-bill-filter(method="GET" action=`${prefixOwner}/bookings/list`)
       label.bk-field
         span Cơ sở
@@ -52,7 +52,7 @@ block main
         span Tìm kiếm
         .bk-search-box
           i.bi.bi-search
-          input.sz-input(type="search" name="keyword" placeholder="Mã đơn, tên khách, SĐT, sân..." value=f.keyword)
+          input.sz-input(type="search" name="keyword" placeholder="Mã bill, tên khách, SĐT, sân..." value=f.keyword)
       label.bk-field
         span Từ ngày
         input.sz-input(type="date" name="dateFrom" value=f.dateFrom)
@@ -69,9 +69,9 @@ block main
         span Sắp xếp theo
         select.sz-input(name="sort")
           option(value="" selected=(!f.sort)) Mặc định
-          option(value="code" selected=(f.sort === "code")) Mã đơn
+          option(value="code" selected=(f.sort === "code")) Mã bill
           option(value="guestName" selected=(f.sort === "guestName")) Tên khách
-          option(value="amount" selected=(f.sort === "amount")) Số tiền
+          option(value="amount" selected=(f.sort === "amount")) Tổng bill
           option(value="date" selected=(f.sort === "date")) Ngày đặt
       label.bk-field
         span Thứ tự
@@ -82,7 +82,7 @@ block main
         .bk-day-count
           | Tổng của bộ lọc 
           strong= fmt(tongTien)
-          |  (#{totalCount} đơn)
+          |  (#{totalCount} bill)
         .bk-filter-actions
           button.sz-btn.sz-btn-green(type="submit") Lọc
           +ownerAdvFilter('[{"key":"code","label":"Mã đơn","type":"text"},{"key":"guestName","label":"Tên khách","type":"text"},{"key":"guestPhone","label":"SĐT","type":"text"},{"key":"courtName","label":"Sân","type":"text"},{"key":"facilityName","label":"Cơ sở","type":"text"},{"key":"amount","label":"Số tiền","type":"number"},{"key":"date","label":"Ngày đặt","type":"date"},{"key":"createdAt","label":"Ngày tạo","type":"date"}]', "bookings")
@@ -122,7 +122,7 @@ block main
                 td.bk-col-fold= booking.court
                 td.bk-col-fold.bk-day-muted= booking.venue || "—"
                 td.bk-col-action.text-end
-                  span.bk-icon-btn(title="Xem đơn")
+                  span.bk-icon-btn(title="Xem bill")
                     i.bi.bi-receipt
                 if index === 0
                   td.bk-detail-cell(rowspan=list.length)
@@ -203,11 +203,28 @@ block script
         resetBillSize();
       }
 
+      function renderLines(root, booking) {
+        const lines = Array.isArray(booking.lines) ? booking.lines : [];
+        if (!lines.length) return;
+        const box = el("div", "bk-side-lines");
+        lines.forEach((line) => {
+          const item = el("div", "bk-side-line");
+          const main = el("div");
+          main.append(
+            el("div", "bk-side-line-name", line.court || "Sân"),
+            el("div", "bk-side-line-meta", [line.venue, line.time, line.date].filter(Boolean).join(" · ") || "—")
+          );
+          item.append(main, el("strong", "bk-side-line-price", line.courtPrice || "—"));
+          box.appendChild(item);
+        });
+        root.appendChild(box);
+      }
+
       function render(booking) {
         const root = el("div", "bk-side-bill");
         const head = el("div", "bk-side-head");
         const total = el("div", "bk-side-total");
-        total.append(el("span", null, "Giá sau giảm"), el("strong", null, booking.amount));
+        total.append(el("span", null, "Tổng bill"), el("strong", null, booking.amount));
         const close = el("button", "bk-side-close");
         close.type = "button";
         close.setAttribute("aria-label", "Đóng chi tiết");
@@ -218,24 +235,23 @@ block script
         });
         head.append(total, close);
         root.appendChild(head);
+        renderLines(root, booking);
 
-        meta(root, "Mã đơn", booking.code);
+        meta(root, "Mã bill", booking.code);
         meta(root, "Thời gian", [booking.date, booking.time].filter(Boolean).join(" · "));
         meta(root, "Khách hàng", booking.name);
         meta(root, "Số điện thoại", booking.phone);
-        meta(root, "Sân", booking.court);
         meta(root, "Cơ sở", booking.venue);
         meta(root, "Trạng thái", booking.statusLabel);
-        meta(root, "Giá sân", booking.courtPrice || "—");
+        meta(root, "Tiền sân", booking.courtPrice || "—");
         if (booking.drinkTotal) meta(root, "Đồ uống", booking.drinkTotal);
-        meta(root, "Giá trước giảm", booking.subtotal || booking.courtPrice || "—");
         if (booking.voucherCode) meta(root, "Voucher áp dụng", booking.voucherCode);
         if (booking.discount && booking.discount !== "0đ" && booking.discount !== 0) {
           meta(root, "Giảm giá", "-" + booking.discount);
         }
-        meta(root, "Sau giảm", booking.amount || booking.total || "—");
-        const pdf = el("a", "sz-btn sz-btn-detail bk-pdf-btn", "Xuất PDF đơn này");
-        pdf.href = pdfBase + encodeURIComponent(booking.code) + "/pdf";
+        meta(root, "Sau giảm", booking.amount || "—");
+        const pdf = el("a", "sz-btn sz-btn-detail bk-pdf-btn", "Xuất PDF bill");
+        pdf.href = pdfBase + encodeURIComponent(booking.pdfCode || booking.code) + "/pdf";
         pdf.target = "_blank";
         pdf.rel = "noopener";
         root.appendChild(pdf);
