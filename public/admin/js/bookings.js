@@ -1,5 +1,5 @@
 (function () {
-  var IDLE_HINT = "Có thể chọn nhiều sân cùng lúc. Trên mỗi sân, các ô phải liền nhau (08 → 09 → 10). Mỗi sân tạo một bill riêng.";
+  var IDLE_HINT = "Có thể chọn nhiều sân, nhiều cơ sở. Các sân được gộp thành 1 bill. Trên mỗi sân, các ô phải liền nhau.";
   var modal = document.getElementById("bookingModal");
   var walkIn = document.getElementById("walkInModal");
   var pickBar = document.getElementById("pickBar");
@@ -36,6 +36,7 @@
   var grossAmount = 0;
 
   var selected = [];
+  var pickedVoucher = {};
   var hintLock = false;
   var drag = null;
   var suppressClick = false;
@@ -184,7 +185,7 @@
       var total = quotes.reduce(function (sum, quote) { return sum + quote.total; }, 0);
       pickHint.textContent = ranges.length === 1
         ? "Đã chọn " + ranges[0].count + " giờ liên tiếp (" + ranges[0].start + "–" + ranges[0].end + ")."
-        : "Đã chọn " + ranges.length + " sân, mỗi sân một bill. Tổng tiền sân " + formatMoney(total) + ".";
+        : "Đã chọn " + ranges.length + " sân, gộp thành 1 bill. Tổng tiền sân " + formatMoney(total) + ".";
     }
   }
 
@@ -361,7 +362,8 @@
     if (!hasVenue) return false;
     if (!courtFits(voucher, courtId)) return false;
     if (voucher.dayType && voucher.dayType !== "all" && voucher.dayType !== dayKind(date)) return false;
-    if (voucher.timeStart && voucher.timeEnd) {
+    if (voucher.timeStart || voucher.timeEnd) {
+      if (!voucher.timeStart || !voucher.timeEnd) return false;
       var minute = toMin(timeStart);
       if (minute < toMin(voucher.timeStart) || minute >= toMin(voucher.timeEnd)) return false;
     }
@@ -377,13 +379,14 @@
     none.textContent = "Không dùng";
     select.appendChild(none);
     vouchers.forEach(function (voucher) {
-      var fitsAll = ranges.every(function (range) {
+      var matched = ranges.filter(function (range) {
         return voucherFits(voucher, range.venue, date, range.start, scope, range.court);
       });
-      if (!fitsAll) return;
+      if (!matched.length) return;
       var option = document.createElement("option");
       option.value = voucher.code;
-      option.textContent = voucher.code + " · " + voucher.name;
+      option.textContent = voucher.code + " · " + voucher.name
+        + (matched.length < ranges.length ? " · giảm trên tổng bill" : "");
       select.appendChild(option);
     });
     var still = Array.prototype.some.call(select.options, function (option) {
@@ -401,28 +404,66 @@
     return null;
   }
 
-  function stackCourtQuote(ranges) {
+  function bookingDate() {
+    var dateInput = document.getElementById("bookingDate");
+    return dateInput ? dateInput.value : "";
+  }
+
+  function voucherByCode(code) {
+    if (!code) return null;
+    for (var i = 0; i < vouchers.length; i += 1) {
+      if (vouchers[i].code === code) return vouchers[i];
+    }
+    return null;
+  }
+
+  function sharedVoucher() {
     var courtV = selectedVoucher("walkInVoucherCourt");
     var orderV = selectedVoucher("walkInVoucherOrder");
     if (courtV && orderV) {
-      return { ok: false, message: "Chỉ được chọn một loại voucher: tiền sân hoặc hoá đơn." };
+      return { error: "Chỉ được chọn một loại voucher: tiền sân hoặc hoá đơn." };
     }
-    var voucher = courtV || orderV;
-    var discount = 0;
-    var payable = 0;
+    return { voucher: courtV || orderV };
+  }
+
+  function rangeVoucher(range, multi) {
+    if (!multi) return sharedVoucher();
+    var code = pickedVoucher[range.court] || "";
+    if (!code) return { voucher: null };
+    var voucher = voucherByCode(code);
+    if (!voucher) return { error: "Mã " + code + " không còn dùng được" };
+    return { voucher: voucher };
+  }
+
+  function stackCourtQuote(ranges) {
+    var shared = sharedVoucher();
+    if (shared.error) return { ok: false, message: shared.error };
+    var voucher = shared.voucher;
+    var date = bookingDate();
     var gross = 0;
+    var matched = 0;
     for (var i = 0; i < ranges.length; i += 1) {
       var priced = quoteSelection(ranges[i]);
       if (!priced.ok) return priced;
       gross += priced.total;
-      if (voucher && priced.total < (Number(voucher.minOrderAmount) || 0)) {
-        return { ok: false, message: ranges[i].label + " chưa đủ điều kiện áp dụng mã " + voucher.code };
+      if (voucher && voucherFits(voucher, ranges[i].venue, date, ranges[i].start, voucher.applyScope, ranges[i].court)) {
+        matched += 1;
       }
-      var cut = voucher ? rawDiscount(voucher, priced.total) : 0;
-      discount += cut;
-      payable += Math.max(priced.total - cut, 0);
     }
-    return { ok: true, discount: discount, payable: payable, gross: gross };
+    if (voucher && !matched) {
+      return { ok: false, message: "Mã " + voucher.code + " không áp dụng cho sân nào trong bill" };
+    }
+    if (voucher && gross < (Number(voucher.minOrderAmount) || 0)) {
+      return { ok: false, message: "Tổng bill chưa đủ điều kiện áp dụng mã " + voucher.code };
+    }
+    var discount = voucher ? rawDiscount(voucher, gross) : 0;
+    return {
+      ok: true,
+      discount: discount,
+      payable: Math.max(gross - discount, 0),
+      gross: gross,
+      applied: discount ? 1 : 0,
+    };
   }
 
   function lockOtherVoucher(chosenId) {
@@ -440,7 +481,7 @@
     return { venue: parts[0], court: parts.slice(1).join(" — ") };
   }
 
-  function paintSummary(ranges, voucher) {
+  function paintSummary(ranges) {
     var summary = document.getElementById("walkInSummary");
     if (!summary) return;
     summary.replaceChildren();
@@ -464,21 +505,9 @@
       body.appendChild(meta);
       var price = document.createElement("div");
       price.className = "bk-bill-price";
-      if (!priced.ok) {
-        price.textContent = priced.message;
-      } else {
-        var cut = voucher ? rawDiscount(voucher, priced.total) : 0;
-        var pay = Math.max(priced.total - cut, 0);
-        var amount = document.createElement("b");
-        amount.textContent = formatMoney(pay);
-        price.appendChild(amount);
-        if (cut) {
-          var off = document.createElement("span");
-          off.className = "bk-bill-cut";
-          off.textContent = "−" + formatMoney(cut);
-          price.appendChild(off);
-        }
-      }
+      var amount = document.createElement("b");
+      amount.textContent = priced.ok ? formatMoney(priced.total) : priced.message;
+      price.appendChild(amount);
       row.appendChild(no);
       row.appendChild(body);
       row.appendChild(price);
@@ -486,7 +515,21 @@
     });
   }
 
+  function writeSlots(ranges) {
+    var slotsInput = document.getElementById("walkInSlots");
+    if (!slotsInput) return;
+    slotsInput.value = JSON.stringify(ranges.map(function (range) {
+      return { court: range.court, timeStart: range.start, timeEnd: range.end };
+    }));
+  }
+
+  function syncVoucherBox() {
+    var box = document.getElementById("walkInVoucherBox");
+    if (box) box.hidden = false;
+  }
+
   function paintVoucherQuote(ranges) {
+    syncVoucherBox();
     var hint = document.getElementById("walkInVoucherHint");
     var amount = document.getElementById("walkInAmount");
     var quote = stackCourtQuote(ranges);
@@ -500,18 +543,20 @@
       return false;
     }
     grossAmount = quote.gross;
-    paintSummary(ranges, selectedVoucher("walkInVoucherCourt") || selectedVoucher("walkInVoucherOrder"));
+    syncVoucherBox(ranges);
+    paintSummary(ranges);
+    writeSlots(ranges);
     if (amount) amount.value = String(quote.payable);
     if (hint) {
       hint.classList.remove("is-warn");
-      if (quote.discount) {
-        hint.textContent = ranges.length > 1
-          ? "Voucher tính riêng trên từng bill. Tổng giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + "."
-          : "Giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + ".";
+      if (ranges.length > 1) {
+        hint.textContent = quote.discount
+          ? ranges.length + " sân gộp 1 bill. Voucher tính trên tổng, giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + "."
+          : ranges.length + " sân được gộp thành 1 bill. Voucher của sân phù hợp sẽ giảm trên tổng bill.";
+      } else if (quote.discount) {
+        hint.textContent = "Giảm " + formatMoney(quote.discount) + ". Khách thanh toán " + formatMoney(quote.payable) + ".";
       } else {
-        hint.textContent = ranges.length > 1
-          ? "Mỗi sân một bill. Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn."
-          : "Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn.";
+        hint.textContent = "Chỉ chọn một loại: voucher sân hoặc voucher hoá đơn.";
       }
     }
     return true;
@@ -528,15 +573,11 @@
     var start = document.getElementById("walkInStart");
     var end = document.getElementById("walkInEnd");
     var hint = document.getElementById("walkInPriceHint");
-    if (slotsInput) {
-      slotsInput.value = JSON.stringify(ranges.map(function (range) {
-        return { court: range.court, timeStart: range.start, timeEnd: range.end };
-      }));
-    }
+    if (slotsInput) writeSlots(ranges);
     if (court) court.value = ranges[0].court;
     if (start) start.value = ranges[0].start;
     if (end) end.value = ranges[0].end;
-    paintSummary(ranges, null);
+    paintSummary(ranges);
     var failed = ranges.map(quoteSelection).find(function (priced) { return !priced.ok; });
     if (failed) {
       if (hint) hint.textContent = failed.message;
@@ -545,9 +586,9 @@
     }
     var total = ranges.reduce(function (sum, range) { return sum + quoteSelection(range).total; }, 0);
     if (hint) {
-      hint.textContent = ranges.length > 1
-        ? "Tổng tiền sân " + formatMoney(total) + ", chia thành " + ranges.length + " bill."
-        : "Theo bảng giá: " + formatMoney(total);
+        hint.textContent = ranges.length > 1
+          ? "Tổng " + formatMoney(total) + ", gộp thành 1 bill."
+          : "Theo bảng giá: " + formatMoney(total);
     }
     var dateInput = document.getElementById("bookingDate");
     var date = dateInput ? dateInput.value : "";
@@ -614,7 +655,13 @@
     fields.phone.textContent = show(slot.dataset.phone);
     fields.court.textContent = show(slot.dataset.court);
     fields.time.textContent = show(slot.dataset.time);
-    fields.amount.textContent = show(slot.dataset.amount);
+    fields.amount.textContent = Number(slot.dataset.billCount) > 1
+      ? show(slot.dataset.billAmount)
+      : show(slot.dataset.amount);
+    fields.court.textContent = Number(slot.dataset.billCount) > 1
+      ? show(slot.dataset.court) + " · chung 1 bill " + slot.dataset.billCount + " sân"
+      : show(slot.dataset.court);
+    if (Number(slot.dataset.billCount) > 1) fields.code.textContent = show(slot.dataset.billCode);
     var pdf = document.getElementById("bookingPdf");
     if (pdf) {
       pdf.href = (modal.dataset.pdfBase || "") + encodeURIComponent(slot.dataset.code || "") + "/pdf";
