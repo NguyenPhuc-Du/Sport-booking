@@ -1,16 +1,16 @@
 const Supplier = require("../../models/supplier.model");
-const { nho, xoa } = require("../../helpers/nho-chu-san");
+const { rememberOwnerCache, clearOwnerCache } = require("../../helpers/owner-cache");
 
-function trangThai(status) {
+function normalizeStatus(status) {
   return status === "inactive" ? "inactive" : "active";
 }
 
-function xoaBanNho(ownerId) {
-  xoa(`owner:suppliers:${ownerId}`);
+function clearSupplierCache(ownerId) {
+  clearOwnerCache(`owner:suppliers:${ownerId}`);
 }
 
-function danhSachDaNho(ownerId) {
-  return nho(`owner:suppliers:${ownerId}`, () => {
+function listCachedSuppliers(ownerId) {
+  return rememberOwnerCache(`owner:suppliers:${ownerId}`, () => {
     return Supplier.find({ ownerId }).sort({ createdAt: -1 }).lean();
   });
 }
@@ -26,9 +26,9 @@ module.exports.createSupplier = async (ownerId, body) => {
     phone: body.phone,
     address: body.address,
     note: body.note,
-    status: trangThai(body.status),
+    status: normalizeStatus(body.status),
   });
-  xoaBanNho(ownerId);
+  clearSupplierCache(ownerId);
   return created;
 };
 
@@ -40,24 +40,24 @@ module.exports.updateSupplier = async (ownerId, id, body) => {
       phone: body.phone,
       address: body.address,
       note: body.note,
-      status: trangThai(body.status),
+      status: normalizeStatus(body.status),
     },
     { new: true },
   );
   if (!updated) throw new Error("Không tìm thấy nhà cung cấp");
-  xoaBanNho(ownerId);
+  clearSupplierCache(ownerId);
   return updated;
 };
 
 module.exports.updateSupplierStatus = async (ownerId, id, status) => {
   const updated = await Supplier.findOneAndUpdate(
     { _id: id, ownerId },
-    { status: trangThai(status) },
+    { status: normalizeStatus(status) },
     { new: true },
   );
   if (!updated) throw new Error("Không tìm thấy nhà cung cấp");
-  xoaBanNho(ownerId);
+  clearSupplierCache(ownerId);
   return updated;
 };
 
-module.exports.danhSachDaNho = danhSachDaNho;
+module.exports.listCachedSuppliers = listCachedSuppliers;

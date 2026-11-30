@@ -1,26 +1,26 @@
-const path = require("path");
-const mongoose = require("mongoose");
-const ExcelJS = require("exceljs");
-const PDFDocument = require("pdfkit");
 const Booking = require("../../models/booking.model");
 const Sale = require("../../models/sale.model");
 const StockReceipt = require("../../models/stock-receipt.model");
-const User = require("../../models/user.model");
 const Voucher = require("../../models/finance.model");
 const facilityService = require("./facility.service");
 const cache = require("../../helpers/memory-cache");
-
-const PDF_FONT = path.join(__dirname, "../../public/fonts/NotoSans-Regular.ttf");
-const THEME = {
-  teal: "0F766E",
-  tealSoft: "ECFDF5",
-  ink: "0F172A",
-  muted: "64748B",
-  line: "E2E8F0",
-  soft: "F8FAFC",
-  white: "FFFFFF",
-  profit: "047857",
-};
+const {
+  formatMoney,
+  parseUtcDateInput: parseDateInput,
+  formatDateTime,
+} = require("../../helpers/format");
+const { asObjectIds, facilityMatch } = require("../../helpers/query-filter");
+const {
+  ExcelJS,
+  EXCEL_THEME: THEME,
+  paintExcelHeader,
+  paintExcelMoney,
+  paintExcelStripe,
+  paintExcelTotal,
+  autoWidth,
+  writeExcelBanner,
+} = require("../../helpers/excel-export");
+const { buildReportPdfBuffer } = require("../../helpers/pdf-receipt");
 
 const VOUCHER_SCOPE_LABEL = {
   court: "Tiền sân",
@@ -30,29 +30,6 @@ const VOUCHER_SCOPE_LABEL = {
 
 const CACHE_TTL = 7 * 60 * 1000; // 7 phút
 const PAID_BOOKING = ["upcoming", "completed"];
-
-function asObjectIds(ids) {
-  return [...new Set((ids || []).map((id) => String(id || "")).filter((id) => mongoose.Types.ObjectId.isValid(id)))].map(
-    (id) => new mongoose.Types.ObjectId(id),
-  );
-}
-
-function facilityMatch(venueIds) {
-  const objectIds = asObjectIds(venueIds);
-  return { $in: [...objectIds, ...objectIds.map(String)] };
-}
-
-function formatMoney(amount) {
-  return `${Number(amount || 0).toLocaleString("vi-VN")}đ`;
-}
-
-function parseDateInput(value, endOfDay = false) {
-  const raw = String(value || "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-  const [y, m, d] = raw.split("-").map(Number);
-  if (endOfDay) return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
-  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
-}
 
 function defaultRange() {
   const now = new Date();
@@ -102,9 +79,6 @@ function normalizeFilter(query = {}) {
     tab: ["overview", "customers", "products"].includes(query.tab) ? query.tab : "overview",
     run: String(query.run || "") === "1",
     expand: String(query.expand || "") === "1",
-    voucherScope: "",
-    q: "",
-    selectedCode: "",
   };
 }
 
@@ -264,9 +238,6 @@ async function loadInvoices(venueIds, filter) {
       discountText: formatMoney(discountAmount),
       voucherCode: codes.join(", ") || "",
       vouchers,
-      voucherScopes: [...new Set(vouchers.map((v) => v.scope))],
-      staffId: "",
-      staffName: "Hệ thống / App",
       lines: [
         {
           name: `${b.courtName || "Sân"} (${b.time || ""})`,
@@ -302,9 +273,6 @@ async function loadInvoices(venueIds, filter) {
     discountText: formatMoney(0),
     voucherCode: "",
     vouchers: [],
-    voucherScopes: [],
-    staffId: s.createdBy ? String(s.createdBy) : "",
-    staffName: "",
     lines: (s.items || []).map((item) => ({
       name: item.name,
       qty: Number(item.qty || 0),
@@ -315,22 +283,7 @@ async function loadInvoices(venueIds, filter) {
     paidAt: s.paidAt || s.createdAt,
   }));
 
-  const staffIds = [...new Set(saleRows.map((r) => r.staffId).filter(Boolean))];
-  const staffUsers = staffIds.length
-    ? await User.find({ _id: { $in: staffIds } }).select("fullName email").lean()
-    : [];
-  const staffMap = new Map(staffUsers.map((u) => [String(u._id), u.fullName || u.email || "NV"]));
-  saleRows.forEach((row) => {
-    row.staffName = staffMap.get(row.staffId) || "Nhân viên";
-  });
-
-  let rows = [...bookingRows, ...saleRows].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  if (filter.voucherScope === "none") {
-    rows = rows.filter((row) => !row.vouchers.length);
-  } else if (filter.voucherScope) {
-    rows = rows.filter((row) => row.voucherScopes.includes(filter.voucherScope));
-  }
-  return rows;
+  return [...bookingRows, ...saleRows].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
 async function loadExpense(venueIds, filter) {
@@ -689,7 +642,53 @@ function groupCustomersPeriod(invoices) {
     phone: "",
     total: rows.reduce((sum, row) => sum + row.total, 0),
   };
-  return { rows, all, totalCount: rows.length };
+  return { rows, all, totalCount: rows.length, showYears: false, years: [] };
+}
+
+function groupCustomersByYear(invoices, targetYear) {
+  const y = Number(targetYear) || new Date().getFullYear();
+  const years = [y - 2, y - 1, y];
+  const map = new Map();
+  invoices.forEach((inv) => {
+    const d = inv.paidAt ? new Date(inv.paidAt) : parseDateInput(inv.date);
+    if (!d) return;
+    const invYear = d.getUTCFullYear();
+    const yearIdx = years.indexOf(invYear);
+    if (yearIdx === -1) return;
+    const key = `${inv.customer}|${inv.phone}`.toLowerCase();
+    if (!map.has(key)) {
+      map.set(key, {
+        id: key,
+        name: inv.customer || "Khách",
+        phone: inv.phone || "",
+        y1: 0,
+        y2: 0,
+        y3: 0,
+        total: 0,
+      });
+    }
+    const row = map.get(key);
+    const amt = Number(inv.amount || 0);
+    row[`y${yearIdx + 1}`] += amt;
+    row.total += amt;
+  });
+  const rows = [...map.values()].sort((a, b) => b.total - a.total);
+  const all = {
+    id: "all",
+    name: "TẤT CẢ",
+    phone: "",
+    y1: 0,
+    y2: 0,
+    y3: 0,
+    total: 0,
+  };
+  rows.forEach((row) => {
+    all.y1 += row.y1;
+    all.y2 += row.y2;
+    all.y3 += row.y3;
+    all.total += row.total;
+  });
+  return { rows, all, totalCount: rows.length, showYears: true, years };
 }
 
 function groupProductsPeriod(invoices) {
@@ -745,12 +744,15 @@ async function buildReport(ownerId, query) {
 
   if (!filter.run) return base;
 
-  const cacheKey = `owner:report:v4:${ownerId}:${JSON.stringify(filter)}`;
+  const cacheKey = `owner:report:v5:${ownerId}:${JSON.stringify(filter)}`;
   return cache.remember(cacheKey, CACHE_TTL, async () => {
     const yearNum = Number(filter.year);
     const isYearMode = filter.periodType === "year";
+    const invoiceLoadFilter = isYearMode
+      ? { ...filter, dateFrom: `${yearNum - 2}-01-01`, dateTo: `${yearNum}-12-31` }
+      : filter;
     const [rawInvoices, expenseResult] = await Promise.all([
-      loadInvoices(venueIds, filter),
+      loadInvoices(venueIds, invoiceLoadFilter),
       isYearMode
         ? expensesByQuarter(venueIds, yearNum)
         : loadExpense(venueIds, filter),
@@ -768,7 +770,13 @@ async function buildReport(ownerId, query) {
       (isYearMode ? quarterExpense.receiptCount : expenseResult?.receiptCount) || 0,
     );
 
-    const invoices = applyAmountFilter(rawInvoices, filter);
+    const allLoadedInvoices = applyAmountFilter(rawInvoices, filter);
+    const invoices = isYearMode
+      ? allLoadedInvoices.filter((inv) => {
+          const d = inv.paidAt ? new Date(inv.paidAt) : parseDateInput(inv.date);
+          return d && d.getUTCFullYear() === yearNum;
+        })
+      : allLoadedInvoices;
     const rangeRevenue = invoices.reduce((sum, row) => sum + Number(row.amount || 0), 0);
     const br = summarizeInvoiceBreakdown(
       invoices,
@@ -776,14 +784,18 @@ async function buildReport(ownerId, query) {
     );
 
     let quarterMatrix;
-    if (filter.periodType === "year") {
+    if (isYearMode) {
       quarterMatrix = buildQuarterMatrix(yearNum, invoices, quarterExpense);
     } else {
       quarterMatrix = buildFocusedMatrix(filter, invoices, rangeExpense, rangeReceiptCount);
     }
 
+    const customerStats = isYearMode
+      ? groupCustomersByYear(allLoadedInvoices, yearNum)
+      : groupCustomersPeriod(invoices);
+
     const productStats =
-      filter.periodType === "year"
+      isYearMode
         ? (() => {
             const byQuarter = groupByProduct(invoices, yearNum);
             return {
@@ -820,7 +832,7 @@ async function buildReport(ownerId, query) {
         profitText: formatMoney(rangeRevenue - rangeExpense),
       },
       quarterMatrix,
-      customerStats: groupCustomersPeriod(invoices),
+      customerStats,
       productStats,
       periodLabel:
         filter.periodType === "year"
@@ -847,89 +859,6 @@ function amountRangeLabel(filter) {
   return `Đến ${formatMoney(filter.amountMax)}`;
 }
 
-function paintExcelHeader(row, cols) {
-  for (let i = 1; i <= cols; i += 1) {
-    const cell = row.getCell(i);
-    cell.font = { bold: true, color: { argb: `FF${THEME.white}` }, size: 11 };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${THEME.teal}` } };
-    cell.alignment = { vertical: "middle", horizontal: i === 1 ? "left" : "right" };
-    cell.border = {
-      top: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      bottom: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      left: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      right: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-    };
-  }
-  row.height = 22;
-}
-
-function paintExcelMoney(cell, value, { bold = false, profit = false } = {}) {
-  cell.value = Number(value || 0);
-  cell.numFmt = '#,##0"đ"';
-  cell.font = {
-    bold,
-    color: { argb: `FF${profit ? THEME.profit : THEME.ink}` },
-    size: 11,
-  };
-  cell.alignment = { horizontal: "right", vertical: "middle" };
-}
-
-function paintExcelStripe(row, cols, index) {
-  if (index % 2 !== 1) return;
-  for (let i = 1; i <= cols; i += 1) {
-    row.getCell(i).fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: `FF${THEME.soft}` },
-    };
-  }
-}
-
-function paintExcelTotal(row, cols) {
-  for (let i = 1; i <= cols; i += 1) {
-    const cell = row.getCell(i);
-    cell.font = { ...(cell.font || {}), bold: true, color: { argb: `FF${THEME.teal}` } };
-    cell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: `FF${THEME.tealSoft}` },
-    };
-  }
-}
-
-function autoWidth(sheet, widths) {
-  widths.forEach((w, i) => {
-    sheet.getColumn(i + 1).width = w;
-  });
-}
-
-function writeExcelBanner(sheet, title, metaRows, colCount) {
-  sheet.mergeCells(1, 1, 1, colCount);
-  const brand = sheet.getCell(1, 1);
-  brand.value = "SPORTZONE";
-  brand.font = { bold: true, size: 12, color: { argb: `FF${THEME.white}` } };
-  brand.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${THEME.teal}` } };
-  brand.alignment = { vertical: "middle", horizontal: "left" };
-  sheet.getRow(1).height = 24;
-
-  sheet.mergeCells(2, 1, 2, colCount);
-  const heading = sheet.getCell(2, 1);
-  heading.value = title;
-  heading.font = { bold: true, size: 16, color: { argb: `FF${THEME.ink}` } };
-  heading.alignment = { vertical: "middle", horizontal: "left" };
-  sheet.getRow(2).height = 28;
-
-  metaRows.forEach((pair, idx) => {
-    const r = 3 + idx;
-    sheet.getCell(r, 1).value = pair[0];
-    sheet.getCell(r, 1).font = { bold: true, color: { argb: `FF${THEME.muted}` }, size: 10 };
-    sheet.mergeCells(r, 2, r, colCount);
-    sheet.getCell(r, 2).value = pair[1];
-    sheet.getCell(r, 2).font = { color: { argb: `FF${THEME.ink}` }, size: 11 };
-  });
-  return 3 + metaRows.length;
-}
-
 async function exportExcel(ownerId, query) {
   const data = await buildReport(ownerId, { ...query, run: "1" });
   const wb = new ExcelJS.Workbook();
@@ -939,7 +868,7 @@ async function exportExcel(ownerId, query) {
     ["Kỳ báo cáo", data.periodLabel],
     ["Cơ sở", venueLabel(data)],
     ["Khoảng tổng tiền", amountRangeLabel(data.filter)],
-    ["Xuất lúc", new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })],
+    ["Xuất lúc", formatDateTime(new Date())],
   ];
 
   // --- Sheet tổng quan ---
@@ -1074,22 +1003,28 @@ async function exportExcel(ownerId, query) {
   }
 
   // --- Sheet khách hàng ---
+  const showCustYears = !!data.customerStats.showYears;
+  const custYears = data.customerStats.years || [];
+  const custCols = showCustYears ? 6 : 3;
   const custSheet = wb.addWorksheet("Theo khách hàng", {
     views: [{ state: "frozen", ySplit: 8 }],
   });
-  autoWidth(custSheet, [36, 18, 18]);
-  rowIdx = writeExcelBanner(custSheet, "Báo cáo tài chính · Theo khách hàng", meta, 3);
+  autoWidth(custSheet, showCustYears ? [30, 16, 15, 15, 15, 18] : [36, 18, 18]);
+  rowIdx = writeExcelBanner(custSheet, "Báo cáo tài chính · Theo khách hàng", meta, custCols);
   rowIdx += 1;
-  custSheet.mergeCells(rowIdx, 1, rowIdx, 3);
+  custSheet.mergeCells(rowIdx, 1, rowIdx, custCols);
   custSheet.getCell(rowIdx, 1).value = `${data.customerStats.totalCount} khách hàng`;
   custSheet.getCell(rowIdx, 1).font = { bold: true, size: 12, color: { argb: `FF${THEME.teal}` } };
 
   rowIdx += 1;
   const custHeader = custSheet.getRow(rowIdx);
-  ["Khách hàng", "SĐT", "Tổng"].forEach((label, i) => {
+  const custHeaders = showCustYears
+    ? ["Khách hàng", "SĐT", String(custYears[0]), String(custYears[1]), String(custYears[2]), "TỔNG"]
+    : ["Khách hàng", "SĐT", "Tổng"];
+  custHeaders.forEach((label, i) => {
     custHeader.getCell(i + 1).value = label;
   });
-  paintExcelHeader(custHeader, 3);
+  paintExcelHeader(custHeader, custCols);
   custHeader.getCell(1).alignment = { horizontal: "left", vertical: "middle" };
 
   data.customerStats.rows.forEach((item, index) => {
@@ -1097,16 +1032,29 @@ async function exportExcel(ownerId, query) {
     const row = custSheet.getRow(rowIdx);
     row.getCell(1).value = item.name;
     row.getCell(2).value = item.phone || "—";
-    paintExcelMoney(row.getCell(3), item.total);
-    paintExcelStripe(row, 3, index);
+    if (showCustYears) {
+      [item.y1, item.y2, item.y3, item.total].forEach((val, i) => {
+        paintExcelMoney(row.getCell(i + 3), val, { bold: i === 3 });
+      });
+    } else {
+      paintExcelMoney(row.getCell(3), item.total);
+    }
+    paintExcelStripe(row, custCols, index);
   });
 
   rowIdx += 1;
   const custTotal = custSheet.getRow(rowIdx);
   custTotal.getCell(1).value = data.customerStats.all.name;
   custTotal.getCell(2).value = "";
-  paintExcelMoney(custTotal.getCell(3), data.customerStats.all.total, { bold: true, profit: true });
-  paintExcelTotal(custTotal, 3);
+  if (showCustYears) {
+    const all = data.customerStats.all;
+    [all.y1, all.y2, all.y3, all.total].forEach((val, i) => {
+      paintExcelMoney(custTotal.getCell(i + 3), val, { bold: true, profit: true });
+    });
+  } else {
+    paintExcelMoney(custTotal.getCell(3), data.customerStats.all.total, { bold: true, profit: true });
+  }
+  paintExcelTotal(custTotal, custCols);
 
   // --- Sheet sản phẩm ---
   const showQ = !!data.productStats.showQuarters;
@@ -1164,212 +1112,48 @@ async function exportExcel(ownerId, query) {
   };
 }
 
-function pdfEnsureSpace(doc, need = 80) {
-  const bottom = doc.page.height - doc.page.margins.bottom;
-  if (doc.y + need <= bottom) return;
-  doc.addPage();
-  doc.y = doc.page.margins.top;
-}
-
-function pdfSectionTitle(doc, left, width, title) {
-  pdfEnsureSpace(doc, 36);
-  doc.fillColor(`#${THEME.teal}`).fontSize(12).text(title, left, doc.y, { width });
-  const y = doc.y + 4;
-  doc
-    .moveTo(left, y)
-    .lineTo(left + 48, y)
-    .lineWidth(2)
-    .strokeColor(`#${THEME.teal}`)
-    .stroke();
-  doc.y = y + 10;
-}
-
-function pdfTable(doc, left, width, headers, rows, aligns) {
-  const colW = headers.map((_, i) => {
-    if (headers.length === 2) return i === 0 ? width * 0.62 : width * 0.38;
-    if (headers.length === 3) return i === 0 ? width * 0.46 : width * 0.27;
-    if (headers.length === 6) return i === 0 ? width * 0.28 : width * 0.144;
-    return width / headers.length;
-  });
-
-  const drawHeader = () => {
-    const y = doc.y;
-    doc.roundedRect(left, y, width, 22, 4).fill(`#${THEME.teal}`);
-    doc.fillColor(`#${THEME.white}`).fontSize(9);
-    let x = left;
-    headers.forEach((h, i) => {
-      doc.text(h, x + 6, y + 6, {
-        width: colW[i] - 12,
-        align: aligns[i] || "left",
-        lineBreak: false,
-      });
-      x += colW[i];
-    });
-    doc.y = y + 22;
-  };
-
-  pdfEnsureSpace(doc, 48);
-  drawHeader();
-
-  rows.forEach((cells, index) => {
-    const heights = cells.map((c, i) =>
-      Math.max(18, doc.heightOfString(String(c ?? ""), { width: colW[i] - 12 }) + 8),
-    );
-    const h = Math.max(...heights, 22);
-    pdfEnsureSpace(doc, h + 4);
-    if (doc.y === doc.page.margins.top) drawHeader();
-
-    const y = doc.y;
-    const isTotal = index === rows.length - 1;
-    if (isTotal) doc.rect(left, y, width, h).fill(`#${THEME.tealSoft}`);
-    else if (index % 2 === 1) doc.rect(left, y, width, h).fill(`#${THEME.soft}`);
-
-    let x = left;
-    cells.forEach((c, i) => {
-      doc
-        .fillColor(isTotal ? `#${THEME.teal}` : `#${THEME.ink}`)
-        .fontSize(isTotal ? 10 : 9)
-        .text(String(c ?? ""), x + 6, y + 5, {
-          width: colW[i] - 12,
-          align: aligns[i] || "left",
-        });
-      x += colW[i];
-    });
-    doc.y = y + h;
-  });
-
-  doc
-    .moveTo(left, doc.y)
-    .lineTo(left + width, doc.y)
-    .lineWidth(0.6)
-    .strokeColor(`#${THEME.line}`)
-    .stroke();
-  doc.y += 14;
-}
-
 async function exportPdf(ownerId, query) {
   const data = await buildReport(ownerId, { ...query, run: "1" });
-  const doc = new PDFDocument({
-    size: "A4",
-    bufferPages: true,
-    margins: { top: 42, bottom: 48, left: 40, right: 40 },
-    info: {
-      Title: `Báo cáo tài chính ${data.periodLabel}`,
-      Author: "SportZone",
-    },
-  });
-  const chunks = [];
-  doc.on("data", (c) => chunks.push(c));
-  const done = new Promise((resolve) => {
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-  });
-
-  doc.font(PDF_FONT);
-  const left = doc.page.margins.left;
-  const width = doc.page.width - left - doc.page.margins.right;
-
-  // Header banner giống web / phiếu SportZone
-  doc.rect(0, 0, doc.page.width, 92).fill(`#${THEME.teal}`);
-  doc.rect(0, 92, doc.page.width, 4).fill("#10B981");
-  doc.fillColor("#FFFFFF").fontSize(10).text("SPORTZONE", left, 22, {
-    width,
-    align: "center",
-    characterSpacing: 1.6,
-  });
-  doc.fontSize(20).text("Báo cáo tài chính", left, 42, { width, align: "center" });
-  doc.fontSize(11).text(data.periodLabel, left, 68, { width, align: "center" });
-  doc.y = 116;
-
-  // Meta filter
-  const metaPairs = [
-    ["Cơ sở", venueLabel(data)],
-    ["Khoảng tổng tiền", amountRangeLabel(data.filter)],
-    ["Từ ngày → đến ngày", `${data.filter.dateFrom} → ${data.filter.dateTo}`],
-    [
-      "Xuất lúc",
-      new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
-    ],
-  ];
-  metaPairs.forEach((pair, index) => {
-    const y = doc.y;
-    const h = 20;
-    if (index % 2 === 0) doc.rect(left - 4, y - 2, width + 8, h).fill(`#${THEME.soft}`);
-    doc.fillColor(`#${THEME.muted}`).fontSize(9).text(pair[0], left, y + 2, { width: 130 });
-    doc.fillColor(`#${THEME.ink}`).fontSize(10).text(pair[1], left + 140, y + 2, {
-      width: width - 140,
-      align: "right",
-    });
-    doc.y = y + h;
-  });
-  doc.y += 12;
-
-  // Summary cards
-  pdfSectionTitle(doc, left, width, "Chỉ số nhanh");
-  const cards = [
-    { label: "SỐ HÓA ĐƠN", value: String(data.summary.invoiceCount) },
-    { label: "TỔNG THU", value: data.summary.revenueText },
-    { label: "TỔNG CHI", value: data.summary.expenseText },
-    { label: "LỢI NHUẬN", value: data.summary.profitText, profit: true },
-  ];
-  const gap = 10;
-  const cardW = (width - gap * 3) / 4;
-  const cardY = doc.y;
-  cards.forEach((card, i) => {
-    const x = left + i * (cardW + gap);
-    doc.roundedRect(x, cardY, cardW, 54, 8).fill(`#${THEME.soft}`);
-    doc.roundedRect(x, cardY, cardW, 54, 8).lineWidth(1).strokeColor(`#${THEME.line}`).stroke();
-    doc.fillColor(`#${THEME.muted}`).fontSize(8).text(card.label, x + 10, cardY + 10, {
-      width: cardW - 20,
-    });
-    doc
-      .fillColor(card.profit ? `#${THEME.profit}` : `#${THEME.ink}`)
-      .fontSize(11)
-      .text(card.value, x + 10, cardY + 28, { width: cardW - 20 });
-  });
-  doc.y = cardY + 68;
-
-  // Overview matrix theo kỳ đã lọc
   const qm = data.quarterMatrix || {};
+  const sections = [];
+
   if (qm.mode === "period") {
-    pdfSectionTitle(doc, left, width, `Tổng hợp · ${qm.periodLabel || data.periodLabel}`);
-    const pdfRows = [];
+    const rows = [];
     [qm.thu, qm.chi, qm.profit].forEach((row) => {
-      pdfRows.push([row.label, formatMoney(row.total)]);
+      rows.push([row.label, formatMoney(row.total)]);
       (row.details || []).forEach((d) => {
-        pdfRows.push([
-          `   • ${d.label}${d.note ? ` (${d.note})` : ""}`,
-          formatMoney(d.total),
-        ]);
+        rows.push([`   • ${d.label}${d.note ? ` (${d.note})` : ""}`, formatMoney(d.total)]);
       });
     });
-    pdfTable(doc, left, width, ["Khoản mục", "Số tiền"], pdfRows, ["left", "right"]);
+    sections.push({
+      title: `Tổng hợp · ${qm.periodLabel || data.periodLabel}`,
+      headers: ["Khoản mục", "Số tiền"],
+      aligns: ["left", "right"],
+      rows,
+    });
   } else if (qm.mode === "quarter") {
     const qKey = `q${qm.focusQuarter || 1}`;
-    pdfSectionTitle(doc, left, width, `Tổng hợp · quý ${qm.focusQuarter}/${qm.year}`);
-    const pdfRows = [];
+    const rows = [];
     [qm.thu, qm.chi, qm.profit].forEach((row) => {
-      pdfRows.push([row.label, formatMoney(row[qKey] || 0), formatMoney(row.total)]);
+      rows.push([row.label, formatMoney(row[qKey] || 0), formatMoney(row.total)]);
       (row.details || []).forEach((d) => {
-        pdfRows.push([
+        rows.push([
           `   • ${d.label}${d.note ? ` (${d.note})` : ""}`,
           formatMoney(d[qKey] || 0),
           formatMoney(d.total),
         ]);
       });
     });
-    pdfTable(
-      doc,
-      left,
-      width,
-      [`${qm.year}`, `Quý ${qm.focusQuarter}`, "Tổng"],
-      pdfRows,
-      ["left", "right", "right"],
-    );
+    sections.push({
+      title: `Tổng hợp · quý ${qm.focusQuarter}/${qm.year}`,
+      headers: [`${qm.year}`, `Quý ${qm.focusQuarter}`, "Tổng"],
+      aligns: ["left", "right", "right"],
+      rows,
+    });
   } else {
-    pdfSectionTitle(doc, left, width, `Tổng hợp thu / chi / lợi nhuận · năm ${qm.year}`);
-    const pdfRows = [];
+    const rows = [];
     [qm.thu, qm.chi, qm.profit].forEach((row) => {
-      pdfRows.push([
+      rows.push([
         row.label,
         formatMoney(row.q1),
         formatMoney(row.q2),
@@ -1378,7 +1162,7 @@ async function exportPdf(ownerId, query) {
         formatMoney(row.total),
       ]);
       (row.details || []).forEach((d) => {
-        pdfRows.push([
+        rows.push([
           `   • ${d.label}${d.note ? ` (${d.note})` : ""}`,
           formatMoney(d.q1),
           formatMoney(d.q2),
@@ -1388,93 +1172,105 @@ async function exportPdf(ownerId, query) {
         ]);
       });
     });
-    pdfTable(
-      doc,
-      left,
-      width,
-      [`${qm.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"],
-      pdfRows,
-      ["left", "right", "right", "right", "right", "right"],
-    );
+    sections.push({
+      title: `Tổng hợp thu / chi / lợi nhuận · năm ${qm.year}`,
+      headers: [`${qm.year}`, "Q1", "Q2", "Q3", "Q4", "Tổng"],
+      aligns: ["left", "right", "right", "right", "right", "right"],
+      rows,
+    });
   }
 
-  // Customers
-  pdfSectionTitle(
-    doc,
-    left,
-    width,
-    `Theo khách hàng · ${data.customerStats.totalCount} khách`,
-  );
-  const custRows = [
-    ...data.customerStats.rows.map((r) => [r.name, r.phone || "—", formatMoney(r.total)]),
-    [data.customerStats.all.name, "", formatMoney(data.customerStats.all.total)],
-  ];
-  pdfTable(doc, left, width, ["Khách hàng", "SĐT", "Tổng"], custRows, [
-    "left",
-    "left",
-    "right",
-  ]);
-
-  // Products
-  pdfSectionTitle(
-    doc,
-    left,
-    width,
-    `Theo sản phẩm · ${data.productStats.totalCount} sản phẩm`,
-  );
-  if (data.productStats.showQuarters) {
-    const prodRows = [
-      ...data.productStats.rows.map((r) => [
-        r.name,
-        formatMoney(r.q1),
-        formatMoney(r.q2),
-        formatMoney(r.q3),
-        formatMoney(r.q4),
-        formatMoney(r.total),
-      ]),
-      [
-        data.productStats.all.name,
-        formatMoney(data.productStats.all.q1),
-        formatMoney(data.productStats.all.q2),
-        formatMoney(data.productStats.all.q3),
-        formatMoney(data.productStats.all.q4),
-        formatMoney(data.productStats.all.total),
+  if (data.customerStats.showYears) {
+    const cy = data.customerStats.years || [];
+    sections.push({
+      title: `Theo khách hàng · ${data.customerStats.totalCount} khách`,
+      headers: ["Khách hàng", "SĐT", String(cy[0]), String(cy[1]), String(cy[2]), "TỔNG"],
+      aligns: ["left", "left", "right", "right", "right", "right"],
+      rows: [
+        ...data.customerStats.rows.map((r) => [
+          r.name,
+          r.phone || "—",
+          formatMoney(r.y1),
+          formatMoney(r.y2),
+          formatMoney(r.y3),
+          formatMoney(r.total),
+        ]),
+        [
+          data.customerStats.all.name,
+          "",
+          formatMoney(data.customerStats.all.y1),
+          formatMoney(data.customerStats.all.y2),
+          formatMoney(data.customerStats.all.y3),
+          formatMoney(data.customerStats.all.total),
+        ],
       ],
-    ];
-    pdfTable(doc, left, width, ["Sản phẩm", "Q1", "Q2", "Q3", "Q4", "TỔNG"], prodRows, [
-      "left",
-      "right",
-      "right",
-      "right",
-      "right",
-      "right",
-    ]);
+    });
   } else {
-    const prodRows = [
-      ...data.productStats.rows.map((r) => [r.name, formatMoney(r.total)]),
-      [data.productStats.all.name, formatMoney(data.productStats.all.total)],
-    ];
-    pdfTable(doc, left, width, ["Sản phẩm", "TỔNG"], prodRows, ["left", "right"]);
+    sections.push({
+      title: `Theo khách hàng · ${data.customerStats.totalCount} khách`,
+      headers: ["Khách hàng", "SĐT", "Tổng"],
+      aligns: ["left", "left", "right"],
+      rows: [
+        ...data.customerStats.rows.map((r) => [r.name, r.phone || "—", formatMoney(r.total)]),
+        [data.customerStats.all.name, "", formatMoney(data.customerStats.all.total)],
+      ],
+    });
   }
 
-  // Footer on each page
-  const range = doc.bufferedPageRange();
-  for (let i = 0; i < range.count; i += 1) {
-    doc.switchToPage(i);
-    const y = doc.page.height - 30;
-    doc
-      .fillColor(`#${THEME.muted}`)
-      .fontSize(8)
-      .text(
-        `SportZone  ·  Báo cáo xuất từ hệ thống  ·  Trang ${i + 1}/${range.count}`,
-        left,
-        y,
-        { width, align: "center", lineBreak: false },
-      );
+  if (data.productStats.showQuarters) {
+    sections.push({
+      title: `Theo sản phẩm · ${data.productStats.totalCount} sản phẩm`,
+      headers: ["Sản phẩm", "Q1", "Q2", "Q3", "Q4", "TỔNG"],
+      aligns: ["left", "right", "right", "right", "right", "right"],
+      rows: [
+        ...data.productStats.rows.map((r) => [
+          r.name,
+          formatMoney(r.q1),
+          formatMoney(r.q2),
+          formatMoney(r.q3),
+          formatMoney(r.q4),
+          formatMoney(r.total),
+        ]),
+        [
+          data.productStats.all.name,
+          formatMoney(data.productStats.all.q1),
+          formatMoney(data.productStats.all.q2),
+          formatMoney(data.productStats.all.q3),
+          formatMoney(data.productStats.all.q4),
+          formatMoney(data.productStats.all.total),
+        ],
+      ],
+    });
+  } else {
+    sections.push({
+      title: `Theo sản phẩm · ${data.productStats.totalCount} sản phẩm`,
+      headers: ["Sản phẩm", "TỔNG"],
+      aligns: ["left", "right"],
+      rows: [
+        ...data.productStats.rows.map((r) => [r.name, formatMoney(r.total)]),
+        [data.productStats.all.name, formatMoney(data.productStats.all.total)],
+      ],
+    });
   }
 
-  doc.end();
-  const buffer = await done;
+  const buffer = await buildReportPdfBuffer({
+    title: "Báo cáo tài chính",
+    subtitle: data.periodLabel,
+    meta: [
+      ["Cơ sở", venueLabel(data)],
+      ["Khoảng tổng tiền", amountRangeLabel(data.filter)],
+      ["Từ ngày → đến ngày", `${data.filter.dateFrom} → ${data.filter.dateTo}`],
+      ["Xuất lúc", formatDateTime(new Date())],
+    ],
+    cards: [
+      { label: "SỐ HÓA ĐƠN", value: String(data.summary.invoiceCount) },
+      { label: "TỔNG THU", value: data.summary.revenueText },
+      { label: "TỔNG CHI", value: data.summary.expenseText },
+      { label: "LỢI NHUẬN", value: data.summary.profitText, profit: true },
+    ],
+    sections,
+  });
+
   return {
     filename: `bao-cao-${data.filter.dateFrom}_${data.filter.dateTo}.pdf`,
     buffer,

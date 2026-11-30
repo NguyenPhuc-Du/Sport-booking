@@ -4,7 +4,7 @@ const Court = require("../../models/court.model");
 const searchHelper = require("../../helpers/search");
 const facilityService = require("./facility.service");
 const cache = require("../../helpers/memory-cache");
-const { nho } = require("../../helpers/nho-chu-san");
+const { rememberOwnerCache } = require("../../helpers/owner-cache");
 
 function trimmed(value) {
   return value ? String(value).trim() : "";
@@ -180,7 +180,7 @@ module.exports.getPriceRuleIndex = (ownerId, query) => {
     query.dayType || "",
     query.status || "",
   ].join(":");
-  return nho(key, () => loadPriceRulePage(ownerId, query));
+  return rememberOwnerCache(key, () => loadPriceRulePage(ownerId, query));
 };
 
 module.exports.changeStatusPriceRule = async (priceRuleId, status) => {

@@ -1,14 +1,7 @@
 const MenuItem = require("../../models/menu-item.model");
-const { nho, PHIEN_MS } = require("./bo-nho");
+const { remember, SESSION_TTL_MS } = require("./admin-cache");
 
-/**
- * Dựng cây menu mà người dùng được thấy.
- * @param {string[]} permissions Các mã quyền đang có.
- * @param {object[]} items Mục menu lấy từ database.
- * @returns {object[]} Cây mục cha và mục con.
- * Gọi sau khi đã nạp quyền của người đăng nhập.
- */
-function layMenuTheoQuyen(permissions, items) {
+function buildMenuTreeForPermissions(permissions, items) {
   const allowed = new Set(permissions || []);
   const rows = items || [];
   const visible = rows.filter((item) => {
@@ -30,15 +23,14 @@ function layMenuTheoQuyen(permissions, items) {
     .filter((item) => item.path || item.children.length);
 }
 
-/**
- * Đọc menu trong database rồi lọc theo quyền.
- * @param {string[]} permissions Mã quyền của user.
- * @returns {Promise<object[]>} Cây menu.
- * Gọi trong middleware nạp menu cho mọi trang admin.
- */
-async function layMenuChoUser(permissions) {
-  const items = await nho("menu", PHIEN_MS, () => MenuItem.find().sort({ order: 1 }).lean());
-  return layMenuTheoQuyen(permissions, items);
+async function getMenuForUser(permissions) {
+  const items = await remember("menu", SESSION_TTL_MS, () =>
+    MenuItem.find().sort({ order: 1 }).lean(),
+  );
+  return buildMenuTreeForPermissions(permissions, items);
 }
 
-module.exports = { layMenuTheoQuyen, layMenuChoUser };
+module.exports = {
+  buildMenuTreeForPermissions,
+  getMenuForUser,
+};

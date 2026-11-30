@@ -2,8 +2,8 @@ const venueService = require("../../services/owner/facility.service");
 const receiptService = require("../../services/owner/stock-receipt.service");
 const paginationHelper = require("../../helpers/pagination");
 const systemConfig = require("../../config/system");
-const { taiExcel } = require("../../helpers/xuat-excel");
-const { xuatPhieu, tien, gio } = require("../../helpers/xuat-pdf");
+const { downloadExcel } = require("../../helpers/excel-export");
+const { exportReceiptPdf, formatCurrency, formatDateTime } = require("../../helpers/pdf-receipt");
 
 function receiptsPath(suffix = "") {
   return `${systemConfig.prefixOwner}/drinks/receipts${suffix}`;
@@ -20,7 +20,7 @@ function receiptExportRow(bill) {
   const at = bill.receivedAt || bill.createdAt;
   return {
     code: bill.code || "",
-    time: gio(at),
+    time: formatDateTime(at),
     supplier: bill.supplierName || "",
     venue: bill.venueName || "",
     status: bill.status === "cancelled" ? "Đã hủy" : "Đã nhập",
@@ -50,7 +50,7 @@ module.exports.index = async (req, res) => {
 module.exports.exportReceipts = async (req, res) => {
   const { find } = await loadReceiptFilter(req, res);
   const receipts = await receiptService.listAllReceipts(find);
-  await taiExcel(res, "phieu-nhap.xlsx", [
+  await downloadExcel(res, "phieu-nhap.xlsx", [
     { header: "Mã phiếu", key: "code", width: 22 },
     { header: "Thời gian", key: "time", width: 22 },
     { header: "Nhà cung cấp", key: "supplier", width: 24 },
@@ -65,22 +65,22 @@ module.exports.receiptPdf = async (req, res) => {
   const bill = await receiptService.findOwnedReceipt(res.locals.user.id, req.params.id);
   if (!bill) return res.status(404).type("text/plain").send("Không thấy phiếu nhập");
   const row = receiptExportRow(bill);
-  xuatPhieu(res, `${bill.code}.pdf`, {
-    tieuDe: "Phiếu nhập nước",
-    thongTin: [
+  exportReceiptPdf(res, `${bill.code}.pdf`, {
+    title: "Phiếu nhập nước",
+    info: [
       ["Mã phiếu", row.code],
       ["Thời gian", row.time],
       ["Nhà cung cấp", row.supplier],
       ["Cơ sở", row.venue],
       ["Trạng thái", row.status],
     ],
-    mon: (bill.items || []).map((line) => ({
-      ten: line.name,
-      sl: line.qty,
-      tien: tien(line.lineTotal),
+    items: (bill.items || []).map((line) => ({
+      name: line.name,
+      qty: line.qty,
+      amount: formatCurrency(line.lineTotal),
     })),
-    tongNhan: "Tổng chi",
-    tong: tien(bill.amount),
+    totalLabel: "Tổng chi",
+    total: formatCurrency(bill.amount),
   });
 };
 

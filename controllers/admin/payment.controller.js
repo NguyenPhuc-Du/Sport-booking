@@ -1,11 +1,11 @@
-const boBatLoi = require("../../helpers/boBatLoi");
+const asyncHandler = require("../../helpers/async-handler");
 const payment = require("../../services/admin/payment.service");
-const { taiExcel } = require("../../helpers/xuat-excel");
-const { xuatPhieu, tien } = require("../../helpers/xuat-pdf");
+const { downloadExcel } = require("../../helpers/excel-export");
+const { exportReceiptPdf, formatCurrency } = require("../../helpers/pdf-receipt");
 
-const index = boBatLoi(async (req, res) => {
+const index = asyncHandler(async (req, res) => {
   const [data, phu] = await Promise.all([
-    payment.danhSach({
+    payment.listPayments({
       q: req.query.q,
       from: req.query.from,
       to: req.query.to,
@@ -25,7 +25,7 @@ const index = boBatLoi(async (req, res) => {
       v2: req.query.v2,
       l2: req.query.l2,
     }),
-    payment.mot(req.query.chon),
+    payment.getPaymentById(req.query.chon),
   ]);
   res.render("admin/pages/platform/payments", {
     pageTitle: "Giao dịch thanh toán",
@@ -35,9 +35,9 @@ const index = boBatLoi(async (req, res) => {
   });
 });
 
-const exportExcel = boBatLoi(async (req, res) => {
-  const rows = await payment.xuatDanhSach(req.query);
-  await taiExcel(
+const exportExcel = asyncHandler(async (req, res) => {
+  const rows = await payment.exportPaymentList(req.query);
+  await downloadExcel(
     res,
     "giao-dich-thanh-toan.xlsx",
     [
@@ -56,15 +56,15 @@ const exportExcel = boBatLoi(async (req, res) => {
   );
 });
 
-const exportPdf = boBatLoi(async (req, res) => {
-  const tx = await payment.mot(req.params.id);
+const exportPdf = asyncHandler(async (req, res) => {
+  const tx = await payment.getPaymentById(req.params.id);
   if (!tx) {
     return res.status(404).type("text/plain").send("Không tìm thấy giao dịch");
   }
-  xuatPhieu(res, `${tx.code}.pdf`, {
-    tieuDe: "Biên lai giao dịch",
-    phuDe: `Mã chứng từ: ${tx.code}  ·  ${tx.when}`,
-    thongTin: [
+  exportReceiptPdf(res, `${tx.code}.pdf`, {
+    title: "Biên lai giao dịch",
+    subtitle: `Mã chứng từ: ${tx.code}  ·  ${tx.when}`,
+    info: [
       ["Mã giao dịch", tx.code],
       ["Mã đơn đặt sân", tx.booking],
       ["Hình thức thu", tx.hinhNhan === "Nền tảng" ? "Thanh toán qua nền tảng (VNPay)" : "Thu tiền mặt tại sân"],
@@ -75,9 +75,9 @@ const exportPdf = boBatLoi(async (req, res) => {
       ["Số điện thoại", tx.phone],
       ["Nội dung", tx.note],
     ],
-    phanTien: [["Giá trị giao dịch", tien(tx.amountNumber || 0)]],
-    tongNhan: "Tổng đã thu",
-    tong: tien(tx.amountNumber || 0),
+    subtotals: [["Giá trị giao dịch", formatCurrency(tx.amountNumber || 0)]],
+    totalLabel: "Tổng đã thu",
+    total: formatCurrency(tx.amountNumber || 0),
   });
 });
 

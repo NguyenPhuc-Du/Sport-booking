@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const Drink = require("../../models/drink.model");
 const Booking = require("../../models/booking.model");
-const { xoa } = require("../../helpers/nho-chu-san");
+const { clearOwnerCache } = require("../../helpers/owner-cache");
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 const MAX_QTY = 20;
@@ -118,7 +118,7 @@ async function decrementStock(drinks) {
       taken.push(line);
     }
   } finally {
-    xoa("owner:drinks:");
+    clearOwnerCache("owner:drinks:");
   }
 }
 
@@ -135,7 +135,7 @@ async function restoreStock(drinks) {
       })),
     );
   } finally {
-    xoa("owner:drinks:");
+    clearOwnerCache("owner:drinks:");
   }
 }
 

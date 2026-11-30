@@ -2,6 +2,12 @@ const Voucher = require("../../models/finance.model");
 const Campaign = require("../../models/campaign.model");
 const Drink = require("../../models/drink.model");
 const facilityService = require("./facility.service");
+const {
+  formatShortDateTime: formatDate,
+  formatDateTimeLocal,
+  formatVnd,
+} = require("../../helpers/format");
+const { escapeRegex } = require("../../helpers/query-filter");
 
 const SCOPE_LABEL = {
   court: "Tiền sân",
@@ -13,46 +19,6 @@ const DAY_LABEL = {
   weekday: "T2–T6",
   weekend: "T7–CN",
 };
-
-function formatDate(dateObj) {
-  if (!dateObj) return "";
-  const d = new Date(dateObj);
-  if (isNaN(d.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hourCycle: "h23",
-  }).formatToParts(d);
-  const map = {};
-  parts.forEach((p) => {
-    map[p.type] = p.value;
-  });
-  return `${map.hour}:${map.minute} ${map.day}/${map.month}/${map.year}`;
-}
-
-function formatDateTimeLocal(dateObj) {
-  if (!dateObj) return "";
-  const d = new Date(dateObj);
-  if (isNaN(d.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(d);
-  const map = {};
-  parts.forEach((p) => {
-    map[p.type] = p.value;
-  });
-  return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
-}
 
 function normalizeProductIds(raw) {
   if (!raw) return [];
@@ -104,9 +70,7 @@ async function expandDrinkProductsAcrossVenues(productIds, venueIds) {
     ),
   ];
   if (!names.length) return ids;
-  const regexes = names.map(
-    (n) => new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-  );
+  const regexes = names.map((n) => new RegExp(`^${escapeRegex(n)}$`, "i"));
   const siblingDrinks = await Drink.find({
     venueId: { $in: venueIds },
     status: "active",
@@ -159,14 +123,8 @@ function mapVoucherDisplay(item) {
     item.status_label = "hoạt động";
   }
 
-  item.display_value = new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-  }).format(item.discount_value);
-  item.display_minorder = new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-  }).format(item.min_order_amount || 0);
+  item.display_value = formatVnd(item.discount_value);
+  item.display_minorder = formatVnd(item.min_order_amount || 0);
   item.percentUsed =
     item.quantity > 0 ? (item.used_count / item.quantity) * 100 : 0;
   item.start_date_display = formatDate(item.start_date);
@@ -260,8 +218,7 @@ function buildVoucherFilter(query = {}) {
   };
 
   if (filter.keyword) {
-    const escaped = filter.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const regex = new RegExp(escaped, "i");
+    const regex = new RegExp(escapeRegex(filter.keyword), "i");
     find.$or = [{ code: regex }, { name: regex }];
   }
 
@@ -323,8 +280,7 @@ function buildCampaignFilter(query = {}) {
   const andConditions = [];
 
   if (filter.keyword) {
-    const escaped = filter.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const regex = new RegExp(escaped, "i");
+    const regex = new RegExp(escapeRegex(filter.keyword), "i");
     andConditions.push({ $or: [{ name: regex }, { description: regex }] });
   }
 
@@ -460,7 +416,7 @@ module.exports.createCampaign = async (body, ownerId) => {
   const existCampaign = await Campaign.findOne({
     owner_id: ownerId,
     venue_id: venueId,
-    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, "i") },
     deleted: false,
   });
   if (existCampaign) {
@@ -494,7 +450,7 @@ module.exports.updateCampaign = async (id, ownerId, body) => {
   const existCampaign = await Campaign.findOne({
     owner_id: ownerId,
     venue_id: venueId,
-    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, "i") },
     deleted: false,
     _id: { $ne: id },
   });
@@ -611,7 +567,7 @@ module.exports.createVoucher = async (body, ownerId) => {
 
   const existName = await Voucher.findOne({
     campaign_id: campaign._id,
-    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, "i") },
     deleted: false,
   });
   if (existName) {
@@ -747,7 +703,7 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
 
   const existName = await Voucher.findOne({
     campaign_id: campaign._id,
-    name: { $regex: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, "i") },
     deleted: false,
     _id: { $ne: id },
   });

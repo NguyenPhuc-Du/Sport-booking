@@ -9,7 +9,7 @@ const voucherStock = require("./voucher-stock.service");
 const refundPolicy = require("./refund-policy.service");
 const vnpay = require("./vnpay.service");
 const ledger = require("../admin/ledger.service");
-const { huyCache } = require("../admin/bo-nho");
+const { clearCache } = require("../admin/admin-cache");
 
 async function ownerIdOfFacility(facilityId) {
   if (!facilityId) return null;
@@ -221,7 +221,7 @@ async function recordLatePayment({
       ...patch,
     });
   }
-  huyCache();
+  clearCache();
 }
 
 async function markAttemptFailed({ booking, tx, responseCode, raw, source }) {

@@ -8,7 +8,7 @@ const PaymentTransaction = require("../../models/payment-transaction.model");
 const { ServiceError } = require("./auth.service");
 const rate = require("./rate.service");
 const { formatVnd, percentLabel } = require("./present");
-const { huyCache } = require("./bo-nho");
+const { clearCache } = require("./admin-cache");
 const {
   ROLES,
   CHARTS,
@@ -79,7 +79,7 @@ async function recordPaidBooking(booking) {
   const when = booking.paidAt ? new Date(booking.paidAt) : new Date();
   let share = rate.resolveRate();
   try {
-    share = await rate.tyLeCho(ownerId, booking.facilityId, when);
+    share = await rate.getRateFor(ownerId, booking.facilityId, when);
   } catch (error) {
     share = rate.resolveRate();
   }
@@ -121,7 +121,7 @@ async function recordPaidBooking(booking) {
       if (!(error instanceof ServiceError)) throw error;
     }
   }
-  huyCache();
+  clearCache();
 }
 
 async function recordPaidSale(sale, fallbackOwnerId = null) {
@@ -144,7 +144,7 @@ async function recordPaidSale(sale, fallbackOwnerId = null) {
   const when = sale.paidAt ? new Date(sale.paidAt) : new Date();
   let share = rate.resolveRate();
   try {
-    share = await rate.tyLeCho(ownerId, sale.venueId, when);
+    share = await rate.getRateFor(ownerId, sale.venueId, when);
   } catch (error) {
     share = rate.resolveRate();
   }
@@ -188,7 +188,7 @@ async function recordPaidSale(sale, fallbackOwnerId = null) {
       if (!(error instanceof ServiceError)) throw error;
     }
   }
-  huyCache();
+  clearCache();
 }
 
 async function recordRefund(booking, options = {}) {
@@ -249,7 +249,7 @@ async function recordRefund(booking, options = {}) {
       });
     }
   }
-  huyCache();
+  clearCache();
 }
 
 function marksOf(lines) {
@@ -862,7 +862,7 @@ async function adjust(actorId, body, ip) {
     effect: amount,
     note,
   });
-  huyCache();
+  clearCache();
 }
 
 module.exports = {
