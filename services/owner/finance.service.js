@@ -500,11 +500,12 @@ module.exports.getCampaignsByOwnerId = async (
         .sort({ createdAt: -1 })
         .lean()
     : [];
-  const voucherNamesMap = {};
+  const voucherCodesMap = {};
   voucherRows.forEach((row) => {
     const key = String(row.campaign_id);
-    if (!voucherNamesMap[key]) voucherNamesMap[key] = [];
-    voucherNamesMap[key].push(row.name || row.code || "");
+    if (!voucherCodesMap[key]) voucherCodesMap[key] = [];
+    const code = String(row.code || "").trim().toUpperCase();
+    if (code) voucherCodesMap[key].push(code);
   });
 
   return campaigns.map((item) => {
@@ -523,7 +524,7 @@ module.exports.getCampaignsByOwnerId = async (
       status_label = "hoạt động";
     }
     const venueMeta = extractVenueMeta(item);
-    const voucher_names = (voucherNamesMap[String(item._id)] || []).filter(Boolean);
+    const voucher_codes = voucherCodesMap[String(item._id)] || [];
 
     return {
       ...item,
@@ -532,8 +533,9 @@ module.exports.getCampaignsByOwnerId = async (
       venue_ids: venueMeta.venue_ids,
       venue_names: venueMeta.venue_names,
       venue_name: venueMeta.venue_name,
-      voucher_count: voucher_names.length,
-      voucher_names,
+      voucher_count: voucher_codes.length,
+      voucher_codes,
+      voucher_names: voucher_codes,
       start_date_display: formatDate(item.start_date),
       end_date_display: formatDate(item.end_date),
       start_date_formatted: formatDateTimeLocal(item.start_date),
