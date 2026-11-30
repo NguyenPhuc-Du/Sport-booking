@@ -49,6 +49,22 @@ const BOOKING_SORT = {
 const PRICE_TTL = 60 * 1000;
 const DATE_MIN = "2026-10-20";
 const HOURS = Array.from({ length: 16 }, (_, index) => String(index + 6).padStart(2, "0"));
+
+function clockText(value, fallback) {
+  const match = String(value || "").trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return fallback;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return fallback;
+  return `${String(hour).padStart(2, "0")}:${match[2]}`;
+}
+
+function venueWindow(venue) {
+  return {
+    openTime: clockText(venue && venue.open_time, "06:00"),
+    closeTime: clockText(venue && venue.close_time, "22:00"),
+  };
+}
 const ACTIVE = ["pending_payment", "upcoming", "completed"];
 const STATUS_LABEL = {
   pending_payment: "Chờ thanh toán",
@@ -178,17 +194,32 @@ async function getTimelineRows(ownerId, date) {
     }
   }
 
-  const rows = courts.map((court) => ({
-    id: String(court._id),
-    venueId: String(court.venue_id || ""),
-    name: court.name,
-    venue: court.venueName,
-    status: court.status === "active" ? "open" : "maintenance",
-    slots: slotsByCourt[String(court._id)] || {},
-  }));
+  const windows = new Map(venues.map((venue) => [String(venue._id), venueWindow(venue)]));
+  const rows = courts.map((court) => {
+    const window = windows.get(String(court.venue_id)) || venueWindow(null);
+    return {
+      id: String(court._id),
+      venueId: String(court.venue_id || ""),
+      name: court.name,
+      venue: court.venueName,
+      openTime: window.openTime,
+      closeTime: window.closeTime,
+      status: court.status === "active" ? "open" : "maintenance",
+      slots: slotsByCourt[String(court._id)] || {},
+    };
+  });
   const hasCourt = new Set(courts.map((court) => String(court.venue_id)));
   for (const venue of venues) {
-    if (!hasCourt.has(String(venue._id))) rows.push({ name: venue.name, venue: "", status: "empty", slots: {} });
+    if (hasCourt.has(String(venue._id))) continue;
+    const window = windows.get(String(venue._id)) || venueWindow(venue);
+    rows.push({
+      name: venue.name,
+      venue: "",
+      status: "empty",
+      slots: {},
+      openTime: window.openTime,
+      closeTime: window.closeTime,
+    });
   }
   rows.sort((a, b) => String(a.venue || a.name).localeCompare(String(b.venue || b.name), "vi")
     || String(a.name).localeCompare(String(b.name), "vi"));
@@ -595,6 +626,11 @@ async function createWalkIn(ownerId, body) {
     need(!overlap, `Sân ${court.name} đã có người đặt trong khung giờ này`);
 
     const venue = venues.find((item) => String(item._id) === String(court.venue_id));
+    const window = venueWindow(venue);
+    need(
+      slot.timeStart >= window.openTime && slot.timeEnd <= window.closeTime,
+      `Sân ${court.name} chỉ đặt trong giờ mở cửa ${window.openTime}–${window.closeTime}`,
+    );
     prepared.push({ slot, court, venue, courtPrice });
   }
 
