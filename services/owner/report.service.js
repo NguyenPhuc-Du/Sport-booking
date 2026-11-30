@@ -63,7 +63,7 @@ function defaultRange() {
     year: String(y),
   };
 }
-
+//bộ lọc báo cáo (ngày quý năm)
 function resolvePeriod(query = {}) {
   const defaults = defaultRange();
   const periodType = ["date", "quarter", "year"].includes(query.periodType)
@@ -87,7 +87,7 @@ function resolvePeriod(query = {}) {
 
   return { periodType, year, quarter, dateFrom, dateTo };
 }
-
+// bộ lọc theo tiền
 function normalizeFilter(query = {}) {
   const period = resolvePeriod(query);
   const amountMin =
