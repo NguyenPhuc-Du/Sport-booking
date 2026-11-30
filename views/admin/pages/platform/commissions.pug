@@ -48,7 +48,7 @@ block main
       button.is-on(type="button" data-hh-tab="bang" role="tab" aria-selected="true") Tỷ lệ theo chủ sân
       button(type="button" data-hh-tab="log" role="tab" aria-selected="false") Lịch sử thay đổi
     section.hh-card.is-block(data-hh-panel="bang")
-      form.hh-tools(method="get" action="/admin/commissions")
+      form.hh-tools(method="get" action="/admin/commissions" data-tim-nhap data-keep-label)
         input(type="hidden" name="tab" value="cau-hinh")
         input(type="hidden" name="logQ" value=logQ || "")
         input(type="hidden" name="logTu" value=logTu || "")
@@ -56,12 +56,12 @@ block main
         input(type="hidden" name="pageSize" value=pageSize || "")
         label.hh-search
           span.ad-sr Tìm chủ sân
-          input(type="search" name="q" value=q || "" placeholder="Tìm tên hoặc email" autocomplete="off")
-        select(name="loai" aria-label="Lọc loại tỷ lệ" onchange="this.form.requestSubmit()")
+          input(type="search" name="q" value=q || "" placeholder="Tìm tên hoặc email" autocomplete="off" data-tim-o)
+        select(name="loai" aria-label="Lọc loại tỷ lệ")
           option(value="" selected=!loai) Tất cả
           option(value="Mặc định" selected=loai === "Mặc định") Mặc định
           option(value="Riêng" selected=loai === "Riêng") Tùy chỉnh
-        button.hh-btn.is-primary(type="submit") Lọc
+        button.hh-btn.is-primary(type="submit" data-tim-nut) Tìm kiếm
       if phanChu && phanChu.total
         .ad-table-wrap.hh-scroll
           table.ad-table.hh-table
@@ -136,7 +136,7 @@ block main
           strong Chưa có chủ sân
           p Khi có tài khoản chủ sân, tỷ lệ sẽ hiện ở bảng này.
     section.hh-card.is-block(data-hh-panel="log" hidden)
-      form.hh-tools(method="get" action="/admin/commissions")
+      form.hh-tools(method="get" action="/admin/commissions" data-tim-nhap data-keep-label)
         input(type="hidden" name="tab" value="cau-hinh")
         input(type="hidden" name="mo" value="log")
         input(type="hidden" name="q" value=q || "")
@@ -145,14 +145,14 @@ block main
         input(type="hidden" name="pageSize" value=pageSize || "")
         label.hh-search
           span.ad-sr Lọc lịch sử
-          input(type="search" name="logQ" value=logQ || "" placeholder="Tìm chủ sân, sân hoặc toàn sàn" autocomplete="off")
+          input(type="search" name="logQ" value=logQ || "" placeholder="Tìm chủ sân, sân hoặc toàn sàn" autocomplete="off" data-tim-o)
         label.hh-date
           span Từ
           input(type="text" name="logTu" value=logTu || "" placeholder="dd/mm/yyyy" maxlength="10" inputmode="numeric" aria-label="Lịch sử từ ngày")
         label.hh-date
           span Đến
           input(type="text" name="logDen" value=logDen || "" placeholder="dd/mm/yyyy" maxlength="10" inputmode="numeric" aria-label="Lịch sử đến ngày")
-        button.hh-btn.is-primary(type="submit") Lọc
+        button.hh-btn.is-primary(type="submit" data-tim-nut) Tìm kiếm
       if loiLog
         p.hh-ky-loi= loiLog
       if phanLog && phanLog.total
@@ -268,7 +268,7 @@ block main
         button.hh-btn.is-ghost(type="button" data-close) Hủy
         button.hh-btn.is-primary(type="button" data-confirm-ok) Xác nhận
   else
-    form.hh-ky(method="get" action="/admin/commissions" data-keep-label data-ky)
+    form.hh-ky(method="get" action="/admin/commissions" data-keep-label data-ky data-tim-nhap)
       .hh-seg(role="group" aria-label="Loại kỳ")
         each item in cycles
           button(type="button" data-cycle=item.code data-days=item.days class=period.cycle === item.code ? "is-on" : "")= item.label
@@ -284,10 +284,13 @@ block main
       input(type="hidden" name="to" value=period.toInput)
       input(type="hidden" name="cycle" value=period.cycle)
       input(type="hidden" name="pageSize" value=pageSize || "")
+      label.hh-ky-tim
+        span Tìm chủ sân
+        input(type="search" name="q" value=q || "" placeholder="Tên hoặc email" autocomplete="off" data-tim-o aria-label="Tìm chủ sân")
       .hh-ky-nav
         button.hh-btn.is-ghost(type="button" data-shift="-1") Kỳ trước
         button.hh-btn.is-ghost(type="button" data-shift="1") Kỳ sau
-        button.hh-btn.is-primary(type="submit") Xem kỳ
+        button.hh-btn.is-primary(type="submit" data-tim-nut) Xem kỳ
       p.hh-ky-loi(data-ky-loi role="alert")
     p.hh-tom-tat #{pagination.total} chủ sân có phát sinh từ #{ngayVN(period.fromInput)} đến #{ngayVN(period.toInput)}.
     .hh-kpi
@@ -343,141 +346,142 @@ block main
                       input(type="text" name="note" placeholder="Mã UNC hoàn...")
                       button.hh-btn.is-primary(type="submit") Đã hoàn
 
-    section.hh-card.is-block
-      if rows.length
-        .ad-table-wrap.hh-scroll
-          table.ad-table.hh-table.ds-table
-            thead
-              tr
-                th Chủ sân
-                th.ad-num Doanh thu
-                th Tỷ lệ
-                th.ad-num Hoa hồng
-                th.ad-num Đã thu
-                th.ad-num Chưa thu
-                th.ad-num Thực chuyển
-                th Trạng thái
-                th Thao tác
-            tbody
-              each row in rows
-                tr(data-href=`/admin/payments?owner=${row.ownerId}&from=${period.fromInput}&to=${period.toInput}`)
-                  td(data-nhan="Chủ sân")
-                    .hh-person
-                      span.hh-avatar(aria-hidden="true")= chuCai(row.ownerName)
-                      span
-                        strong= row.ownerName
-                        if row.ownerEmail
-                          small= row.ownerEmail
-                        if row.bankLabel
-                          small.hh-quiet= row.bankLabel
-                  td.ad-num(data-nhan="Doanh thu")= row.revenueLabel
-                  td(data-nhan="Tỷ lệ")
-                    span.hh-badge.is-rate= row.rateLabel
-                  td.ad-num(data-nhan="Hoa hồng")= row.feeLabel
-                  td.ad-num(data-nhan="Đã thu")= row.collectedLabel
-                  td.ad-num(data-nhan="Chưa thu")= row.openLabel
-                  td.ad-num(data-nhan="Thực chuyển")= row.netPayoutLabel || "0 ₫"
-                  td(data-nhan="Trạng thái")
-                    span.hh-badge(class=row.thai.lop)= row.thai.ten
-                  td.hh-act(data-nhan="Thao tác")
-                    if row.closed
-                      button.hh-btn.is-ghost(type="button" disabled title="Kỳ này đã chốt") Đã chốt
-                    else
-                      .ds-acts
-                        form(method="post" action="/admin/commissions/close" data-dong)
-                          input(type="hidden" name="ownerId" value=row.ownerId)
-                          input(type="hidden" name="from" value=period.fromInput)
-                          input(type="hidden" name="to" value=period.toInput)
-                          input(type="hidden" name="cycle" value=period.cycle)
-                          button.hh-btn.is-primary(type="submit" data-ten=row.ownerName data-doanh=row.revenueLabel data-phi=row.feeLabel data-tyle=row.rateLabel data-tu=ngayVN(period.fromInput) data-den=ngayVN(period.toInput)) Chốt kỳ
-                        if row.open > 0
-                          form(method="post" action="/admin/commissions/collect" data-thu)
-                            input(type="hidden" name="ownerId" value=row.ownerId)
-                            input(type="hidden" name="from" value=period.fromInput)
-                            input(type="hidden" name="to" value=period.toInput)
-                            input(type="hidden" name="cycle" value=period.cycle)
-                            button.hh-btn.is-secondary(type="submit" data-ten=row.ownerName data-thu-so=row.openLabel data-tu=ngayVN(period.fromInput) data-den=ngayVN(period.toInput)) Đánh dấu đã thu
-                        else
-                          button.hh-btn.is-secondary(type="button" disabled title="Không còn dòng hoa hồng chưa thu") Đánh dấu đã thu
-            tfoot
-              tr
-                td(data-nhan="") Tổng cộng kỳ
-                td.ad-num(data-nhan="Doanh thu")= tien(tong.revenue)
-                td(data-nhan="Tỷ lệ")
-                td.ad-num(data-nhan="Hoa hồng")= tien(tong.fee)
-                td.ad-num(data-nhan="Đã thu")= tien(tong.collected)
-                td.ad-num(data-nhan="Chưa thu")= tien(tong.open)
-                td.ad-num(data-nhan="Thực chuyển")= tien(tong.netPayout)
-                td(data-nhan="" colspan="2")
-        .ad-pager-row
-          +adminPagination(pagination)
-          label.ad-size Số dòng
-            select(aria-label="Số dòng mỗi trang" data-page-size)
-              option(value="10" selected=String(pageSize) === "10") 10
-              option(value="20" selected=String(pageSize) === "20") 20
-              option(value="50" selected=String(pageSize) === "50") 50
-      else
+    if rows.length
+      -
+        const chonUrl = (ownerId) => `/admin/commissions?from=${encodeURIComponent(period.fromInput || "")}&to=${encodeURIComponent(period.toInput || "")}&cycle=${encodeURIComponent(period.cycle || "")}&page=${pagination.page || 1}&pageSize=${pageSize || 10}&q=${encodeURIComponent(q || "")}&chon=${encodeURIComponent(ownerId)}`
+        const activeIdx = rows.findIndex((r) => String(r.ownerId) === String(chon))
+        const curIdx = activeIdx >= 0 ? activeIdx : 0
+        const curRow = selectedRow || rows[curIdx]
+        const prevRow = curIdx > 0 ? rows[curIdx - 1] : null
+        const nextRow = curIdx < rows.length - 1 ? rows[curIdx + 1] : null
+        const curPage = Number(pagination.page || 1)
+        const curSize = Number(pageSize || 10)
+        const fromIdx = (curPage - 1) * curSize + 1
+        const toIdx = fromIdx + rows.length - 1
+      .ad-md
+        .ad-md-main
+          .ad-table-wrap
+            table.ad-table.hh-table.ds-table
+              thead
+                tr
+                  th Chủ sân
+                  th.ad-num Doanh thu
+                  th.ad-num Hoa hồng
+                  th.ad-num Thực chuyển
+                  th Trạng thái
+              tbody
+                each row in rows
+                  - const isSelected = curRow && String(row.ownerId) === String(curRow.ownerId)
+                  tr(data-href=chonUrl(row.ownerId) class=isSelected ? "is-chon" : "")
+                    td(data-nhan="Chủ sân")
+                      .hh-person
+                        span.hh-avatar(aria-hidden="true")= chuCai(row.ownerName)
+                        span
+                          strong= row.ownerName
+                    td.ad-num(data-nhan="Doanh thu")= row.revenueLabel
+                    td.ad-num(data-nhan="Hoa hồng")= row.feeLabel
+                    td.ad-num(data-nhan="Thực chuyển")
+                      strong= row.netPayoutLabel || "0 ₫"
+                    td(data-nhan="Trạng thái")
+                      span.hh-badge(class=row.thai.lop)= row.thai.ten
+              tfoot
+                tr
+                  td(data-nhan="") Tổng cộng kỳ
+                  td.ad-num(data-nhan="Doanh thu")= tien(tong.revenue)
+                  td.ad-num(data-nhan="Hoa hồng")= tien(tong.fee)
+                  td.ad-num(data-nhan="Thực chuyển")= tien(tong.netPayout)
+                  td(data-nhan="")
+          .ad-md-foot
+            span.ad-md-count Hiển thị #{fromIdx}–#{toIdx} / #{pagination.total} dòng
+            .ad-pager-row
+              +adminPagination(pagination)
+              label.ad-size Số dòng
+                select(aria-label="Số dòng mỗi trang" data-page-size)
+                  option(value="10" selected=String(pageSize) === "10") 10
+                  option(value="20" selected=String(pageSize) === "20") 20
+                  option(value="50" selected=String(pageSize) === "50") 50
+
+        aside.ad-md-sub(aria-label="Chi tiết đối soát chủ sân")
+          if curRow
+            .ad-md-sub-head
+              span.ad-md-sub-tag CHI TIẾT ĐỐI SOÁT
+                strong #{curIdx + 1} / #{rows.length}
+              .ad-md-nav
+                if prevRow
+                  a.ad-icon-btn(href=chonUrl(prevRow.ownerId) aria-label="Chủ sân trước" title="Chủ sân trước")
+                    i.bi.bi-chevron-left
+                else
+                  span.ad-icon-btn.is-disabled(aria-disabled="true")
+                    i.bi.bi-chevron-left
+                if nextRow
+                  a.ad-icon-btn(href=chonUrl(nextRow.ownerId) aria-label="Chủ sân sau" title="Chủ sân sau")
+                    i.bi.bi-chevron-right
+                else
+                  span.ad-icon-btn.is-disabled(aria-disabled="true")
+                    i.bi.bi-chevron-right
+            .ad-md-profile
+              span.ad-avatar.is-lg(style="background:#059669;")= chuCai(curRow.ownerName)
+              div
+                h2= curRow.ownerName
+                p= curRow.ownerEmail || curRow.bankLabel || "Chủ sân đối tác"
+            .ad-md-actions
+              if curRow.closed
+                button.ad-btn.is-ghost(type="button" disabled title="Kỳ này đã chốt")
+                  i.bi.bi-check2-circle
+                  |  Đã chốt kỳ
+              else
+                form(method="post" action="/admin/commissions/close" data-dong)
+                  input(type="hidden" name="ownerId" value=curRow.ownerId)
+                  input(type="hidden" name="from" value=period.fromInput)
+                  input(type="hidden" name="to" value=period.toInput)
+                  input(type="hidden" name="cycle" value=period.cycle)
+                  button.ad-btn(type="submit" data-ten=curRow.ownerName data-doanh=curRow.revenueLabel data-phi=curRow.feeLabel data-tyle=curRow.rateLabel data-tu=ngayVN(period.fromInput) data-den=ngayVN(period.toInput)) Chốt kỳ
+                if curRow.open > 0
+                  form(method="post" action="/admin/commissions/collect" data-thu)
+                    input(type="hidden" name="ownerId" value=curRow.ownerId)
+                    input(type="hidden" name="from" value=period.fromInput)
+                    input(type="hidden" name="to" value=period.toInput)
+                    input(type="hidden" name="cycle" value=period.cycle)
+                    button.ad-btn.is-ghost(type="submit" data-ten=curRow.ownerName data-thu-so=curRow.openLabel data-tu=ngayVN(period.fromInput) data-den=ngayVN(period.toInput)) Đánh dấu đã thu
+            .ad-md-kpis
+              .ad-md-kpi
+                span Doanh thu
+                strong= curRow.revenueLabel
+              .ad-md-kpi
+                span Hoa hồng
+                strong= curRow.feeLabel
+              .ad-md-kpi
+                span Thực chuyển
+                strong.is-green= curRow.netPayoutLabel || "0 ₫"
+            .ad-md-section
+              h3 Chi tiết đối soát
+              dl.ad-md-info
+                div
+                  dt Tỷ lệ áp dụng
+                  dd= curRow.rateLabel
+                div
+                  dt Đã thu
+                  dd= curRow.collectedLabel
+                div
+                  dt Chưa thu
+                  dd
+                    span(class=curRow.open > 0 ? "is-off-text" : "is-ok-text")= curRow.openLabel
+                div
+                  dt Trạng thái
+                  dd= curRow.thai.ten
+                if curRow.bankLabel
+                  div
+                    dt Tài khoản nhận
+                    dd= curRow.bankLabel
+            a.ad-btn.ad-md-cta(href=`/admin/payments?owner=${curRow.ownerId}&from=${period.fromInput}&to=${period.toInput}`)
+              | Xem giao dịch chủ sân này
+              i.bi.bi-arrow-up-right(style="margin-left:6px;")
+    else
+      section.hh-card.is-block
         .hh-empty
           i.bi.bi-calendar-x(aria-hidden="true")
-          strong Không có chủ sân phát sinh trong kỳ này
-          p Chọn kỳ trước hoặc đổi khoảng ngày, rồi bấm Xem kỳ.
-
-    if payouts && payouts.length
-      section.hh-card.is-block
-        .pf-split-head
-          div
-            h2.sz-panel-title Phiếu giải ngân (Payouts)
-            p.sz-panel-sub Lịch sử các đợt đối soát và xác nhận chuyển khoản cho chủ sân.
-          span.hh-badge #{payouts.length} phiếu
-        .ad-table-wrap.hh-scroll
-          table.ad-table.hh-table
-            thead
-              tr
-                th Mã phiếu
-                th Chủ sân &amp; STK nhận
-                th Kỳ đối soát
-                th.ad-num Online
-                th.ad-num Phí sàn
-                th.ad-num Cấn trừ TM
-                th.ad-num Thực chuyển
-                th Trạng thái
-                th Chuyển khoản
-            tbody
-              each p in payouts
-                - const badgeClass = p.status === "paid" ? "is-du" : (p.status === "failed" ? "is-no" : "is-cho")
-                tr
-                  td(data-nhan="Mã phiếu")
-                    strong= p.code
-                    small.hh-quiet  · #{p.bookingCount} đơn
-                  td(data-nhan="Chủ sân")
-                    strong= p.ownerName
-                    small.hh-quiet  · #{p.bankText}
-                  td(data-nhan="Kỳ đối soát")= p.periodLabel
-                  td.ad-num(data-nhan="Online")= p.grossOnlineLabel
-                  td.ad-num(data-nhan="Phí sàn") -#{p.onlineFeeLabel}
-                  td.ad-num(data-nhan="Cấn trừ TM") -#{p.cashDebtLabel}
-                  td.ad-num(data-nhan="Thực chuyển")= p.netPayoutLabel
-                  td(data-nhan="Trạng thái")
-                    span.hh-badge(class=badgeClass)= p.statusLabel
-                    if p.transferRef
-                      small.hh-quiet  · UNC #{p.transferRef}
-                  td.hh-act(data-nhan="Chuyển khoản")
-                    if p.status !== "paid" && p.status !== "failed"
-                      .d-flex.flex-wrap.gap-1
-                        form.pf-inline-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
-                          input(type="hidden" name="_csrf" value=csrfToken || "")
-                          input(type="hidden" name="status" value="paid")
-                          input(type="text" name="transferRef" placeholder="Mã UNC ngân hàng" value=p.transferRef required)
-                          button.hh-btn.is-primary(type="submit") Đã chuyển
-                        form.pf-inline-form(method="post" action=`/admin/commissions/payouts/${p.id}/status`)
-                          input(type="hidden" name="_csrf" value=csrfToken || "")
-                          input(type="hidden" name="status" value="failed")
-                          input(type="hidden" name="note" value="Từ chối lệnh rút — hoàn lại số dư ví")
-                          button.hh-btn.is-ghost(type="submit" title="Từ chối và hoàn lại số dư cho chủ sân") Từ chối
-                    else if p.status === "failed"
-                      span.hh-quiet Đã từ chối (hoàn ví)
-                    else
-                      span.hh-quiet= p.paidAtLabel
+          strong= q ? "Không tìm thấy chủ sân khớp từ khóa" : "Không có chủ sân phát sinh trong kỳ này"
+          p= q ? "Xóa chữ tìm rồi bấm Xem kỳ." : "Chọn kỳ trước hoặc đổi khoảng ngày, rồi bấm Xem kỳ."
 
     dialog.hh-confirm#ds-confirm(aria-labelledby="ds-confirm-title")
       h2#ds-confirm-title(data-ds-title) Xác nhận
@@ -488,6 +492,7 @@ block main
         button.hh-btn.is-primary(type="button" data-ds-ok) Xác nhận
 
 block script
+  script(src="/admin/js/search-input.js" defer)
   script(src="/admin/js/table-list.js" defer)
   if tab === "cau-hinh"
     script(src="/admin/js/commission-config.js" defer)
