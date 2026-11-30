@@ -56,7 +56,7 @@ const STATUS_LABEL = {
   completed: "Đã check-in",
   cancelled: "Đã hủy",
 };
-const LIST_FIELDS = "code guestName guestPhone facilityName courtName timeStart timeEnd date amount status userId courtPrice discount drinkTotal voucherCode drinks";
+const LIST_FIELDS = "code billCode guestName guestPhone facilityName courtName timeStart timeEnd date amount status userId courtPrice discount drinkTotal voucherCode drinks createdAt";
 
 function fail(message) {
   const error = new Error(message);
@@ -221,7 +221,7 @@ async function listFilter(ownerId, query) {
     const regex = new RegExp(escapeRegex(filter.keyword), "i");
     const digits = filter.keyword.replace(/\D/g, "");
     const phone = digits ? new RegExp(escapeRegex(digits)) : null;
-    const or = [{ code: regex }, { guestName: regex }, { courtName: regex }, { facilityName: regex }];
+    const or = [{ code: regex }, { billCode: regex }, { guestName: regex }, { courtName: regex }, { facilityName: regex }];
     if (phone) or.push({ guestPhone: phone });
     const users = await User.find({ $or: phone ? [{ fullName: regex }, { phone }] : [{ fullName: regex }] })
       .select("_id").limit(50).lean();
@@ -243,6 +243,7 @@ function toRow(booking) {
   const subtotal = courtPrice + drinkTotal;
   return {
     code: booking.code,
+    billCode: booking.billCode || booking.code,
     name: customer.name,
     phone: customer.phone,
     venue: booking.facilityName || "",
@@ -269,19 +270,118 @@ function loadRows(find, pagination, query = {}) {
   return q.lean();
 }
 
+function toBill(rows) {
+  const lines = rows
+    .slice()
+    .sort((a, b) => String(a.date).localeCompare(String(b.date))
+      || String(a.timeStart).localeCompare(String(b.timeStart))
+      || String(a.courtName || "").localeCompare(String(b.courtName || ""), "vi"))
+    .map((row) => {
+      const item = toRow(row);
+      return {
+        code: item.code,
+        court: item.court,
+        venue: item.venue,
+        date: item.date,
+        time: item.time,
+        courtPrice: item.courtPrice,
+        status: item.status,
+        statusLabel: item.statusLabel,
+      };
+    });
+  const head = toRow(rows[0]);
+  const courtPrice = rows.reduce((sum, row) => sum + (Number(row.courtPrice) || 0), 0);
+  const drinkTotal = rows.reduce((sum, row) => sum + (Number(row.drinkTotal) || 0), 0);
+  const discount = rows.reduce((sum, row) => sum + (Number(row.discount) || 0), 0);
+  const amount = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const venues = [...new Set(lines.map((line) => line.venue).filter(Boolean))];
+  const statuses = [...new Set(lines.map((line) => line.status))];
+  const status = statuses.length === 1 ? statuses[0] : "mixed";
+  const dates = [...new Set(lines.map((line) => line.date))];
+  const voucher = rows.map((row) => row.voucherCode).find(Boolean) || "";
+  return {
+    code: rows.find((row) => row.billCode)?.billCode || head.code,
+    pdfCode: head.code,
+    name: head.name,
+    phone: head.phone,
+    venue: venues.join(", "),
+    court: lines.length > 1 ? `${lines.length} sân` : head.court,
+    date: dates.length === 1 ? dates[0] : `${dates[0]} – ${dates[dates.length - 1]}`,
+    time: lines.length > 1 ? `${lines.length} khung giờ` : head.time,
+    lines,
+    lineCount: lines.length,
+    courtPrice: formatMoney(courtPrice),
+    drinkTotal: drinkTotal ? formatMoney(drinkTotal) : "",
+    discount: formatMoney(discount),
+    voucherCode: voucher,
+    amount: formatMoney(amount),
+    amountNumber: amount,
+    status,
+    statusLabel: status === "mixed" ? "Nhiều trạng thái" : (STATUS_LABEL[status] || status),
+    sortAt: Math.max(...rows.map((row) => new Date(row.createdAt || 0).getTime())),
+    sortDate: rows.map((row) => row.date || "").sort().pop() || "",
+  };
+}
+
+function sortBills(bills, query) {
+  const dir = query.dir === "asc" ? 1 : -1;
+  const key = String(query.sort || "");
+  const value = (bill) => {
+    if (key === "amount") return bill.amountNumber;
+    if (key === "guestName") return bill.name || "";
+    if (key === "code") return bill.code || "";
+    if (key === "date") return bill.sortDate || "";
+    return bill.sortAt || 0;
+  };
+  return bills.sort((a, b) => {
+    const left = value(a);
+    const right = value(b);
+    if (left < right) return -1 * dir;
+    if (left > right) return 1 * dir;
+    return String(b.code).localeCompare(String(a.code));
+  });
+}
+
 async function listAllBookings(ownerId, query = {}) {
   const { venues, find, filter } = await listFilter(ownerId, query);
-  const tong = await sumAmount(Booking, find, "soDon");
-  const pagination = paginationHelper({ limitPage: 8 }, query, tong.soDon);
-  const docs = tong.soDon ? await loadRows(find, pagination, query) : [];
+  const amount = find.amount;
+  const scoped = { ...find };
+  delete scoped.amount;
+  const matched = await Booking.find(scoped).select("code billCode").lean();
+  const billCodes = [...new Set(matched.map((doc) => doc.billCode).filter(Boolean))];
+  const loneCodes = matched.filter((doc) => !doc.billCode).map((doc) => doc.code);
+  const or = [];
+  if (billCodes.length) or.push({ billCode: { $in: billCodes } });
+  if (loneCodes.length) or.push({ code: { $in: loneCodes } });
+  const docs = or.length
+    ? await Booking.find({
+      facilityId: { $in: objectIds(venueIds(venues)) },
+      $or: or,
+    }).populate("userId", "fullName phone").select(LIST_FIELDS).lean()
+    : [];
+  const groups = new Map();
+  docs.forEach((doc) => {
+    const key = doc.billCode || doc.code;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(doc);
+  });
+  let bills = sortBills([...groups.values()].map(toBill), query);
+  if (amount) {
+    bills = bills.filter((bill) => (
+      (amount.$gte == null || bill.amountNumber >= amount.$gte)
+      && (amount.$lte == null || bill.amountNumber <= amount.$lte)
+    ));
+  }
+  const tongTien = bills.reduce((sum, bill) => sum + bill.amountNumber, 0);
+  const pagination = paginationHelper({ limitPage: 8 }, query, bills.length);
   return {
-    bookings: docs.map(toRow),
+    bookings: bills.slice(pagination.skipPage, pagination.skipPage + pagination.limitPage),
     venues: venues.map((venue) => ({ _id: venue._id, name: venue.name })),
     filter,
     pagination,
-    total: tong.soDon,
-    tongTien: tong.tongTien,
-    soDon: tong.soDon,
+    total: bills.length,
+    tongTien,
+    soDon: bills.length,
   };
 }
 
