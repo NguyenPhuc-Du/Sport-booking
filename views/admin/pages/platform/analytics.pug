@@ -28,7 +28,9 @@ block main
     .ad-empty
       strong Chưa chạy thống kê
       p Chọn khoảng ngày rồi bấm Xem. Trang không tự truy vấn khi vừa mở.
+
   if daXem && khoang
+    h1 Tổng tiền hóa đơn từ #{from} đến #{to}
     .ad-stats
       article
         span Tổng thu
@@ -42,7 +44,7 @@ block main
       article
         span Số hóa đơn
         strong= khoang.dem
-    section.ad-sub
+    //- section.ad-sub
       h2 Tổng tiền hóa đơn từ #{from} đến #{to}
       p= `${khoang.thuText} thu, ${khoang.chiText} chi, lợi nhuận ${khoang.loiText}.`
       a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=khoang`) Excel bảng này
@@ -110,12 +112,11 @@ block main
               each namCot in chuSan.namCot
                 th.ad-num= namCot
               th.ad-num Tổng
-          tbody
-            each row in chuSan.dong
-              tr
+          tbody.js-expandable-body(data-table="chu-san")
+            each row, idx in chuSan.dong
+              tr(class=idx >= 10 ? "js-extra-row" : "" style=idx >= 10 ? "display: none;" : null)
                 td
                   strong= row.ten
-                  small.ad-lead= row.phu
                 each o in row.soText
                   td.ad-num= o
                 td.ad-num= row.tongText
@@ -124,6 +125,8 @@ block main
               each o in chuSan.tong.soText
                 td.ad-num= o
               td.ad-num= chuSan.tong.tongText
+      if chuSan.dong.length > 10
+        button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="chu-san" data-total=chuSan.dong.length) Xem thêm (#{chuSan.dong.length - 10} dòng)
       a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=nguoi`) Excel bảng này
     section.ad-sub
       h2 Theo khách hàng và năm
@@ -135,12 +138,11 @@ block main
               each namCot in khach.namCot
                 th.ad-num= namCot
               th.ad-num Tổng
-          tbody
-            each row in khach.dong
-              tr
+          tbody.js-expandable-body(data-table="khach")
+            each row, idx in khach.dong
+              tr(class=idx >= 10 ? "js-extra-row" : "" style=idx >= 10 ? "display: none;" : null)
                 td
                   strong= row.ten
-                  small.ad-lead= row.phu
                 each o in row.soText
                   td.ad-num= o
                 td.ad-num= row.tongText
@@ -149,10 +151,11 @@ block main
               each o in khach.tong.soText
                 td.ad-num= o
               td.ad-num= khach.tong.tongText
+      if khach.dong.length > 10
+        button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="khach" data-total=khach.dong.length) Xem thêm (#{khach.dong.length - 10} dòng)
       a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=khach`) Excel bảng này
     section.ad-sub
       h2 Theo sân và quý năm #{nam}
-      p.ad-lead QUAN TRỌNG NHẤT: dùng để tính kế hoạch kinh doanh năm sau. Gom theo mã sân.
       if san.dong.length
         h3 Sân doanh thu cao nhất
         .ad-table-wrap
@@ -165,10 +168,11 @@ block main
                 th.ad-num Quý 3
                 th.ad-num Quý 4
                 th.ad-num Tổng
-            tbody
-              each row in san.dong
-                tr
-                  td= row.ten
+            tbody.js-expandable-body(data-table="san")
+              each row, idx in san.dong
+                tr(class=idx >= 10 ? "js-extra-row" : "" style=idx >= 10 ? "display: none;" : null)
+                  td
+                    strong= row.ten
                   each o in row.soText
                     td.ad-num= o
                   td.ad-num= row.tongText
@@ -177,7 +181,26 @@ block main
                 each o in san.tong.soText
                   td.ad-num= o
                 td.ad-num= san.tong.tongText
+        if san.dong.length > 10
+          button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="san" data-total=san.dong.length) Xem thêm (#{san.dong.length - 10} dòng)
         a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=san`) Excel bảng này
       else
         .ad-empty
           strong Chưa có đơn đặt sân trong năm này
+block script
+  script.
+    document.querySelectorAll(".js-toggle-rows").forEach((btn) => {
+      let expanded = false;
+      const target = btn.dataset.target;
+      const total = Number(btn.dataset.total || 0);
+      const tbody = document.querySelector(`.js-expandable-body[data-table="${target}"]`);
+      if (!tbody) return;
+
+      btn.addEventListener("click", () => {
+        expanded = !expanded;
+        tbody.querySelectorAll(".js-extra-row").forEach((tr) => {
+          tr.style.display = expanded ? "" : "none";
+        });
+        btn.textContent = expanded ? "Thu gọn" : `Xem thêm (${total - 10} dòng)`;
+      });
+    });
