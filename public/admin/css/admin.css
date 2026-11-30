@@ -203,35 +203,79 @@ body.ad-body {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--ad-gap);
-  margin: 12px 0;
+  margin: 14px 0 18px;
 }
 .ad-stats article {
   background: var(--ad-surface);
   border: 1px solid var(--ad-line);
+  border-top: 3px solid var(--ad-line);
   border-radius: var(--ad-radius);
-  padding: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ad-stats article:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+.ad-stats article:nth-child(1) {
+  border-top-color: var(--ad-green);
+}
+.ad-stats article:nth-child(2) {
+  border-top-color: #f43f5e;
+}
+.ad-stats article:nth-child(3) {
+  border-top-color: #0284c7;
+}
+.ad-stats article:nth-child(4) {
+  border-top-color: #8b5cf6;
 }
 .ad-stats span {
+  display: block;
   color: var(--ad-muted);
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 .ad-stats strong {
   display: block;
-  font-size: 28px;
+  margin-top: 6px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
 }
 .ad-filters,
 .ad-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 .ad-filters {
   background: #fff;
   border: 1px solid var(--ad-line);
-  border-radius: 14px;
-  padding: 12px;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.ad-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ad-muted);
+}
+.ad-filters .ad-btn {
+  height: 40px;
+  padding: 0 16px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.ad-filters .ad-btn.is-ghost:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
 }
 .ad-filters input[type="search"] {
   flex: 1;
@@ -1197,18 +1241,82 @@ form.ad-form select,
 }
 .ad-table tr.is-tong td {
   font-weight: 700;
-  background: #f8fafc;
+  background: #f1f5f9;
+  border-top: 2px solid #cbd5e1;
+  color: var(--ad-ink);
+  padding-top: 14px;
+  padding-bottom: 14px;
 }
 .ad-sub {
-  margin-top: 16px;
+  margin-top: 18px;
   background: #fff;
   border: 1px solid var(--ad-line);
   border-radius: 16px;
-  padding: 18px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .ad-sub h2 {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   font-size: 18px;
+  font-weight: 700;
+  color: var(--ad-ink);
+  letter-spacing: -0.01em;
+}
+.ad-sub .ad-table-wrap {
+  margin-bottom: 14px;
+  border-radius: 12px;
+}
+.ad-sub .ad-table th {
+  padding: 12px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ad-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--ad-line);
+}
+.ad-sub .ad-table td {
+  padding: 13px 16px;
+  font-size: 14px;
+  vertical-align: middle;
+}
+.ad-sub .ad-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+.ad-sub .ad-table tbody tr:nth-child(even) {
+  background: #fcfcfd;
+}
+.ad-sub .ad-table tbody tr:hover {
+  background: var(--ad-green-soft);
+}
+.ad-sub .ad-table tbody tr.is-tong:hover {
+  background: #f1f5f9;
+}
+.ad-sub .ad-table tbody tr:not(.is-tong) td:last-child {
+  font-weight: 600;
+  color: var(--ad-ink);
+}
+.ad-sub .ad-table tbody tr.is-tong td:last-child {
+  color: var(--ad-green);
+}
+.ad-sub > .ad-btn {
+  margin-right: 8px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.ad-sub > .ad-btn.is-ghost:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+.ad-sub > .ad-btn.js-toggle-rows {
+  background: var(--ad-green-soft);
+  color: #047857;
+  border-color: #a7f3d0;
+  font-weight: 600;
+}
+.ad-sub > .ad-btn.js-toggle-rows:hover {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  transform: translateY(-1px);
 }
 .ad-sub-head {
   display: flex;
