@@ -232,20 +232,16 @@ module.exports.vouchersIndex = async (req, res) => {
 module.exports.create = async (req, res) => {
   const userId = res.locals.user.id;
   const campaignId = req.params.id || req.query.campaign_id;
-  const [campaign, venues] = await Promise.all([
-    finance.findCampaignById(campaignId, userId),
-    facilities.getAllVenueByOwnerId(userId),
-  ]);
+  const campaign = await finance.findCampaignById(campaignId, userId);
   if (!campaign) {
     req.flash("error", "Vui lòng chọn chương trình trước khi tạo voucher");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const drinks = await finance.listDrinksByVenues(venues.map((v) => v._id));
+  const drinks = await finance.listDrinksByVenues(campaign.venue_ids);
   res.render("owner/pages/finance/create", {
     pageTitle: "Tạo Voucher",
     activeMenu: "finance",
     campaign,
-    venues,
     ownerId: userId,
     drinks,
   });
@@ -286,24 +282,22 @@ module.exports.delete = async (req, res) => {
 
 module.exports.edit = async (req, res) => {
   const userId = res.locals.user.id;
-  const [voucher, venues] = await Promise.all([
-    finance.findOneVoucherById(req.params.id, userId),
-    facilities.getAllVenueByOwnerId(userId),
-  ]);
+  const voucher = await finance.findOneVoucherById(req.params.id, userId);
   if (!voucher) {
     req.flash("error", "Không tìm thấy voucher");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const [campaign, drinks] = await Promise.all([
-    finance.findCampaignById(voucher.campaign_id, userId),
-    finance.listDrinksByVenues(venues.map((v) => v._id)),
-  ]);
+  const campaign = await finance.findCampaignById(voucher.campaign_id, userId);
+  const drinks = await finance.listDrinksByVenues(
+    campaign && campaign.venue_ids && campaign.venue_ids.length
+      ? campaign.venue_ids
+      : voucher.venue_ids,
+  );
   res.render("owner/pages/finance/edit", {
     pageTitle: "Sửa voucher",
     activeMenu: "finance",
     voucher,
     campaign,
-    venues,
     drinks,
   });
 };

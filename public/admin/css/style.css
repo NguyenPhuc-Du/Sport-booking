@@ -540,14 +540,25 @@ select:focus-visible {
   font-size: 13px;
 }
 
+.sz-dash-hero {
+  padding: 18px 20px;
+  border-radius: 20px;
+  background:
+    linear-gradient(120deg, rgba(15, 118, 110, 0.1), rgba(255, 255, 255, 0.92) 42%, #f8fafc),
+    radial-gradient(circle at top right, rgba(45, 212, 191, 0.18), transparent 38%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
 .sz-range,
 .sz-seg {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 5px;
-  background: #f1f5f9;
+  background: rgba(241, 245, 249, 0.92);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
+  backdrop-filter: blur(6px);
 }
 
 .sz-range button,
@@ -555,22 +566,31 @@ select:focus-visible {
 .sz-seg-btn {
   border: 0;
   background: transparent;
-  padding: 7px 14px;
-  border-radius: 9px;
-  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 13px;
   color: #475569;
   text-decoration: none;
   transition:
     background 0.2s,
-    box-shadow 0.2s;
+    box-shadow 0.2s,
+    color 0.2s,
+    transform 0.15s;
+}
+
+.sz-range button:hover,
+.sz-range a:hover,
+.sz-seg-btn:hover {
+  color: #0f766e;
 }
 
 .sz-range button.active,
 .sz-range a.active,
 .sz-seg-btn.active {
   background: #fff;
-  color: var(--ink);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  color: #0f766e;
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.14);
 }
 
 .sz-card {

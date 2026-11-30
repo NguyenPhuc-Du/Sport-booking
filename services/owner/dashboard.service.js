@@ -96,9 +96,13 @@ function mapBookingRow(booking) {
     timeStart: booking.timeStart || "",
     timeEnd: booking.timeEnd || "",
     slot: `${booking.timeStart || ""}-${booking.timeEnd || ""}`,
-    courtPrice: Number(booking.courtPrice || 0),
-    discount: Number(booking.discount || 0),
-    drinkTotal: Number(booking.drinkTotal || 0),
+    courtPrice: formatMoney(Number(booking.courtPrice || 0)),
+    courtPriceNumber: Number(booking.courtPrice || 0),
+    discount: formatMoney(Number(booking.discount || 0)),
+    discountNumber: Number(booking.discount || 0),
+    drinkTotal: Number(booking.drinkTotal || 0) ? formatMoney(Number(booking.drinkTotal || 0)) : "",
+    drinkTotalNumber: Number(booking.drinkTotal || 0),
+    subtotal: formatMoney(Number(booking.courtPrice || 0) + Number(booking.drinkTotal || 0)),
     voucherCode: booking.voucherCode || "",
     drinks,
     amount: formatMoney(booking.amount),
@@ -152,7 +156,7 @@ function changeNote(current, previous, suffix) {
 function resolveRange(rangeKey) {
   const today = nowInVietnam().date;
   const [year, month] = today.split("-").map(Number);
-  const range = ["7d", "month", "quarter"].includes(rangeKey) ? rangeKey : "7d";
+  const range = ["7d", "month", "quarter", "year"].includes(rangeKey) ? rangeKey : "7d";
 
   if (range === "month") {
     return {
@@ -179,6 +183,17 @@ function resolveRange(rangeKey) {
     };
   }
 
+  if (range === "year") {
+    return {
+      range,
+      from: padDate(year, 1, 1),
+      to: padDate(year, 12, 31),
+      label: `năm ${year}`,
+      statLabel: "NĂM",
+      chartSub: `Đơn vị: triệu đồng · từng tháng trong năm ${year}`,
+    };
+  }
+
   return {
     range: "7d",
     from: addDays(today, -6),
@@ -199,6 +214,10 @@ if (range === "quarter") {
     return { from: padDate(year, prevMonth, 1), to: addDays(from, -1) };
   }
   return { from: padDate(year - 1, 10, 1), to: padDate(year - 1, 12, 31) };
+}
+if (range === "year") {
+  const year = Number(String(from).slice(0, 4)) || new Date().getFullYear();
+  return { from: padDate(year - 1, 1, 1), to: padDate(year - 1, 12, 31) };
 }
 return { from: addDays(from, -7), to: addDays(from, -1) };
 }
@@ -384,7 +403,7 @@ function nextMonthKey(monthKey) {
 }
 
 function buildAmountSeries(entries, from, to, range) {
-  if (range === "quarter") {
+  if (range === "quarter" || range === "year") {
     const months = [];
     for (let cursor = from.slice(0, 7); cursor <= to.slice(0, 7); cursor = nextMonthKey(cursor)) {
       months.push(cursor);
@@ -396,8 +415,9 @@ function buildAmountSeries(entries, from, to, range) {
     }
     return months.map((month) => {
       const raw = Math.round(paid.get(month) || 0);
+      const monthNum = Number(month.slice(5, 7));
       return {
-        day: `Tháng ${Number(month.slice(5, 7))}`,
+        day: range === "year" ? `T${monthNum}` : `Tháng ${monthNum}`,
         dateLabel: month,
         raw,
         value: Number((raw / 1_000_000).toFixed(2)),
@@ -666,7 +686,7 @@ async function computeCourtRevenue(ownerId, query = {}) {
 }
 
 async function listCourtRevenue(ownerId, query = {}) {
-  const range = ["7d", "month", "quarter"].includes(query.range) ? query.range : "7d";
+  const range = ["7d", "month", "quarter", "year"].includes(query.range) ? query.range : "7d";
   const venueId = String(query.venueId || "");
   const keyword = String(query.q || "").trim().toLowerCase();
   const page = String(query.page || "1");
@@ -675,7 +695,7 @@ async function listCourtRevenue(ownerId, query = {}) {
 }
 
 async function getOverview(ownerId, rangeKey) {
-  const range = ["7d", "month", "quarter"].includes(rangeKey) ? rangeKey : "7d";
+  const range = ["7d", "month", "quarter", "year"].includes(rangeKey) ? rangeKey : "7d";
   const cacheKey = `owner:dash:${ownerId}:overview:${range}`;
   return cache.remember(cacheKey, DASH_TTL, () => computeOverview(ownerId, range));
 }

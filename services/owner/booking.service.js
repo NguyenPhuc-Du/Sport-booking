@@ -24,6 +24,26 @@ const {
   applyVenue,
   sumAmount,
 } = require("../../helpers/query-filter");
+const { mergeAdvanced, pickSort, advFilterFields } = require("../../helpers/owner-advanced-filter");
+
+const BOOKING_ADV_TYPES = {
+  code: "chu",
+  guestName: "chu",
+  guestPhone: "chu",
+  courtName: "chu",
+  facilityName: "chu",
+  amount: "so",
+  date: "ngay",
+  createdAt: "ngay",
+};
+
+const BOOKING_SORT = {
+  code: "code",
+  guestName: "guestName",
+  amount: "amount",
+  date: "date",
+  createdAt: "createdAt",
+};
 
 const PRICE_TTL = 60 * 1000;
 const DATE_MIN = "2026-10-20";
@@ -35,7 +55,7 @@ const STATUS_LABEL = {
   completed: "Đã check-in",
   cancelled: "Đã hủy",
 };
-const LIST_FIELDS = "code guestName guestPhone facilityName courtName timeStart timeEnd date amount status userId";
+const LIST_FIELDS = "code guestName guestPhone facilityName courtName timeStart timeEnd date amount status userId courtPrice discount drinkTotal voucherCode drinks";
 
 function fail(message) {
   const error = new Error(message);
@@ -200,13 +220,19 @@ async function listFilter(ownerId, query) {
     if (users.length) or.push({ userId: { $in: users.map((user) => user._id) } });
     find.$or = or;
   }
-  return { venues, find, filter };
+  const scopedFind = mergeAdvanced(find, query, BOOKING_ADV_TYPES);
+  Object.assign(filter, advFilterFields(query));
+  return { venues, find: scopedFind, filter };
 }
 
 function toRow(booking) {
   const customer = customerOf(booking);
   const time = `${booking.timeStart} - ${booking.timeEnd}`;
   const date = labelDate(booking.date);
+  const courtPrice = Number(booking.courtPrice || 0);
+  const drinkTotal = Number(booking.drinkTotal || 0);
+  const discount = Number(booking.discount || 0);
+  const subtotal = courtPrice + drinkTotal;
   return {
     code: booking.code,
     name: customer.name,
@@ -216,6 +242,11 @@ function toRow(booking) {
     date,
     time,
     timeLabel: `${time} (${date})`,
+    courtPrice: formatMoney(courtPrice),
+    drinkTotal: drinkTotal ? formatMoney(drinkTotal) : "",
+    discount: formatMoney(discount),
+    subtotal: formatMoney(subtotal),
+    voucherCode: booking.voucherCode || "",
     amount: formatMoney(booking.amount),
     amountNumber: Number(booking.amount) || 0,
     status: booking.status,
@@ -223,18 +254,18 @@ function toRow(booking) {
   };
 }
 
-function loadRows(find, pagination) {
-  let query = Booking.find(find).populate("userId", "fullName phone").select(LIST_FIELDS)
-    .sort({ date: -1, timeStart: -1, courtName: 1 });
-  if (pagination) query = query.skip(pagination.skipPage).limit(pagination.limitPage);
-  return query.lean();
+function loadRows(find, pagination, query = {}) {
+  const sort = pickSort(query, BOOKING_SORT, { date: -1, timeStart: -1, courtName: 1 });
+  let q = Booking.find(find).populate("userId", "fullName phone").select(LIST_FIELDS).sort(sort);
+  if (pagination) q = q.skip(pagination.skipPage).limit(pagination.limitPage);
+  return q.lean();
 }
 
 async function listAllBookings(ownerId, query = {}) {
   const { venues, find, filter } = await listFilter(ownerId, query);
   const tong = await sumAmount(Booking, find, "soDon");
   const pagination = paginationHelper({ limitPage: 8 }, query, tong.soDon);
-  const docs = tong.soDon ? await loadRows(find, pagination) : [];
+  const docs = tong.soDon ? await loadRows(find, pagination, query) : [];
   return {
     bookings: docs.map(toRow),
     venues: venues.map((venue) => ({ _id: venue._id, name: venue.name })),
@@ -248,7 +279,7 @@ async function listAllBookings(ownerId, query = {}) {
 
 async function listBookingsForExport(ownerId, query = {}) {
   const { find } = await listFilter(ownerId, query);
-  return (await loadRows(find)).map(toRow);
+  return (await loadRows(find, null, query)).map(toRow);
 }
 
 async function findOwnedByCode(ownerId, code) {
@@ -368,7 +399,7 @@ async function createWalkIn(ownerId, body) {
     input.timeEnd,
   );
   need(courtPrice != null, "Khung giờ chưa có bảng giá");
-  await assertVoucherScopes(input.voucherCodes, ["court", "order"], "Đặt sân tại quầy chỉ áp dụng voucher tiền sân và hoá đơn");
+  await assertVoucherScopes(input.voucherCodes, ["court", "order", "account"], "Đặt sân tại quầy chỉ áp dụng voucher tiền sân, hoá đơn hoặc tài khoản");
   const quote = await quotePrice({
     courtPrice, drinks: [], drinkTotal: 0, date: input.date, timeStart: input.timeStart,
     venueId: court.venue_id, voucherCodes: input.voucherCodes,

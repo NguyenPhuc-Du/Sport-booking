@@ -10,6 +10,7 @@ const ALLOWED_OPERATORS = [
   "lte",
   "contains",
   "starts",
+  "ends",
   "ncontains",
 ];
 
@@ -37,6 +38,7 @@ function compareString(field, operator, value) {
   const escaped = escapeRegex(value);
   if (operator === "contains") return { [field]: new RegExp(escaped, "i") };
   if (operator === "starts") return { [field]: new RegExp(`^${escaped}`, "i") };
+  if (operator === "ends") return { [field]: new RegExp(`${escaped}$`, "i") };
   if (operator === "eq") return { [field]: new RegExp(`^${escaped}$`, "i") };
   if (operator === "ncontains") return { [field]: { $not: new RegExp(escaped, "i") } };
   if (operator === "ne") return { [field]: { $not: new RegExp(`^${escaped}$`, "i") } };

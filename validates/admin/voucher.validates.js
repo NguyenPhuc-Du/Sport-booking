@@ -29,12 +29,6 @@ function validateVoucher(req, res, next, isEdit = false) {
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 
-  const venueIds = normalizeList(req.body.venue_ids || req.body.venue_id);
-  if (req.body.venue_ids !== undefined && !venueIds.length) {
-    req.flash("error", "Vui lòng chọn ít nhất 1 cơ sở để áp dụng voucher");
-    return res.redirect(req.get("Referer") || "/owner/finance");
-  }
-
   if (!code || !code.trim()) {
     req.flash("error", "Vui lòng nhập mã khuyến mãi (Code)");
     return res.redirect(req.get("Referer") || "/owner/finance");

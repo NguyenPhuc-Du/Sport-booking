@@ -8,7 +8,38 @@ const {
   releaseVoucherUses,
 } = require("./walkin-voucher.service");
 const searchHelper = require("../../helpers/search");
-const { applyDateAndAmount, applyVenue, listDocs, sumAmount, findByVenue } = require("../../helpers/query-filter");
+const { applyDateAndAmount, applyVenue, sumAmount, findByVenue } = require("../../helpers/query-filter");
+const { mergeAdvanced, pickSort, advFilterFields } = require("../../helpers/owner-advanced-filter");
+
+const SALE_ADV_TYPES = {
+  code: "chu",
+  guestName: "chu",
+  guestPhone: "chu",
+  venueName: "chu",
+  amount: "so",
+  paidAt: "ngay",
+  createdAt: "ngay",
+};
+
+const SALE_SORT = {
+  code: "code",
+  guestName: "guestName",
+  amount: "amount",
+  paidAt: "paidAt",
+  createdAt: "createdAt",
+};
+
+function listSalesDocs(find, pagination, query = {}) {
+  const sort = pickSort(query, SALE_SORT, { paidAt: -1, createdAt: -1 });
+  let q = Sale.find(find).sort(sort);
+  if (pagination) q = q.skip(pagination.skipPage).limit(pagination.limitPage);
+  return q.lean();
+}
+
+function listAllSalesDocs(find, query = {}) {
+  const sort = pickSort(query, SALE_SORT, { paidAt: -1, createdAt: -1 });
+  return Sale.find(find).sort(sort).lean();
+}
   
 module.exports.getSaleCatalog = async (ownerId) => {
   const { venues, drinks } = await drinkService.listCachedDrinks(ownerId);
@@ -24,7 +55,7 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       const updated = await Drink.findOneAndUpdate(
         { _id: item.drinkId, stock: { $gte: item.qty } },
         { $inc: { stock: -item.qty } },
-        { new: true },
+        { returnDocument: "after" },
       );
       if (!updated) throw new Error(`${item.name} không đủ tồn kho`);
       decremented.push(item);
@@ -100,18 +131,20 @@ module.exports.buildSaleFilter = (query, venueIds) => {
 
   const venueId = applyVenue(find, "venueId", venueIds, query.venueId);
   const range = applyDateAndAmount(find, query, "paidAt");
+  const scopedFind = mergeAdvanced(find, query, SALE_ADV_TYPES);
   return {
-    find,
+    find: scopedFind,
     filter: {
       keyword: objectSearch.keyword,
       venueId,
       ...range,
+      ...advFilterFields(query),
     },
   };
 };
 
-module.exports.listSales = (find, pagination) => listDocs(Sale, find, pagination);
-module.exports.listAllSales = (find) => listDocs(Sale, find);
+module.exports.listSales = (find, pagination, query) => listSalesDocs(find, pagination, query);
+module.exports.listAllSales = (find, query) => listAllSalesDocs(find, query);
 module.exports.totalsForFilter = (find) => sumAmount(Sale, find, "soPhieu");
 
 module.exports.findOwnedSale = async (ownerId, saleId) => {

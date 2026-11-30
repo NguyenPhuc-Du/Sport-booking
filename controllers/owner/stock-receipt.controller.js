@@ -33,13 +33,17 @@ module.exports.index = async (req, res) => {
   const { venues, find, filter } = await loadReceiptFilter(req, res);
   const tong = await receiptService.totalsForFilter(find);
   const pagination = paginationHelper({ limitPage: 10 }, req.query, tong.soPhieu);
-  const receipts = tong.soPhieu ? await receiptService.listReceipts(find, pagination) : [];
+  const receipts = tong.soPhieu ? await receiptService.listReceipts(find, pagination, req.query) : [];
+  const supplierService = require("../../services/owner/supplier.service");
+  const suppliers = (await supplierService.listCachedSuppliers(res.locals.user.id))
+    .filter((item) => item.status === "active");
 
   res.render("owner/pages/drinks/receipts", {
     pageTitle: "Phiếu nhập kho",
     activeMenu: "drinks",
     receipts,
     venues,
+    suppliers,
     filter,
     pagination,
     tongTien: tong.tongTien,
@@ -49,7 +53,7 @@ module.exports.index = async (req, res) => {
 
 module.exports.exportReceipts = async (req, res) => {
   const { find } = await loadReceiptFilter(req, res);
-  const receipts = await receiptService.listAllReceipts(find);
+  const receipts = await receiptService.listAllReceipts(find, req.query);
   await downloadExcel(res, "phieu-nhap.xlsx", [
     { header: "Mã phiếu", key: "code", width: 22 },
     { header: "Thời gian", key: "time", width: 22 },
@@ -107,6 +111,24 @@ module.exports.createPost = async (req, res) => {
     req.flash("error", error.message || "Nhập kho thất bại");
     return res.redirect(receiptsPath("/create"));
   }
+};
+
+module.exports.importPost = async (req, res) => {
+  if (!req.file || !req.file.buffer) {
+    req.flash("error", "Chọn file Excel (.xlsx) để nhập");
+    return res.redirect(receiptsPath());
+  }
+  try {
+    const receipt = await receiptService.importReceiptFromExcel(
+      res.locals.user.id,
+      req.body,
+      req.file.buffer,
+    );
+    req.flash("success", `Đã nhập kho phiếu ${receipt.code} từ Excel (${receipt.items.length} dòng)`);
+  } catch (error) {
+    req.flash("error", error.message || "Nhập Excel thất bại");
+  }
+  return res.redirect(receiptsPath());
 };
 
 module.exports.cancel = async (req, res) => {

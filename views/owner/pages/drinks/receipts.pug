@@ -1,10 +1,12 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
+include ../../../mixins/owner-adv-filter.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/drinks.css?v=20261129b")
-  link(rel="stylesheet" href="/admin/css/drink-index.css?v=20261129b")
-  link(rel="stylesheet" href="/admin/css/sale.css?v=20261129b")
+  link(rel="stylesheet" href="/admin/css/drinks.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/drink-index.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130adv")
 
 block main
   +alert-success(3000)
@@ -17,10 +19,10 @@ block main
   - const qs = (o) => { const p = Object.assign({}, f, o); return Object.keys(p).filter(k => p[k]).map(k => k + "=" + encodeURIComponent(p[k])).join("&"); }
   - const when = (d) => d ? new Date(d).toLocaleString("vi-VN") : "—"
 
-  .d-flex.justify-content-between.align-items-start.flex-wrap.gap-3
+  .sz-list-hero
     div
       h1.sz-page-title Phiếu nhập kho
-      p.sz-page-sub Hàng vào từ nhà cung cấp. Tồn kho chỉ tăng khi xác nhận phiếu này.
+      p.sz-page-sub.mb-0 Hàng vào từ nhà cung cấp. Tồn kho tăng ngay khi xác nhận phiếu.
     .sl-actions
       a.sz-btn-outline(href=`${prefixOwner}/drinks/suppliers`)
         i.bi.bi-truck
@@ -32,9 +34,10 @@ block main
   include _tabs.pug
 
   .sz-card.sz-list-card.mt-3
-    .mb-3
-      h2.sz-card-title Danh sách phiếu
-      p.sz-card-sub.mb-0 Mỗi phiếu cộng tồn ngay khi nhập. Hủy phiếu chỉ được khi còn đủ tồn.
+    .sz-list-head
+      div
+        h2.sz-card-title Danh sách phiếu nhập
+        p.sz-card-sub.mb-0 Mỗi phiếu cộng tồn ngay khi nhập. Hủy chỉ được khi còn đủ tồn.
     form.sz-bill-filter(method="GET" action=`${prefixOwner}/drinks/receipts`)
       label.sz-filter-field
         span Cơ sở
@@ -65,14 +68,67 @@ block main
       label.sz-filter-field
         span Tiền đến
         input.sz-input(type="number" name="maxAmount" min="0" step="1000" value=f.maxAmount || "")
+      label.sz-filter-field
+        span Sắp xếp
+        select.sz-input(name="sort")
+          option(value="" selected=(!f.sort)) Mặc định
+          option(value="code" selected=(f.sort === "code")) Mã phiếu
+          option(value="supplierName" selected=(f.sort === "supplierName")) Nhà cung cấp
+          option(value="amount" selected=(f.sort === "amount")) Số tiền
+          option(value="receivedAt" selected=(f.sort === "receivedAt")) Thời gian nhập
+      label.sz-filter-field
+        span Thứ tự
+        select.sz-input(name="dir")
+          option(value="desc" selected=(f.dir !== "asc")) Z→A / Cao→Thấp
+          option(value="asc" selected=(f.dir === "asc")) A→Z / Thấp→Cao
       .sz-filter-actions
-        button.sz-btn-outline(type="submit") Lọc
-        a.sz-btn-outline(href=`${prefixOwner}/drinks/receipts`) Xóa lọc
-        a.sz-btn-outline(href=`${prefixOwner}/drinks/receipts/export?${qs({})}`) Xuất Excel
+        button.sz-btn-primary(type="submit")
+          i.bi.bi-funnel
+          |  Lọc
+        +ownerAdvFilter('[{"key":"code","label":"Mã phiếu","type":"text"},{"key":"supplierName","label":"Nhà cung cấp","type":"text"},{"key":"venueName","label":"Cơ sở","type":"text"},{"key":"amount","label":"Số tiền","type":"number"},{"key":"receivedAt","label":"Thời gian nhập","type":"date"}]', "receipts")
+        a.sz-btn-soft(href=`${prefixOwner}/drinks/receipts`)
+          i.bi.bi-x-circle
+          |  Xóa lọc
+        a.sz-btn-outline(href=`${prefixOwner}/drinks/receipts/export?${qs({})}`)
+          i.bi.bi-file-earmark-excel
+          |  Xuất Excel
     .sz-sum
       span Tổng chi của bộ lọc
       strong= fmt(tongTien)
       span.sz-muted #{soPhieu} phiếu
+
+    .sz-import-card
+      h3.sz-card-title
+        i.bi.bi-file-earmark-arrow-up
+        | Nhập phiếu từ Excel
+      p.sz-card-sub.mb-2 Dòng 1 là tiêu đề (bỏ qua khi đọc). Tên sản phẩm phải khớp tên tại cơ sở đã chọn.
+      .sz-import-hint
+        span.sz-import-chip Tên sản phẩm
+        span.sz-import-chip Số lượng
+        span.sz-import-chip Giá nhập (VND)
+      form.sz-bill-filter(method="POST" action=`${prefixOwner}/drinks/receipts/import` enctype="multipart/form-data")
+        label.sz-filter-field
+          span Cơ sở
+          select.sz-input(name="venueId" required)
+            option(value="") Chọn cơ sở
+            each v in (typeof venues !== "undefined" ? venues : [])
+              option(value=v._id)= v.name
+        label.sz-filter-field
+          span Nhà cung cấp
+          select.sz-input(name="supplierId" required)
+            option(value="") Chọn NCC
+            each s in (typeof suppliers !== "undefined" ? suppliers : [])
+              option(value=s._id)= s.name
+        label.sz-filter-field.sz-filter-span-2
+          span File Excel (.xlsx)
+          input.sz-input(type="file" name="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required)
+        label.sz-filter-field.sz-filter-span-2
+          span Ghi chú (tuỳ chọn)
+          input.sz-input(type="text" name="note" maxlength="200" placeholder="VD: Nhập lô tháng 11")
+        .sz-filter-actions
+          button.sz-btn-primary(type="submit")
+            i.bi.bi-upload
+            |  Nhập kho từ Excel
 
     if list.length
       .sz-table-wrap
@@ -137,6 +193,8 @@ block main
           |  Tạo phiếu nhập
 
 block script
+  script(src="/owner/js/filter-logic.js" defer)
+  script(src="/owner/js/filter-modal.js" defer)
   -
     const receiptsPayload = JSON.stringify((typeof receipts !== "undefined" ? receipts : []).map((bill) => ({
       id: String(bill._id),

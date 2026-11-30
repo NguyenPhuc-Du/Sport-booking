@@ -126,7 +126,7 @@ module.exports.sales = async (req, res) => {
     const { venues, find, filter } = await loadSaleFilter(req, res);
     const tong = await saleService.totalsForFilter(find);
     const pagination = paginationHelper({ limitPage: 8 }, req.query, tong.soPhieu);
-    const sales = tong.soPhieu ? await saleService.listSales(find, pagination) : [];
+    const sales = tong.soPhieu ? await saleService.listSales(find, pagination, req.query) : [];
 
     res.render("owner/pages/drinks/sales", {
         pageTitle: "Phiếu bán giải khát",
@@ -143,7 +143,7 @@ module.exports.sales = async (req, res) => {
 //[GET] /owner/drinks/sales/export
 module.exports.exportSales = async (req, res) => {
     const { find } = await loadSaleFilter(req, res);
-    const sales = await saleService.listAllSales(find);
+    const sales = await saleService.listAllSales(find, req.query);
     await downloadExcel(res, "phieu-ban.xlsx", [
         { header: "Mã phiếu", key: "code", width: 22 },
         { header: "Thời gian", key: "time", width: 22 },

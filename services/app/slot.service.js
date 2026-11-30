@@ -1,5 +1,6 @@
 const PriceRule = require("../../models/price-rule.model");
 const Booking = require("../../models/booking.model");
+const Campaign = require("../../models/campaign.model");
 const Voucher = require("../../models/finance.model");
 const PaymentTransaction = require("../../models/payment-transaction.model");
 const drinkService = require("./drink.service");
@@ -239,6 +240,7 @@ async function quotePrice(input) {
   let venueId;
   let codes = [];
 
+  let userId = null;
   if (input && typeof input === "object" && "courtPrice" in input) {
     courtPrice = Number(input.courtPrice) || 0;
     drinks = input.drinks || [];
@@ -246,6 +248,7 @@ async function quotePrice(input) {
     date = input.date || "";
     timeStart = input.timeStart || "";
     venueId = input.venueId;
+    userId = input.userId || null;
     codes = normalizeVoucherCodes(input);
   } else {
     courtPrice = Number((input && input.price) || 0);
@@ -260,6 +263,7 @@ async function quotePrice(input) {
       drinkTotal,
       discount: 0,
       amount: orderTotal,
+      subtotal: orderTotal,
       voucherCode: null,
       voucherCodes: [],
       voucherDiscounts: [],
@@ -267,6 +271,13 @@ async function quotePrice(input) {
   }
 
   const now = new Date();
+  const campaignIds = venueId
+    ? await Campaign.find({
+        deleted: false,
+        status: "active",
+        $or: [{ venue_ids: venueId }, { venue_id: venueId }],
+      }).distinct("_id")
+    : [];
   const vouchers = await Voucher.find({
     code: { $in: codes },
     deleted: false,
@@ -275,7 +286,11 @@ async function quotePrice(input) {
     end_date: { $gte: now },
     ...(venueId
       ? {
-          $or: [{ venue_ids: venueId }, { venue_id: venueId }],
+          $or: [
+            { venue_ids: venueId },
+            { venue_id: venueId },
+            ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
+          ],
         }
       : {}),
   });
@@ -300,24 +315,37 @@ async function quotePrice(input) {
     }
     const scope = voucher.apply_scope || "court";
     if (byScope.has(scope)) {
-      throw httpError(400, "Mỗi loại voucher chỉ được chọn 1 mã (sân / đồ uống / hoá đơn)");
+      throw httpError(400, "Mỗi loại voucher chỉ được chọn 1 mã (sân / đồ uống / hoá đơn / tài khoản)");
+    }
+    if (scope === "account") {
+      if (!userId) {
+        throw httpError(400, `Mã ${code} dành cho tài khoản — vui lòng đăng nhập`);
+      }
+      const redeemed = (voucher.redeemed_user_ids || []).map(String);
+      if (redeemed.includes(String(userId))) {
+        throw httpError(400, `Bạn đã sử dụng mã ${code} rồi (mỗi tài khoản chỉ 1 lần)`);
+      }
     }
     byScope.set(scope, voucher);
   }
 
-  // Voucher hoá đơn độc lập — không cộng với voucher sân / đồ uống
-  const hasOrder = byScope.has("order");
+  // Voucher hoá đơn / tài khoản độc lập — không cộng với sân / đồ uống
+  const hasExclusive = byScope.has("order") || byScope.has("account");
   const hasCourtOrDrink = byScope.has("court") || byScope.has("drink");
-  if (hasOrder && hasCourtOrDrink) {
+  if (hasExclusive && hasCourtOrDrink) {
     throw httpError(
       400,
-      "Voucher hoá đơn phải dùng riêng, không cộng với voucher sân hoặc đồ uống",
+      "Voucher hoá đơn / tài khoản phải dùng riêng, không cộng với voucher sân hoặc đồ uống",
     );
+  }
+  if (byScope.has("order") && byScope.has("account")) {
+    throw httpError(400, "Chỉ chọn một trong hai: voucher hoá đơn hoặc voucher tài khoản");
   }
 
   let courtDiscount = 0;
   let drinkDiscount = 0;
   let orderDiscount = 0;
+  let accountDiscount = 0;
   const voucherDiscounts = [];
 
   const courtVoucher = byScope.get("court");
@@ -374,13 +402,27 @@ async function quotePrice(input) {
     });
   }
 
-  const discount = courtDiscount + drinkDiscount + orderDiscount;
+  const accountVoucher = byScope.get("account");
+  if (accountVoucher) {
+    if (orderTotal < (accountVoucher.min_order_amount || 0)) {
+      throw httpError(400, `Đơn chưa đủ điều kiện áp dụng mã ${accountVoucher.code}`);
+    }
+    accountDiscount = computeDiscount(accountVoucher, orderTotal);
+    voucherDiscounts.push({
+      code: accountVoucher.code,
+      applyScope: "account",
+      discount: accountDiscount,
+    });
+  }
+
+  const discount = courtDiscount + drinkDiscount + orderDiscount + accountDiscount;
   const appliedCodes = voucherDiscounts.map((v) => v.code);
 
   return {
     courtPrice,
     drinkTotal,
     discount,
+    subtotal: orderTotal,
     amount: Math.max(orderTotal - discount, 0),
     voucherCode: appliedCodes.length ? appliedCodes.join(",") : null,
     voucherCodes: appliedCodes,

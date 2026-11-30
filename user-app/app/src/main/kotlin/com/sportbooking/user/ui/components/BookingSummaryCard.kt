@@ -80,11 +80,24 @@ fun BookingSummaryCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val subtotal = quote.courtPrice + quote.drinkTotal
+                PriceRow(
+                    label = stringResource(R.string.checkout_subtotal),
+                    value = subtotal.toVnd(),
+                )
                 PriceRow(label = stringResource(R.string.checkout_court_price), value = quote.courtPrice.toVnd())
                 quote.drinks.forEach { drink ->
                     PriceRow(
                         label = "${drink.name} x${drink.qty}",
                         value = (drink.price * drink.qty).toVnd(),
+                    )
+                }
+                if (quote.voucherDiscounts.isNotEmpty() || quote.discount > 0) {
+                    Text(
+                        text = stringResource(R.string.checkout_applied_vouchers),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (quote.voucherDiscounts.isNotEmpty()) {
@@ -118,7 +131,7 @@ fun BookingSummaryCard(
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
                 PriceRow(
-                    label = stringResource(R.string.checkout_total),
+                    label = stringResource(R.string.checkout_after_discount),
                     value = quote.amount.toVnd(),
                     isTotal = true,
                 )

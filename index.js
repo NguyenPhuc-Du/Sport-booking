@@ -1,3 +1,5 @@
+const util = require("util");
+util.isArray = Array.isArray;
 const express = require("express");
 const compression = require("compression");
 require("dotenv").config();

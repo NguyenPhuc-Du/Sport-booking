@@ -42,7 +42,7 @@ module.exports.updateSupplier = async (ownerId, id, body) => {
       note: body.note,
       status: normalizeStatus(body.status),
     },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!updated) throw new Error("Không tìm thấy nhà cung cấp");
   clearSupplierCache(ownerId);
@@ -53,7 +53,7 @@ module.exports.updateSupplierStatus = async (ownerId, id, status) => {
   const updated = await Supplier.findOneAndUpdate(
     { _id: id, ownerId },
     { status: normalizeStatus(status) },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!updated) throw new Error("Không tìm thấy nhà cung cấp");
   clearSupplierCache(ownerId);

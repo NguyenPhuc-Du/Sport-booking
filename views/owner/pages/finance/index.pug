@@ -1,16 +1,19 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 include ../../../mixins/pagination.pug
+include ../../../mixins/owner-adv-filter.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/voucher.css")
+  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130adv")
 
 block main
   +alert-success(5000)
   +alert-error(5000)
 
   - const f = typeof filter !== "undefined" ? filter : {}
-  - const hasFilter = Boolean(f.keyword || f.status || f.from_date || f.to_date)
+  - const hasFilter = Boolean(f.keyword || f.status || f.from_date || f.to_date || f.t1 || f.v1)
   - const removeFilterUrl = (key) => { const p = Object.assign({}, f); delete p[key]; delete p.page; const q = Object.keys(p).filter(k => p[k]).map(k => k + "=" + encodeURIComponent(p[k])).join("&"); return q ? "?" + q : ""; }
 
   .vc-page
@@ -95,6 +98,7 @@ block main
           button.vc-btn-filter(type="submit")
             i.bi.bi-search
             | Lọc kết quả
+          +ownerAdvFilter('[{"key":"name","label":"Tên chương trình","type":"text"},{"key":"description","label":"Mô tả","type":"text"},{"key":"status","label":"Trạng thái","type":"text"},{"key":"start_date","label":"Ngày bắt đầu","type":"date"},{"key":"end_date","label":"Ngày kết thúc","type":"date"}]', "campaigns")
           a.vc-btn-reset(
             href=`${prefixAdmin}/finance`
             title="Xóa toàn bộ bộ lọc"
@@ -140,24 +144,40 @@ block main
           p.vc-card-sub Mỗi chương trình có thời hạn riêng và chứa nhiều voucher con
 
       .vc-table-wrap
-        table.vc-table
+        table.vc-table.sl-split-table#vc-campaign-table
           thead
             tr
               th Tên chương trình
-              th Cơ sở
+              th.text-center Cơ sở
               th Thời hạn
               th.text-center Số voucher
               th.text-center Trạng thái
-              th Hành động
+              th.sl-col-fold Hành động
+              th.sl-detail-head CHI TIẾT
           tbody
             if campaigns && campaigns.length
-              each item in campaigns
-                tr
-                  td
+              each item, index in campaigns
+                tr.sl-row.vc-campaign-row(data-campaign-id=String(item._id) tabindex="0")
+                  td.vc-name-cell
                     strong #{item.name}
                     if item.description
                       .sz-muted #{item.description}
-                  td #{item.venue_name}
+                  td.vc-col-venue
+                    if item.venue_names && item.venue_names.length
+                      .vc-venue-stack
+                        each vName in item.venue_names.slice(0, 2)
+                          span.vc-venue-pill(title=vName)
+                            i.bi.bi-geo-alt-fill
+                            span= vName
+                        if item.venue_names.length > 2
+                          span.vc-venue-more(title=item.venue_names.join(", ")) +#{item.venue_names.length - 2} cơ sở
+                    else if item.venue_name
+                      .vc-venue-stack
+                        span.vc-venue-pill(title=item.venue_name)
+                          i.bi.bi-geo-alt-fill
+                          span= item.venue_name
+                    else
+                      span.sz-muted —
                   td
                     span.vc-date #{item.start_date_display} → #{item.end_date_display}
                   td.text-center
@@ -169,22 +189,17 @@ block main
                       span.vc-status.vc-status-danger tạm ngưng
                     else
                       span.vc-status hoạt động
-                  td
-                    .vc-actions
-                      a.vc-btn-edit(
-                        href=`${prefixAdmin}/finance/campaigns/${item._id}/vouchers`
-                      ) Voucher
-                      a.vc-btn-edit(
-                        href=`${prefixAdmin}/finance/campaigns/edit/${item._id}`
-                      ) Sửa
-                      button.vc-btn-del(
-                        type="button"
-                        button-delete
-                        data-id=item._id
-                      ) Xóa
+                  td.sl-col-fold
+                    .vc-actions(onclick="event.stopPropagation()")
+                      a.vc-btn-edit(href=`${prefixAdmin}/finance/campaigns/${item._id}/vouchers`) Voucher
+                      a.vc-btn-edit(href=`${prefixAdmin}/finance/campaigns/edit/${item._id}`) Sửa
+                      button.vc-btn-del(type="button" button-delete data-id=item._id) Xóa
+                  if index === 0
+                    td.sl-detail-cell(rowspan=campaigns.length)
+                      .sl-bill-slot
             else
               tr
-                td(colspan="6")
+                td(colspan="7")
                   .vc-empty-box
                     i.bi.bi-search.vc-empty-icon
                     h4.vc-empty-title Không tìm thấy chương trình nào
@@ -209,3 +224,108 @@ block main
     )
     script(src="/admin/js/finance.js")
     script(src="/js/script.js")
+
+block script
+  -
+    const campaignPayload = JSON.stringify((typeof campaigns !== "undefined" ? campaigns : []).map((c) => ({
+      id: String(c._id),
+      name: c.name || "",
+      description: c.description || "",
+      venue_name: c.venue_name || "",
+      venue_names: c.venue_names || [],
+      status: c.status || "",
+      status_label: c.status_label || "",
+      voucher_count: c.voucher_count || 0,
+      start_date_display: c.start_date_display || "",
+      end_date_display: c.end_date_display || "",
+      editUrl: `${prefixAdmin}/finance/campaigns/edit/${c._id}`,
+      voucherUrl: `${prefixAdmin}/finance/campaigns/${c._id}/vouchers`,
+    }))).replace(/</g, "\\u003c")
+  script#vc-campaign-data(type="application/json")!= campaignPayload
+  script.
+    (function () {
+      const table = document.getElementById("vc-campaign-table");
+      const dataNode = document.getElementById("vc-campaign-data");
+      if (!table || !dataNode) return;
+      const campaigns = JSON.parse(dataNode.textContent || "[]");
+      const rows = Array.from(table.querySelectorAll(".vc-campaign-row"));
+      let openId = null;
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text != null) node.textContent = text;
+        return node;
+      }
+
+      function meta(parent, label, value) {
+        const row = el("div", "sl-meta-row");
+        row.append(el("span", null, label), el("strong", null, value || "—"));
+        parent.appendChild(row);
+      }
+
+      function clearPanel() {
+        openId = null;
+        table.classList.remove("is-open");
+        table.querySelectorAll(".sl-bill-slot").forEach((slot) => slot.replaceChildren());
+      }
+
+      function render(item) {
+        const root = el("div", "sl-side-bill sl-sale-bill");
+        const head = el("div", "sl-side-bill-head");
+        const total = el("div", "sl-total");
+        total.append(el("span", null, "Số voucher"), el("strong", null, String(item.voucher_count || 0)));
+        const close = el("button", "sl-bill-close");
+        close.type = "button";
+        close.setAttribute("aria-label", "Đóng chi tiết");
+        close.innerHTML = '<i class="bi bi-x-lg"></i>';
+        close.addEventListener("click", (event) => {
+          event.stopPropagation();
+          clearPanel();
+        });
+        head.append(total, close);
+        root.appendChild(head);
+        meta(root, "Tên chương trình", item.name);
+        if (item.description) meta(root, "Mô tả", item.description);
+        meta(root, "Cơ sở", (item.venue_names && item.venue_names.length ? item.venue_names.join(", ") : item.venue_name));
+        meta(root, "Bắt đầu", item.start_date_display);
+        meta(root, "Kết thúc", item.end_date_display);
+        meta(root, "Trạng thái", item.status_label || item.status);
+        const links = el("div", "sz-form-actions");
+        const v = el("a", "sz-btn-outline", "Danh sách voucher");
+        v.href = item.voucherUrl;
+        const e = el("a", "sz-btn-outline", "Sửa chương trình");
+        e.href = item.editUrl;
+        links.append(v, e);
+        root.appendChild(links);
+        return root;
+      }
+
+      function openPanel(id) {
+        const item = campaigns.find((c) => c.id === id);
+        const slot = table.querySelector(".sl-bill-slot");
+        if (!item || !slot) return;
+        openId = id;
+        table.classList.add("is-open");
+        slot.replaceChildren(render(item));
+      }
+
+      rows.forEach((row) => {
+        row.addEventListener("click", () => {
+          const id = row.dataset.campaignId;
+          if (openId === id) clearPanel();
+          else openPanel(id);
+        });
+        row.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          const id = row.dataset.campaignId;
+          if (openId === id) clearPanel();
+          else openPanel(id);
+        });
+      });
+      const detailCell = table.querySelector(".sl-detail-cell");
+      if (detailCell) detailCell.addEventListener("click", (event) => event.stopPropagation());
+    })();
+  script(src="/owner/js/filter-logic.js" defer)
+  script(src="/owner/js/filter-modal.js" defer)

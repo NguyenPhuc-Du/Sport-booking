@@ -1,3 +1,4 @@
+const Campaign = require("../../models/campaign.model");
 const Voucher = require("../../models/finance.model");
 const { nowInVietnam } = require("../app/slot.service");
 
@@ -29,27 +30,57 @@ async function listUsableVouchers(venueIds) {
   const ids = (venueIds || []).filter(Boolean);
   if (!ids.length) return [];
   const now = new Date();
-  const rows = await Voucher.find({
+  const campaigns = await Campaign.find({
     deleted: false,
     status: "active",
     $or: [{ venue_ids: { $in: ids } }, { venue_id: { $in: ids } }],
+  })
+    .select("_id venue_id venue_ids")
+    .lean();
+  const campaignIds = campaigns.map((c) => c._id);
+  const campaignVenuesMap = new Map(
+    campaigns.map((c) => [
+      String(c._id),
+      [
+        ...new Set(
+          (Array.isArray(c.venue_ids) && c.venue_ids.length
+            ? c.venue_ids
+            : [c.venue_id]
+          )
+            .filter(Boolean)
+            .map(String),
+        ),
+      ],
+    ]),
+  );
+  const rows = await Voucher.find({
+    deleted: false,
+    status: "active",
+    $or: [
+      { venue_ids: { $in: ids } },
+      { venue_id: { $in: ids } },
+      ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
+    ],
     start_date: { $lte: now },
     end_date: { $gte: now },
     $expr: { $lt: ["$used_count", "$quantity"] },
   })
     .select(
-      "code name venue_id venue_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount",
+      "code name campaign_id venue_id venue_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount",
     )
     .sort({ code: 1 })
     .lean();
 
   return rows.map((voucher) => {
+    const fromCampaign = campaignVenuesMap.get(String(voucher.campaign_id)) || [];
     const vIds = [
       ...new Set(
-        (Array.isArray(voucher.venue_ids) && voucher.venue_ids.length
-          ? voucher.venue_ids
-          : [voucher.venue_id]
-        )
+        [
+          ...fromCampaign,
+          ...(Array.isArray(voucher.venue_ids) && voucher.venue_ids.length
+            ? voucher.venue_ids
+            : [voucher.venue_id]),
+        ]
           .filter(Boolean)
           .map(String),
       ),
@@ -94,26 +125,43 @@ async function releaseVoucherUses(codes) {
   );
 }
 
-async function consumeVoucherUses(codes) {
+async function consumeVoucherUses(codes, userId = null) {
   const unique = [...new Set((codes || []).filter(Boolean))];
   const consumed = [];
   try {
     for (const code of unique) {
-      const updated = await Voucher.findOneAndUpdate(
-        {
-          code,
-          deleted: false,
-          status: "active",
-          $expr: { $lt: ["$used_count", "$quantity"] },
-        },
-        { $inc: { used_count: 1 } },
-      );
+      const current = await Voucher.findOne({ code, deleted: false }).lean();
+      if (!current) throw fail(`Mã ${code} không hợp lệ`);
+      if (current.apply_scope === "account") {
+        if (!userId) throw fail(`Mã ${code} dành cho tài khoản đã đăng nhập`);
+        if ((current.redeemed_user_ids || []).map(String).includes(String(userId))) {
+          throw fail(`Tài khoản đã dùng mã ${code}`);
+        }
+      }
+      const filter = {
+        code,
+        deleted: false,
+        status: "active",
+        $expr: { $lt: ["$used_count", "$quantity"] },
+      };
+      const update = { $inc: { used_count: 1 } };
+      if (current.apply_scope === "account" && userId) {
+        filter.redeemed_user_ids = { $ne: userId };
+        update.$addToSet = { redeemed_user_ids: userId };
+      }
+      const updated = await Voucher.findOneAndUpdate(filter, update);
       if (!updated) throw fail(`Mã ${code} đã hết lượt sử dụng`);
       consumed.push(code);
     }
     return consumed;
   } catch (error) {
     await releaseVoucherUses(consumed);
+    if (userId && consumed.length) {
+      await Voucher.updateMany(
+        { code: { $in: consumed }, apply_scope: "account" },
+        { $pull: { redeemed_user_ids: userId } },
+      );
+    }
     throw error;
   }
 }

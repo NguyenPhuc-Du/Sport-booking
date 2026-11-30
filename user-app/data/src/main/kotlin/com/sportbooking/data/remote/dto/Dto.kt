@@ -132,7 +132,6 @@ data class VoucherDto(
     val timeStart: String? = null,
     val timeEnd: String? = null,
     val productIds: List<String>? = null,
-    val venueIds: List<String>? = null,
 )
 
 data class VoucherDiscountDto(
