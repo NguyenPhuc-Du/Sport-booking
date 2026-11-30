@@ -60,7 +60,12 @@ module.exports.slots = async (req, res) => {
 
 module.exports.checkoutOptions = async (req, res) => {
   try {
-    return res.json(await facilityService.listCheckoutOptions(req.query.facilityId));
+    return res.json(
+      await facilityService.listCheckoutOptions(
+        req.query.facilityId,
+        req.query.courtId || null,
+      ),
+    );
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });
     console.error(error);

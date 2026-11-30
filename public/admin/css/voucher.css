@@ -94,6 +94,9 @@
   padding: 26px 28px 18px;
   overflow: hidden;
 }
+.vc-card:has(.sl-split-table.is-open) {
+  overflow: visible;
+}
 .vc-card-head {
   display: flex;
   justify-content: space-between;
@@ -115,6 +118,9 @@
 }
 .vc-table-wrap {
   overflow-x: auto;
+}
+.vc-table-wrap:has(.sl-split-table.is-open) {
+  overflow: visible;
 }
 .vc-table {
   width: 100%;
@@ -148,55 +154,99 @@
   vertical-align: middle;
   max-width: 220px;
 }
-.vc-venue-stack {
+.vc-venue-inline {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 6px;
-  width: 100%;
-  max-width: 210px;
-  margin: 0 auto;
+  max-width: 220px;
+  min-width: 0;
 }
-.vc-venue-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  max-width: 100%;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: #ecfdf5;
-  color: #047857;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid #a7f3d0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-}
-.vc-venue-pill i {
-  flex: 0 0 auto;
-  font-size: 10px;
-}
-.vc-venue-pill span {
+.vc-venue-primary {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 650;
 }
 .vc-venue-more {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 10px;
+  flex: 0 0 auto;
+  padding: 2px 8px;
   border-radius: 999px;
   background: #f1f5f9;
-  color: #334155;
-  font-size: 11.5px;
+  color: #475569;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+#vc-campaign-table .vc-campaign-row.is-active td,
+#vc-voucher-table .vc-voucher-row.is-active td {
+  background: #ecfdf5;
+}
+#vc-campaign-table.sl-split-table.is-open .vc-campaign-row.is-active td.sl-detail-cell,
+#vc-voucher-table.sl-split-table.is-open .vc-voucher-row.is-active td.sl-detail-cell,
+#vc-campaign-table.sl-split-table tbody tr:hover td.sl-detail-cell,
+#vc-voucher-table.sl-split-table tbody tr:hover td.sl-detail-cell {
+  background: #fff;
+}
+.vc-voucher-list {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8f0;
+}
+.vc-voucher-list-title {
+  margin-bottom: 6px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.vc-voucher-list-ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.vc-voucher-list-ul li + li {
+  margin-top: 2px;
+}
+#vc-campaign-table.sl-split-table.is-open,
+#vc-voucher-table.sl-split-table.is-open {
+  min-width: 1080px;
+}
+#vc-campaign-table.sl-split-table.is-open .sl-detail-head,
+#vc-voucher-table.sl-split-table.is-open .sl-detail-head {
+  min-width: 340px;
+}
+#vc-campaign-table.sl-split-table.is-open .sl-detail-cell,
+#vc-voucher-table.sl-split-table.is-open .sl-detail-cell {
+  width: 340px;
+  min-width: 340px;
+}
+#vc-campaign-table .sl-bill-slot,
+#vc-voucher-table .sl-bill-slot {
+  overflow: auto;
+  background: #fff;
+  border-left: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.04);
+}
+#vc-campaign-table .sl-side-bill,
+#vc-voucher-table .sl-side-bill {
+  min-width: 0;
+}
+#vc-campaign-table .sl-side-bill .sl-meta-row strong,
+#vc-voucher-table .sl-side-bill .sl-meta-row strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .vc-count {
   font-weight: 700;

@@ -72,11 +72,7 @@ block main
               .col-12
                 label.sz-label(for="note") Ghi chú
                 input#note.sz-input(type="text" name="note" maxlength="200" placeholder="Ví dụ: khách ngồi khán đài")
-              .col-12.col-md-6
-                label.sz-label(for="voucherDrink") Voucher đồ uống
-                select#voucherDrink.sz-input(name="voucherDrink")
-                  option(value="") — Không dùng —
-              .col-12.col-md-6
+              .col-12
                 label.sz-label(for="voucherOrder") Voucher hoá đơn
                 select#voucherOrder.sz-input(name="voucherOrder")
                   option(value="") — Không dùng —
@@ -120,7 +116,6 @@ block script
       var totalEl = $("saleTotal");
       var subtotalEl = $("saleSubtotal");
       var voucherEl = $("saleVoucher");
-      var drinkVoucherEl = $("voucherDrink");
       var orderVoucherEl = $("voucherOrder");
 
       function computeDiscount(voucher, base) {
@@ -169,7 +164,6 @@ block script
       }
 
       function refreshVoucherOptions() {
-        fillVoucherSelect(drinkVoucherEl, "drink");
         fillVoucherSelect(orderVoucherEl, "order");
         syncItems();
       }
@@ -251,26 +245,12 @@ block script
           var product = findProduct(row.id);
           if (product) subtotal += product.price * row.qty;
         });
-        var drinkCode = drinkVoucherEl ? drinkVoucherEl.value : "";
         var orderCode = orderVoucherEl ? orderVoucherEl.value : "";
-        var drinkV = vouchers.filter(function (v) { return v.code === drinkCode; })[0];
         var orderV = vouchers.filter(function (v) { return v.code === orderCode; })[0];
-        var drinkBase = subtotal;
-        if (drinkV && drinkV.productIds && drinkV.productIds.length) {
-          var allowed = {};
-          drinkV.productIds.forEach(function (id) { allowed[String(id)] = true; });
-          drinkBase = 0;
-          cart.forEach(function (row) {
-            var product = findProduct(row.id);
-            if (product && allowed[String(product.id)]) drinkBase += product.price * row.qty;
-          });
-        }
-        var drinkDisc = computeDiscount(drinkV, drinkBase);
-        var afterDrink = Math.max(0, subtotal - drinkDisc);
-        var orderDisc = orderV ? computeDiscount(orderV, afterDrink) : 0;
-        var discount = drinkDisc + orderDisc;
+        var orderDisc = orderV ? computeDiscount(orderV, subtotal) : 0;
+        var discount = orderDisc;
         var amount = Math.max(0, subtotal - discount);
-        var codes = [drinkCode, orderCode].filter(Boolean);
+        var codes = [orderCode].filter(Boolean);
         if (subtotalEl) subtotalEl.textContent = fmt(subtotal);
         if (voucherEl) voucherEl.textContent = codes.length ? (codes.join(", ") + " (−" + fmt(discount) + ")") : "—";
         totalEl.textContent = fmt(amount);
@@ -422,7 +402,6 @@ block script
         renderCart();
         refreshVoucherOptions();
       });
-      if (drinkVoucherEl) drinkVoucherEl.addEventListener("change", syncItems);
       if (orderVoucherEl) orderVoucherEl.addEventListener("change", syncItems);
 
       $("saleForm").addEventListener("submit", function (e) {

@@ -188,7 +188,7 @@ async function getVenueAndCourt(facilityId, courtId) {
   return { venue, court };
 }
 
-async function listCheckoutOptions(facilityId) {
+async function listCheckoutOptions(facilityId, courtId = null) {
   if (!facilityId || !mongoose.Types.ObjectId.isValid(facilityId)) {
     const err = new Error("Thiếu cơ sở");
     err.status = 400;
@@ -214,7 +214,7 @@ async function listCheckoutOptions(facilityId) {
       end_date: { $gte: now },
     })
       .select(
-        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids",
+        "code name apply_scope day_type time_start time_end discount_type discount_value max_discount min_order_amount quantity used_count product_ids court_ids",
       )
       .lean(),
     drinkService.listForVenue(facilityId),
@@ -234,8 +234,18 @@ async function listCheckoutOptions(facilityId) {
     weekend: "T7–CN",
   };
 
+  const selectedCourtId = courtId ? String(courtId) : "";
+  const visibleVouchers = vouchers.filter((v) => {
+    if ((v.apply_scope || "court") === "drink") return false;
+    const scopedCourts = Array.isArray(v.court_ids)
+      ? v.court_ids.map(String).filter(Boolean)
+      : [];
+    if (!selectedCourtId || !scopedCourts.length) return true;
+    return scopedCourts.includes(selectedCourtId);
+  });
+
   return {
-    vouchers: vouchers.map((v) => {
+    vouchers: visibleVouchers.map((v) => {
       const scope = v.apply_scope || "court";
       const day = dayLabel[v.day_type || "all"] || "mọi ngày";
       const time =
@@ -264,6 +274,7 @@ async function listCheckoutOptions(facilityId) {
         timeStart: v.time_start || "",
         timeEnd: v.time_end || "",
         productIds: effectiveProductIds,
+        courtIds: (v.court_ids || []).map(String),
         valueText,
         remaining: Math.max((v.quantity || 0) - (v.used_count || 0), 0),
       };

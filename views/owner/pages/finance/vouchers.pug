@@ -4,9 +4,9 @@ include ../../../mixins/pagination.pug
 include ../../../mixins/owner-adv-filter.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130adv")
-  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130adv")
+  link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130ui5")
+  link(rel="stylesheet" href="/admin/css/sale.css?v=20261130ui5")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130ui5")
 
 block main
   +alert-success(5000)
@@ -87,7 +87,6 @@ block main
             select.vc-input.vc-select(name="apply_scope")
               option(value="" selected=(!f.apply_scope)) Tất cả phạm vi
               option(value="court" selected=(f.apply_scope === "court")) Tiền sân
-              option(value="drink" selected=(f.apply_scope === "drink")) Đồ uống
               option(value="order" selected=(f.apply_scope === "order")) Hoá đơn
               option(value="account" selected=(f.apply_scope === "account")) 1 lần / tài khoản
 
@@ -148,7 +147,7 @@ block main
                 i.bi.bi-x
           if f.apply_scope
             span.vc-tag
-              | Phạm vi: #{f.apply_scope === "court" ? "Tiền sân" : (f.apply_scope === "drink" ? "Đồ uống" : (f.apply_scope === "account" ? "1 lần / tài khoản" : "Hoá đơn"))}
+              | Phạm vi: #{f.apply_scope === "court" ? "Tiền sân" : (f.apply_scope === "account" ? "1 lần / tài khoản" : "Hoá đơn")}
               a.vc-tag-remove(href=removeFilterUrl("apply_scope") title="Xóa lọc phạm vi")
                 i.bi.bi-x
           if f.discount_type
@@ -183,7 +182,7 @@ block main
               th Mã code
               th Tiêu đề
               th Loại áp dụng
-              th Khung giờ / Ngày
+              th.sl-col-fold Khung giờ / Ngày
               th Mức giảm
               th Đã dùng
               th.text-center Trạng thái
@@ -204,10 +203,6 @@ block main
                       span.vc-badge-scope.court
                         i.bi.bi-grid-fill
                         | Tiền sân
-                    else if item.apply_scope === "drink"
-                      span.vc-badge-scope.drink
-                        i.bi.bi-cup-straw
-                        | Đồ uống
                     else if item.apply_scope === "account"
                       span.vc-badge-scope.account
                         i.bi.bi-person-check
@@ -216,7 +211,7 @@ block main
                       span.vc-badge-scope.order
                         i.bi.bi-receipt
                         | Hoá đơn
-                  td
+                  td.sl-col-fold
                     span.vc-date #{item.time_label || "Mọi ngày"}
                   td
                     if item.discount_type === "fixed"
@@ -294,6 +289,7 @@ block script
       percentUsed: v.percentUsed || 0,
       status: v.status || "",
       status_label: v.status_label || "",
+      court_names_label: v.court_names_label || "",
       editUrl: `${prefixAdmin}/finance/edit/${v._id}`,
     }))).replace(/</g, "\\u003c")
   script#vc-voucher-data(type="application/json")!= voucherPayload
@@ -304,7 +300,7 @@ block script
       if (!table || !dataNode) return;
       const vouchers = JSON.parse(dataNode.textContent || "[]");
       const rows = Array.from(table.querySelectorAll(".vc-voucher-row"));
-      const scopeLabel = { court: "Tiền sân", drink: "Đồ uống", order: "Hoá đơn", account: "1 lần / tài khoản" };
+      const scopeLabel = { court: "Tiền sân", order: "Hoá đơn", account: "1 lần / tài khoản" };
       let openId = null;
 
       function el(tag, className, text) {
@@ -320,10 +316,34 @@ block script
         parent.appendChild(row);
       }
 
+      function sizeBill() {
+        const slot = table.querySelector(".sl-bill-slot");
+        const wrap = table.closest(".vc-table-wrap");
+        if (!slot || !wrap) return;
+        slot.style.height = "auto";
+        const bodyH = table.tBodies[0] ? table.tBodies[0].getBoundingClientRect().height : 0;
+        const content = slot.firstElementChild;
+        const billH = Math.ceil(
+          (content ? content.getBoundingClientRect().height : slot.scrollHeight) + 24,
+        );
+        slot.style.height = billH + "px";
+        const extra = Math.max(0, billH - bodyH);
+        wrap.style.paddingBottom = extra ? extra + "px" : "";
+      }
+
+      function resetBillSize() {
+        const slot = table.querySelector(".sl-bill-slot");
+        const wrap = table.closest(".vc-table-wrap");
+        if (slot) slot.style.height = "";
+        if (wrap) wrap.style.paddingBottom = "";
+      }
+
       function clearPanel() {
         openId = null;
         table.classList.remove("is-open");
+        rows.forEach((row) => row.classList.remove("is-active"));
         table.querySelectorAll(".sl-bill-slot").forEach((slot) => slot.replaceChildren());
+        resetBillSize();
       }
 
       function render(item) {
@@ -348,6 +368,7 @@ block script
         meta(root, "Mã code", item.code);
         meta(root, "Tiêu đề", item.name);
         meta(root, "Phạm vi", scopeLabel[item.apply_scope] || item.apply_scope);
+        meta(root, "Sân áp dụng", item.court_names_label || "—");
         meta(root, "Khung giờ / ngày", item.time_label);
         meta(root, "Đã dùng", `${item.used_count}/${item.quantity}`);
         if (item.apply_scope === "account") {
@@ -355,11 +376,6 @@ block script
         }
         meta(root, "Trạng thái", item.status_label || item.status);
         if (item.display_minorder) meta(root, "Đơn tối thiểu", item.display_minorder);
-        const links = el("div", "sz-form-actions");
-        const e = el("a", "sz-btn-outline", "Sửa voucher");
-        e.href = item.editUrl;
-        links.appendChild(e);
-        root.appendChild(links);
         return root;
       }
 
@@ -369,7 +385,9 @@ block script
         if (!item || !slot) return;
         openId = id;
         table.classList.add("is-open");
+        rows.forEach((row) => row.classList.toggle("is-active", row.dataset.voucherId === id));
         slot.replaceChildren(render(item));
+        sizeBill();
       }
 
       rows.forEach((row) => {

@@ -92,7 +92,7 @@ module.exports.createPost = async (req, res, next) => {
     });
   }
 
-  const voucherCodes = ["voucherDrink", "voucherOrder"]
+  const voucherCodes = ["voucherOrder"]
     .map((field) => String(req.body[field] || "").trim().toUpperCase())
     .filter(Boolean);
   const now = nowInVietnam();
@@ -100,8 +100,8 @@ module.exports.createPost = async (req, res, next) => {
   try {
     await assertVoucherScopes(
       voucherCodes,
-      ["drink", "order"],
-      "Phiếu bán nước chỉ áp dụng voucher đồ uống và hoá đơn",
+      ["order"],
+      "Phiếu bán nước chỉ áp dụng voucher hoá đơn",
     );
     quote = await quotePrice({
       courtPrice: 0,

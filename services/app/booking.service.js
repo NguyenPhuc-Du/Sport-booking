@@ -114,6 +114,7 @@ async function resolveSelection(body) {
     voucherCode: body.voucherCode,
     voucherCodes: body.voucherCodes,
     venueId: pair.venue._id,
+    courtId: pair.court._id,
     userId: body.userId || null,
   });
   return {

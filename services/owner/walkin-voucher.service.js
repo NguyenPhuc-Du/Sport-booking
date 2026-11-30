@@ -66,41 +66,44 @@ async function listUsableVouchers(venueIds) {
     $expr: { $lt: ["$used_count", "$quantity"] },
   })
     .select(
-      "code name campaign_id venue_id venue_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount",
+      "code name campaign_id venue_id venue_ids court_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount",
     )
     .sort({ code: 1 })
     .lean();
 
-  return rows.map((voucher) => {
-    const fromCampaign = campaignVenuesMap.get(String(voucher.campaign_id)) || [];
-    const vIds = [
-      ...new Set(
-        [
-          ...fromCampaign,
-          ...(Array.isArray(voucher.venue_ids) && voucher.venue_ids.length
-            ? voucher.venue_ids
-            : [voucher.venue_id]),
-        ]
-          .filter(Boolean)
-          .map(String),
-      ),
-    ];
-    return {
-      code: voucher.code,
-      name: voucher.name,
-      venueId: String(voucher.venue_id || vIds[0] || ""),
-      venueIds: vIds,
-      applyScope: voucher.apply_scope || "court",
-      dayType: voucher.day_type || "all",
-      timeStart: voucher.time_start || "",
-      timeEnd: voucher.time_end || "",
-      productIds: (voucher.product_ids || []).map(String),
-      discountType: voucher.discount_type,
-      discountValue: Number(voucher.discount_value) || 0,
-      maxDiscount: voucher.max_discount == null ? null : Number(voucher.max_discount),
-      minOrderAmount: Number(voucher.min_order_amount) || 0,
-    };
-  });
+  return rows
+    .filter((voucher) => (voucher.apply_scope || "court") !== "drink")
+    .map((voucher) => {
+      const fromCampaign = campaignVenuesMap.get(String(voucher.campaign_id)) || [];
+      const vIds = [
+        ...new Set(
+          [
+            ...fromCampaign,
+            ...(Array.isArray(voucher.venue_ids) && voucher.venue_ids.length
+              ? voucher.venue_ids
+              : [voucher.venue_id]),
+          ]
+            .filter(Boolean)
+            .map(String),
+        ),
+      ];
+      return {
+        code: voucher.code,
+        name: voucher.name,
+        venueId: String(voucher.venue_id || vIds[0] || ""),
+        venueIds: vIds,
+        courtIds: (voucher.court_ids || []).map(String),
+        applyScope: voucher.apply_scope || "court",
+        dayType: voucher.day_type || "all",
+        timeStart: voucher.time_start || "",
+        timeEnd: voucher.time_end || "",
+        productIds: (voucher.product_ids || []).map(String),
+        discountType: voucher.discount_type,
+        discountValue: Number(voucher.discount_value) || 0,
+        maxDiscount: voucher.max_discount == null ? null : Number(voucher.max_discount),
+        minOrderAmount: Number(voucher.min_order_amount) || 0,
+      };
+    });
 }
 
 async function assertVoucherScopes(codes, allowed, message) {

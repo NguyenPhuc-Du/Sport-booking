@@ -241,6 +241,7 @@ async function quotePrice(input) {
   let codes = [];
 
   let userId = null;
+  let courtId = null;
   if (input && typeof input === "object" && "courtPrice" in input) {
     courtPrice = Number(input.courtPrice) || 0;
     drinks = input.drinks || [];
@@ -248,6 +249,7 @@ async function quotePrice(input) {
     date = input.date || "";
     timeStart = input.timeStart || "";
     venueId = input.venueId;
+    courtId = input.courtId || null;
     userId = input.userId || null;
     codes = normalizeVoucherCodes(input);
   } else {
@@ -293,7 +295,9 @@ async function quotePrice(input) {
           ],
         }
       : {}),
-  });
+  }).select(
+    "code quantity used_count day_type time_start time_end apply_scope redeemed_user_ids court_ids discount_type discount_value max_discount min_order_amount product_ids",
+  );
 
   const byCode = new Map(vouchers.map((v) => [v.code, v]));
   const missing = codes.filter((c) => !byCode.has(c));
@@ -306,6 +310,12 @@ async function quotePrice(input) {
     const voucher = byCode.get(code);
     if (voucher.quantity <= voucher.used_count) {
       throw httpError(400, `Mã ${code} đã hết lượt sử dụng`);
+    }
+    const scopedCourts = Array.isArray(voucher.court_ids)
+      ? voucher.court_ids.map(String).filter(Boolean)
+      : [];
+    if (courtId && scopedCourts.length && !scopedCourts.includes(String(courtId))) {
+      throw httpError(400, `Mã ${code} không áp dụng cho sân này`);
     }
     if (date && !matchesDayType(voucher, date)) {
       throw httpError(400, `Mã ${code} không áp dụng cho ngày này`);

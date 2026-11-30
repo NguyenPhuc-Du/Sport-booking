@@ -27,6 +27,69 @@ block main
     .vc-venue-btn-link:hover {
       background: #d1fae5;
     }
+    .vc-court-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 4px;
+      max-height: 160px;
+      overflow-y: auto;
+      padding: 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+    .vc-court-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      padding: 5px 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #fff;
+      cursor: pointer;
+      line-height: 1.25;
+    }
+    .vc-court-item.is-checked {
+      border-color: #059669;
+      background: #ecfdf5;
+    }
+    .vc-court-item input {
+      width: 14px;
+      height: 14px;
+      accent-color: #059669;
+      flex-shrink: 0;
+    }
+    .vc-court-label {
+      font-size: 12.5px;
+      font-weight: 650;
+      color: #0f172a;
+      min-width: 0;
+    }
+    .vc-court-venue {
+      color: #64748b;
+      font-weight: 600;
+    }
+    .vc-campaign-venues {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .vc-campaign-venue-chip {
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 11.5px;
+      font-weight: 650;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   .vc-modal-page
     .vc-modal
       .vc-modal-head
@@ -41,14 +104,45 @@ block main
         action=`${prefixAdmin}/finance/edit/${voucher._id}?_method=PATCH`
         method="POST"
       )
+        - const courtList = Array.isArray(courts) ? courts : []
+        - const selectedCourtIds = (voucher.court_ids || []).map(String)
+        - const campaignVenues = campaign && Array.isArray(campaign.venue_names) && campaign.venue_names.length ? campaign.venue_names : (campaign && campaign.venue_name ? String(campaign.venue_name).split(",").map((s) => s.trim()).filter(Boolean) : [])
+        - const safeScope = voucher.apply_scope === "drink" ? "court" : (voucher.apply_scope || "court")
         input(type="hidden" name="campaign_id" value=(campaign ? campaign._id : voucher.campaign_id))
         if campaign
           .vc-field
             label.vc-label Chương trình
             input.vc-input(type="text" value=campaign.name disabled)
-            small.sz-muted
-              | Thời hạn: #{campaign.start_date_display} → #{campaign.end_date_display}
-              |  · Cơ sở áp dụng: #{campaign.venue_name}
+            small.sz-muted Thời hạn: #{campaign.start_date_display} → #{campaign.end_date_display}
+            if campaignVenues.length
+              .vc-campaign-venues
+                each vName in campaignVenues
+                  span.vc-campaign-venue-chip= vName
+
+        .vc-field
+          .vc-venue-head
+            label.vc-label(style="margin-bottom:0")
+              | Sân con áp dụng
+              span.vc-req *
+            button.vc-venue-btn-link#btnToggleAllCourts(type="button") Chọn tất cả sân
+          if courtList.length
+            .vc-court-grid#courtCheckGrid
+              each court in courtList
+                - const isChecked = selectedCourtIds.includes(String(court._id))
+                label.vc-court-item.js-court-item(class=(isChecked ? "is-checked" : undefined))
+                  input.js-court-check(
+                    type="checkbox"
+                    name="court_ids"
+                    value=court._id
+                    checked=isChecked
+                  )
+                  span.vc-court-label
+                    = court.name
+                    if court.venueName
+                      span.vc-court-venue= ` (${court.venueName})`
+            small.sz-muted#courtCountText Có thể sửa sân con trong phạm vi cơ sở của chương trình.
+          else
+            .sz-muted Chưa có sân con nào trong các cơ sở của chương trình này.
 
         .vc-field
           label.vc-label(for="voucherCode")
@@ -79,10 +173,9 @@ block main
               span.vc-req *
             .vc-select-wrap
               select#applyScope.vc-input.vc-select(name="apply_scope" required)
-                option(value="court" selected=(voucher.apply_scope === "court")) Tiền sân
-                option(value="drink" selected=(voucher.apply_scope === "drink")) Đồ uống
-                option(value="order" selected=(voucher.apply_scope === "order")) Hoá đơn (sân + nước)
-                option(value="account" selected=(voucher.apply_scope === "account")) 1 lần / tài khoản
+                option(value="court" selected=(safeScope === "court")) Tiền sân
+                option(value="order" selected=(safeScope === "order")) Hoá đơn
+                option(value="account" selected=(safeScope === "account")) 1 lần / tài khoản
           .vc-field
             label.vc-label(for="dayType") Ngày áp dụng
             .vc-select-wrap
@@ -108,29 +201,6 @@ block main
             )
         small.sz-muted(style="margin-top:-6px; margin-bottom:12px; display:block; font-size:12px")
           | Khung giờ tính theo chuẩn 24h trong ngày (VD: 12h đêm là 00:00, 1h sáng là 01:00)
-
-        - const selectedProducts = (voucher.product_ids || []).map(String)
-        .vc-field#productField(style=(voucher.apply_scope === "drink" ? "" : "display:none"))
-          .vc-venue-head
-            label.vc-label(for="productIds" style="margin-bottom:0")
-              | Sản phẩm đồ uống
-              span.vc-req *
-            button.vc-venue-btn-link#btnSelectAllDrinks(type="button") Chọn tất cả đồ uống
-          select#productIds.vc-input(
-            name="product_ids"
-            multiple
-            size="6"
-            style="height:auto;padding:10px"
-          )
-            if drinks && drinks.length
-              each d in drinks
-                option(
-                  value=d._id
-                  selected=(selectedProducts.includes(String(d._id)))
-                )= `${d.name}${d.venueName ? " — " + d.venueName : ""} (${Number(d.price || 0).toLocaleString("vi-VN")}đ)`
-            else
-              option(value="" disabled) Cơ sở chưa có đồ uống
-          small.sz-muted Giữ Ctrl/Cmd để chọn nhiều món hoặc bấm "Chọn tất cả đồ uống".
 
         .vc-field-row
           .vc-field
@@ -202,30 +272,41 @@ block main
 
     script.
       (function () {
-        var scope = document.getElementById("applyScope");
-        var productField = document.getElementById("productField");
-        var productSelect = document.getElementById("productIds");
-        var btnSelectAllDrinks = document.getElementById("btnSelectAllDrinks");
+        var courtChecks = Array.prototype.slice.call(document.querySelectorAll(".js-court-check"));
+        var courtCountText = document.getElementById("courtCountText");
+        var btnToggleAllCourts = document.getElementById("btnToggleAllCourts");
 
-        if (btnSelectAllDrinks && productSelect) {
-          btnSelectAllDrinks.addEventListener("click", function () {
-            var activeOpts = Array.prototype.filter.call(productSelect.options, function (opt) {
-              return !opt.disabled && !opt.hidden && opt.value;
-            });
-            var allSelected = activeOpts.length > 0 && activeOpts.every(function (opt) { return opt.selected; });
-            activeOpts.forEach(function (opt) { opt.selected = !allSelected; });
+        function syncCourtUI() {
+          var checkedCount = 0;
+          courtChecks.forEach(function (cb) {
+            var item = cb.closest(".js-court-item");
+            if (cb.checked) checkedCount += 1;
+            if (item) item.classList.toggle("is-checked", cb.checked);
           });
-        }
-
-        function syncScope() {
-          if (productField && scope) {
-            productField.style.display = scope.value === "drink" ? "" : "none";
+          if (courtCountText) {
+            courtCountText.textContent =
+              "Đã chọn " + checkedCount + "/" + courtChecks.length +
+              " sân · Có thể sửa sân con trong phạm vi cơ sở của chương trình.";
+          }
+          if (btnToggleAllCourts) {
+            btnToggleAllCourts.textContent =
+              checkedCount === courtChecks.length && courtChecks.length > 0
+                ? "Bỏ chọn tất cả sân"
+                : "Chọn tất cả sân";
           }
         }
-        if (scope) {
-          scope.addEventListener("change", syncScope);
-          syncScope();
+
+        courtChecks.forEach(function (cb) {
+          cb.addEventListener("change", syncCourtUI);
+        });
+        if (btnToggleAllCourts) {
+          btnToggleAllCourts.addEventListener("click", function () {
+            var allChecked = courtChecks.length > 0 && courtChecks.every(function (cb) { return cb.checked; });
+            courtChecks.forEach(function (cb) { cb.checked = !allChecked; });
+            syncCourtUI();
+          });
         }
+        syncCourtUI();
 
         var discountType = document.getElementById("discountType");
         var discountValue = document.getElementById("discountValue");
@@ -266,6 +347,11 @@ block main
         var form = document.getElementById("form-edit-voucher");
         if (form) {
           form.addEventListener("submit", function(e) {
+            if (courtChecks.length && !courtChecks.some(function (cb) { return cb.checked; })) {
+              e.preventDefault();
+              alert("Vui lòng chọn ít nhất 1 sân con áp dụng voucher!");
+              return false;
+            }
             var start = document.getElementById("timeStart") ? document.getElementById("timeStart").value.trim() : "";
             var end = document.getElementById("timeEnd") ? document.getElementById("timeEnd").value.trim() : "";
             if ((start && !end) || (!start && end)) {

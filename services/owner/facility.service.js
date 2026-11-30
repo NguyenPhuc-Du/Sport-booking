@@ -56,6 +56,7 @@ module.exports.findCourtsByOwnerId = async (userId, pagination) => {
   const venueIds = await venueIdsOf(userId);
   return Courts.find(activeCourtFilter(venueIds))
     .populate("court_type_id", "name icon_url description")
+    .populate("venue_id", "name")
     .skip(pagination.skipPage)
     .limit(pagination.limitPage)
     .lean();
@@ -87,6 +88,7 @@ module.exports.findCourtsByIdVenue = async (venueId, pagination, userId) => {
   if (!owned) return [];
   return Courts.find(activeCourtFilter([owned._id]))
     .populate("court_type_id", "name icon_url description")
+    .populate("venue_id", "name")
     .skip(pagination.skipPage)
     .limit(pagination.limitPage)
     .lean();
