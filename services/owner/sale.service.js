@@ -66,7 +66,11 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       .map((c) => c.trim().toUpperCase())
       .filter(Boolean);
     if (voucherCodes.length) {
-      consumedVouchers = await consumeVoucherUses(voucherCodes);
+      consumedVouchers = await consumeVoucherUses(
+        voucherCodes,
+        null,
+        body.venueId ? [body.venueId] : null,
+      );
     }
 
     const sale = await Sale.create({
@@ -108,7 +112,10 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       );
     }
     if (consumedVouchers.length) {
-      await releaseVoucherUses(consumedVouchers);
+      await releaseVoucherUses(
+        consumedVouchers,
+        body.venueId ? [body.venueId] : null,
+      );
     }
     throw error;
   } finally {

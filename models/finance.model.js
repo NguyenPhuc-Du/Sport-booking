@@ -13,7 +13,6 @@ const voucherSchema = new mongoose.Schema(
     code: {
       type: String,
       required: true,
-      unique: true,
       uppercase: true,
       trim: true,
     },
@@ -144,6 +143,11 @@ voucherSchema.index({ venue_id: 1, status: 1, deleted: 1 });
 voucherSchema.index({ venue_ids: 1, status: 1, deleted: 1 });
 voucherSchema.index({ court_ids: 1, status: 1, deleted: 1 });
 voucherSchema.index({ owner_id: 1, deleted: 1 });
+// Mỗi chủ sân tự quản lý mã riêng — không trùng trong cùng owner (bản chưa xoá)
+voucherSchema.index(
+  { owner_id: 1, code: 1 },
+  { unique: true, partialFilterExpression: { deleted: false } },
+);
 
 const Voucher = mongoose.model("voucher", voucherSchema, "voucher");
 

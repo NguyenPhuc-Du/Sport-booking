@@ -263,7 +263,7 @@ module.exports.createPost = async (req, res) => {
   } catch (error) {
     let msg = error.message || "Tạo voucher thất bại";
     if (error.code === 11000 || (error.message && error.message.includes("E11000"))) {
-      msg = `Mã khuyến mãi "${(req.body.code || "").trim().toUpperCase()}" đã tồn tại trong hệ thống, vui lòng nhập mã khác!`;
+      msg = `Mã khuyến mãi "${(req.body.code || "").trim().toUpperCase()}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`;
     }
     req.flash("error", msg);
     res.redirect(req.get("Referer") || `${PREFIX}/finance`);
@@ -331,7 +331,7 @@ module.exports.editPatch = async (req, res) => {
   } catch (error) {
     let msg = error.message || "Sửa đổi voucher thất bại";
     if (error.code === 11000 || (error.message && error.message.includes("E11000"))) {
-      msg = `Mã khuyến mãi "${(req.body.code || "").trim().toUpperCase()}" đã tồn tại trong hệ thống, vui lòng nhập mã khác!`;
+      msg = `Mã khuyến mãi "${(req.body.code || "").trim().toUpperCase()}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`;
     }
     req.flash("error", msg);
     res.redirect(req.get("Referer") || `${PREFIX}/finance`);

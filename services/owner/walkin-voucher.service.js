@@ -170,10 +170,21 @@ async function pickBillVoucher(codes, slots) {
   };
 }
 
-async function assertVoucherScopes(codes, allowed, message) {
+function withVenueScope(filter, venueIds) {
+  const ids = [...new Set((venueIds || []).map((id) => String(id || "").trim()).filter(Boolean))];
+  if (!ids.length) return filter;
+  return {
+    ...filter,
+    $or: [{ venue_ids: { $in: ids } }, { venue_id: { $in: ids } }],
+  };
+}
+
+async function assertVoucherScopes(codes, allowed, message, venueIds = null) {
   const unique = [...new Set((codes || []).filter(Boolean))];
   if (!unique.length) return;
-  const docs = await Voucher.find({ code: { $in: unique }, deleted: false })
+  const docs = await Voucher.find(
+    withVenueScope({ code: { $in: unique }, deleted: false }, venueIds),
+  )
     .select("code apply_scope")
     .lean();
   const scopes = new Map(docs.map((doc) => [doc.code, doc.apply_scope || "court"]));
@@ -183,23 +194,25 @@ async function assertVoucherScopes(codes, allowed, message) {
   }
 }
 
-async function releaseVoucherUses(codes) {
+async function releaseVoucherUses(codes, venueIds = null) {
   const list = (codes || []).filter(Boolean);
   if (!list.length) return;
   const counts = new Map();
   list.forEach((code) => counts.set(code, (counts.get(code) || 0) + 1));
   await Promise.all([...counts.entries()].map(([code, times]) => Voucher.updateOne(
-    { code, used_count: { $gte: times } },
+    withVenueScope({ code, used_count: { $gte: times } }, venueIds),
     { $inc: { used_count: -times } },
   )));
 }
 
-async function consumeVoucherUses(codes, userId = null) {
+async function consumeVoucherUses(codes, userId = null, venueIds = null) {
   const unique = [...new Set((codes || []).filter(Boolean))];
   const consumed = [];
   try {
     for (const code of unique) {
-      const current = await Voucher.findOne({ code, deleted: false }).lean();
+      const current = await Voucher.findOne(
+        withVenueScope({ code, deleted: false }, venueIds),
+      ).lean();
       if (!current) throw fail(`Mã ${code} không hợp lệ`);
       if (current.apply_scope === "account") {
         if (!userId) throw fail(`Mã ${code} dành cho tài khoản đã đăng nhập`);
@@ -208,14 +221,17 @@ async function consumeVoucherUses(codes, userId = null) {
         }
       }
       const now = new Date();
-      const filter = {
-        code,
-        deleted: false,
-        status: { $ne: "inactive" },
-        start_date: { $lte: now },
-        end_date: { $gte: now },
-        $expr: { $lt: ["$used_count", "$quantity"] },
-      };
+      const filter = withVenueScope(
+        {
+          code,
+          deleted: false,
+          status: { $ne: "inactive" },
+          start_date: { $lte: now },
+          end_date: { $gte: now },
+          $expr: { $lt: ["$used_count", "$quantity"] },
+        },
+        venueIds,
+      );
       const update = { $inc: { used_count: 1 } };
       if (current.apply_scope === "account" && userId) {
         filter.redeemed_user_ids = { $ne: userId };
@@ -227,10 +243,13 @@ async function consumeVoucherUses(codes, userId = null) {
     }
     return consumed;
   } catch (error) {
-    await releaseVoucherUses(consumed);
+    await releaseVoucherUses(consumed, venueIds);
     if (userId && consumed.length) {
       await Voucher.updateMany(
-        { code: { $in: consumed }, apply_scope: "account" },
+        withVenueScope(
+          { code: { $in: consumed }, apply_scope: "account" },
+          venueIds,
+        ),
         { $pull: { redeemed_user_ids: userId } },
       );
     }

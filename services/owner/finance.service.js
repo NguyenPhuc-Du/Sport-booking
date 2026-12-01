@@ -801,10 +801,11 @@ module.exports.createVoucher = async (body, ownerId) => {
 
   const existCode = await Voucher.findOne({
     code: cleanCode,
+    owner_id: ownerId,
     deleted: false,
   });
   if (existCode) {
-    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trong hệ thống, vui lòng nhập mã khác!`);
+    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`);
     err.status = 400;
     throw err;
   }
@@ -945,11 +946,12 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
 
   const existCode = await Voucher.findOne({
     code: cleanCode,
+    owner_id: ownerId,
     deleted: false,
     _id: { $ne: id },
   });
   if (existCode) {
-    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trong hệ thống, vui lòng nhập mã khác!`);
+    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`);
     err.status = 400;
     throw err;
   }
