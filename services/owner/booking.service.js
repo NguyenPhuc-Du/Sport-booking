@@ -783,9 +783,18 @@ async function createWalkIn(ownerId, body) {
 
   const created = [];
   const consumed = [];
+  const voucherVenueIds = [
+    ...new Set(prepared.map((item) => String(item.court.venue_id || "")).filter(Boolean)),
+  ];
   try {
     if (voucherCodes.length) {
-      consumed.push(...await consumeVoucherUses(voucherCodes, user ? user._id : null));
+      consumed.push(
+        ...await consumeVoucherUses(
+          voucherCodes,
+          user ? user._id : null,
+          voucherVenueIds,
+        ),
+      );
     }
     for (let index = 0; index < prepared.length; index += 1) {
       const item = prepared[index];
@@ -816,7 +825,7 @@ async function createWalkIn(ownerId, body) {
       created.push(booking);
     }
   } catch (error) {
-    await releaseVoucherUses(consumed);
+    await releaseVoucherUses(consumed, voucherVenueIds);
     if (created.length) {
       await Booking.deleteMany({ _id: { $in: created.map((booking) => booking._id) } });
     }
@@ -901,6 +910,7 @@ async function cancel(ownerId, code) {
             .split(",")
             .map((c) => c.trim().toUpperCase())
             .filter(Boolean),
+          [booking.facilityId],
         );
       }
     }

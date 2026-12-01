@@ -360,8 +360,17 @@ async function create({ userId, body, ipAddr }) {
 
   await drinkService.decrementStock(allDrinks);
   let reservedCodes = [];
+  const reserveVenueIds = [
+    ...new Set(
+      [first.venue._id, ...items.map((item) => item.facilityId)].map(String).filter(Boolean),
+    ),
+  ];
   try {
-    reservedCodes = await voucherStock.reserveVouchers(price.voucherCodes, userId);
+    reservedCodes = await voucherStock.reserveVouchers(
+      price.voucherCodes,
+      userId,
+      reserveVenueIds,
+    );
   } catch (error) {
     await drinkService.restoreStock(allDrinks);
     throw error;
@@ -402,7 +411,7 @@ async function create({ userId, body, ipAddr }) {
     });
   } catch (error) {
     await drinkService.restoreStock(allDrinks);
-    await voucherStock.restoreCodes(reservedCodes, userId);
+    await voucherStock.restoreCodes(reservedCodes, userId, reserveVenueIds);
     if (error.code === 11000) {
       throw httpError(409, "Khung giờ vừa được người khác đặt");
     }
