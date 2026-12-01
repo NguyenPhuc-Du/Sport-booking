@@ -169,10 +169,15 @@ module.exports.createVenuesPost = async (req, res) => {
       owner_id: res.locals.user.id,
     });
     req.flash("success", "Thêm cơ sở thành công");
+    return res.redirect(`${PREFIX}/facilities/venues`);
   } catch (error) {
-    req.flash("error", "Thêm cơ sở thất bại");
+    const msg = error.message || "Thêm cơ sở thất bại";
+    const friendly = /Path `?(\w+)`? is required/i.test(msg)
+      ? "Vui lòng nhập đầy đủ tên và địa chỉ cơ sở"
+      : msg;
+    req.flash("error", friendly);
+    return res.redirect(`${PREFIX}/facilities/venues/create`);
   }
-  res.redirect(req.get("Referer") || `${PREFIX}/facilities/venues`);
 };
 
 module.exports.deleteVenues = async (req, res) => {
