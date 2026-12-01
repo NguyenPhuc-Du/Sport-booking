@@ -1,0 +1,121 @@
+erDiagram
+  users ||--o{ bookings : userId
+  venues ||--o{ bookings : facilityId
+  courts ||--o{ bookings : courtId
+  bookings ||--o{ booking_items : booking_id
+  bookings ||--o{ booking_drinks : booking_id
+  bookings ||--o{ booking_vouchers : booking_id
+  booking_items ||--o{ booking_item_drinks : booking_item_id
+  booking_items ||--o{ booking_item_vouchers : booking_item_id
+  users ||--o{ campaigns : owner_id
+  venues ||--o{ campaigns : venue_id
+  campaigns ||--o{ campaign_venues : campaign_id
+  venues ||--o{ campaign_venues : venue_id
+  campaigns ||--o{ vouchers : campaign_id
+  users ||--o{ vouchers : owner_id
+  venues ||--o{ vouchers : venue_id
+  vouchers ||--o{ voucher_venues : voucher_id
+  vouchers ||--o{ voucher_courts : voucher_id
+  vouchers ||--o{ voucher_products : voucher_id
+  vouchers ||--o{ voucher_redemptions : voucher_id
+  users ||--o{ voucher_redemptions : user_id
+  users ||--o{ reviews : userId
+  venues ||--o{ reviews : facilityId
+  bookings ||--o| reviews : bookingCode
+
+  bookings {
+    ObjectId _id PK
+    ObjectId userId FK
+    string code UK
+    string billCode
+    string status
+    ObjectId facilityId FK
+    ObjectId courtId FK
+    string date
+    string timeStart
+    string timeEnd
+    number courtPrice
+    number discount
+    number amount
+    string paymentMethod
+    bool voucherReserved
+    bool voucherReleased
+  }
+  booking_items {
+    ObjectId _id PK
+    ObjectId booking_id FK
+    ObjectId facilityId FK
+    ObjectId courtId FK
+    string date
+    string timeStart
+    string timeEnd
+    number courtPrice
+    number discount
+  }
+  booking_drinks {
+    ObjectId _id PK
+    ObjectId booking_id FK
+    ObjectId drinkId FK
+    string name
+    number price
+    number qty
+  }
+  booking_vouchers {
+    ObjectId _id PK
+    ObjectId booking_id FK
+    string code
+    string applyScope
+    number discount
+  }
+  campaigns {
+    ObjectId _id PK
+    ObjectId owner_id FK
+    ObjectId venue_id FK
+    string name
+    date start_date
+    date end_date
+    string status
+    bool deleted
+  }
+  vouchers {
+    ObjectId _id PK
+    ObjectId campaign_id FK
+    ObjectId owner_id FK
+    string code "UK per owner"
+    string name
+    ObjectId venue_id FK
+    string apply_scope
+    string discount_type
+    number discount_value
+    number max_discount
+    number quantity
+    number used_count
+    string status
+    bool deleted
+  }
+  voucher_venues {
+    ObjectId voucher_id FK
+    ObjectId venue_id FK
+  }
+  voucher_courts {
+    ObjectId voucher_id FK
+    ObjectId court_id FK
+  }
+  voucher_products {
+    ObjectId voucher_id FK
+    ObjectId drink_id FK
+  }
+  voucher_redemptions {
+    ObjectId voucher_id FK
+    ObjectId user_id FK
+  }
+  reviews {
+    ObjectId _id PK
+    ObjectId userId FK
+    string bookingCode UK
+    ObjectId facilityId FK
+    number rating
+    string text
+    bool hidden
+    string ownerReply
+  }

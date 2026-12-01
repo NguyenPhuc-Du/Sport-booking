@@ -1,6 +1,5 @@
 const Voucher = require("../../models/finance.model");
 const Campaign = require("../../models/campaign.model");
-const Drink = require("../../models/drink.model");
 const facilityService = require("./facility.service");
 const {
   formatShortDateTime: formatDate,
@@ -20,12 +19,6 @@ const DAY_LABEL = {
   weekday: "T2–T6",
   weekend: "T7–CN",
 };
-
-function normalizeProductIds(raw) {
-  if (!raw) return [];
-  const list = Array.isArray(raw) ? raw : [raw];
-  return [...new Set(list.map(String).filter(Boolean))];
-}
 
 function normalizeVenueIds(raw, fallbackVenueId) {
   const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
@@ -119,39 +112,6 @@ async function resolveOwnerVenueIds(ownerId, rawVenueIds, fallbackVenueId) {
     throw err;
   }
   return valid;
-}
-
-async function expandDrinkProductsAcrossVenues(productIds, venueIds) {
-  const ids = normalizeProductIds(productIds);
-  if (!ids.length || !venueIds || venueIds.length <= 1) return ids;
-  const selectedDrinks = await Drink.find({
-    _id: { $in: ids },
-    status: "active",
-  })
-    .select("name")
-    .lean();
-  const names = [
-    ...new Set(
-      selectedDrinks
-        .map((d) => String(d.name || "").trim())
-        .filter(Boolean),
-    ),
-  ];
-  if (!names.length) return ids;
-  const regexes = names.map((n) => new RegExp(`^${escapeRegex(n)}$`, "i"));
-  const siblingDrinks = await Drink.find({
-    venueId: { $in: venueIds },
-    status: "active",
-    $or: regexes.map((r) => ({ name: r })),
-  })
-    .select("_id")
-    .lean();
-  return [
-    ...new Set([
-      ...ids,
-      ...siblingDrinks.map((d) => String(d._id)),
-    ]),
-  ];
 }
 
 function parseScopeFields(body) {
@@ -256,38 +216,6 @@ function extractVenueMeta(item) {
     venue_name: venueNames.length ? venueNames.join(", ") : "—",
   };
 }
-
-module.exports.listDrinksByVenue = async (venueId) => {
-  if (!venueId) return [];
-  return Drink.find({
-    venueId,
-    status: "active",
-  })
-    .select("name price stock venueId")
-    .sort({ name: 1 })
-    .lean();
-};
-
-module.exports.listDrinksByVenues = async (venueIds) => {
-  const ids = (venueIds || []).filter(Boolean);
-  if (!ids.length) return [];
-  const rows = await Drink.find({
-    venueId: { $in: ids },
-    status: "active",
-  })
-    .populate("venueId", "name")
-    .select("name price stock venueId")
-    .sort({ name: 1 })
-    .lean();
-  return rows.map((d) => ({
-    _id: d._id,
-    name: d.name,
-    price: d.price,
-    stock: d.stock,
-    venueId: d.venueId && d.venueId._id ? String(d.venueId._id) : String(d.venueId || ""),
-    venueName: d.venueId && d.venueId.name ? d.venueId.name : "",
-  }));
-};
 
 async function getOwnedCampaign(campaignId, ownerId) {
   return Campaign.findOne({
@@ -1044,8 +972,4 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
   voucher.end_date = campaign.end_date;
   await voucher.save();
   return voucher;
-};
-
-module.exports.getOwnedVenues = async (ownerId) => {
-  return facilityService.getAllVenueByOwnerId(ownerId);
 };

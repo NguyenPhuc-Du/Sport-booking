@@ -1,0 +1,178 @@
+erDiagram
+  users ||--o{ venues : owns
+  users ||--o{ campaigns : owns
+  users ||--o{ vouchers : owns
+  users ||--o{ bookings : books
+  users ||--o{ reviews : writes
+  users ||--o{ sales : creates
+  users ||--o{ suppliers : owns
+  users ||--o{ payouts : receives
+  users ||--o{ payment_transactions : pays
+  users ||--o{ ledger_entries : ledger
+  users ||--o| owner_commission_rates : rate
+  users ||--o{ commission_settings : setting
+  users ||--o| user_roles : has_role
+
+  roles ||--o{ user_roles : assigns
+  roles ||--o{ role_permissions : grants
+  permissions ||--o{ role_permissions : allowed
+
+  venues ||--o{ courts : has
+  venues ||--o{ drinks : sells
+  venues ||--o{ bookings : hosts
+  venues ||--o{ reviews : reviewed
+  venues ||--o{ sales : walkin
+  venues ||--o{ stock_receipts : receives_stock
+  venues ||--o{ campaigns : campaign
+  venues ||--o{ vouchers : voucher
+
+  court_types ||--o{ courts : type
+  courts ||--o{ priceRules : priced
+  courts ||--o{ bookings : reserved
+
+  campaigns ||--o{ vouchers : contains
+  vouchers }o--o{ drinks : product_ids
+
+  bookings ||--o{ payment_transactions : paid_by
+  bookings ||--o{ sales : linked
+  bookings ||--o| reviews : one_review
+
+  drinks ||--o{ sales : in_sale
+  suppliers ||--o{ stock_receipts : supplies
+  payouts ||--o{ ledger_entries : settles
+
+  users {
+    ObjectId _id PK
+    string email UK
+    string phone UK
+    string role
+    string status
+  }
+  venues {
+    ObjectId _id PK
+    ObjectId owner_id FK
+    string name
+    string address
+    string status
+  }
+  courts {
+    ObjectId _id PK
+    ObjectId venue_id FK
+    ObjectId court_type_id FK
+    string name
+    string status
+  }
+  court_types {
+    ObjectId _id PK
+    string name UK
+  }
+  priceRules {
+    ObjectId _id PK
+    ObjectId court FK
+    string dayType
+    number pricePerHour
+  }
+  campaigns {
+    ObjectId _id PK
+    ObjectId owner_id FK
+    ObjectId venue_id FK
+    string name
+    string status
+  }
+  vouchers {
+    ObjectId _id PK
+    ObjectId campaign_id FK
+    ObjectId owner_id FK
+    string code "UK per owner"
+    string apply_scope
+    number discount_value
+  }
+  bookings {
+    ObjectId _id PK
+    ObjectId userId FK
+    string code UK
+    ObjectId facilityId FK
+    ObjectId courtId FK
+    number amount
+    string status
+  }
+  drinks {
+    ObjectId _id PK
+    ObjectId venueId FK
+    string name
+    number price
+    number stock
+  }
+  sales {
+    ObjectId _id PK
+    string code UK
+    ObjectId venueId FK
+    number amount
+  }
+  reviews {
+    ObjectId _id PK
+    ObjectId userId FK
+    string bookingCode UK
+    ObjectId facilityId FK
+    number rating
+  }
+  payment_transactions {
+    ObjectId _id PK
+    string txnRef UK
+    ObjectId bookingId FK
+    string status
+  }
+  ledger_entries {
+    ObjectId _id PK
+    string code UK
+    ObjectId owner_id FK
+    ObjectId payout_id FK
+    number amount
+  }
+  payouts {
+    ObjectId _id PK
+    string code UK
+    ObjectId ownerId FK
+    number netPayout
+  }
+  suppliers {
+    ObjectId _id PK
+    ObjectId ownerId FK
+    string name
+  }
+  stock_receipts {
+    ObjectId _id PK
+    string code UK
+    ObjectId venueId FK
+    ObjectId supplierId FK
+  }
+  roles {
+    ObjectId _id PK
+    string code UK
+  }
+  permissions {
+    ObjectId _id PK
+    string code UK
+  }
+  user_roles {
+    ObjectId user_id FK
+    ObjectId role_id FK
+  }
+  role_permissions {
+    ObjectId role_id FK
+    ObjectId permission_id FK
+  }
+  owner_commission_rates {
+    ObjectId user_id FK
+    number commissionRate
+  }
+  commission_settings {
+    string scope
+    ObjectId owner_id FK
+    ObjectId facility_id FK
+    number rate
+  }
+  platform_settings {
+    string key UK
+    number commissionRate
+  }

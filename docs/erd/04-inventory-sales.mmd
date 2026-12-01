@@ -1,0 +1,75 @@
+erDiagram
+  users ||--o{ suppliers : ownerId
+  venues ||--o{ drinks : venueId
+  venues ||--o{ sales : venueId
+  venues ||--o{ stock_receipts : venueId
+  suppliers ||--o{ stock_receipts : supplierId
+  bookings ||--o{ sales : bookingId
+  users ||--o{ sales : createdBy
+  users ||--o{ stock_receipts : createdBy
+  sales ||--o{ sale_items : sale_id
+  drinks ||--o{ sale_items : drinkId
+  stock_receipts ||--o{ stock_receipt_items : stock_receipt_id
+  drinks ||--o{ stock_receipt_items : drinkId
+
+  drinks {
+    ObjectId _id PK
+    ObjectId venueId FK
+    string name
+    string image
+    number price
+    number costPrice
+    number stock
+    string supplier
+    string status
+  }
+  suppliers {
+    ObjectId _id PK
+    ObjectId ownerId FK
+    string name
+    string phone
+    string address
+    string note
+    string status
+  }
+  sales {
+    ObjectId _id PK
+    string code UK
+    ObjectId venueId FK
+    ObjectId bookingId FK
+    string guestName
+    string guestPhone
+    number subtotal
+    number discount
+    string voucherCode
+    number amount
+    string paymentMethod
+    string status
+    ObjectId createdBy FK
+  }
+  sale_items {
+    ObjectId sale_id FK
+    ObjectId drinkId FK
+    string name
+    number price
+    number qty
+    number lineTotal
+  }
+  stock_receipts {
+    ObjectId _id PK
+    string code UK
+    ObjectId venueId FK
+    ObjectId supplierId FK
+    string supplierName
+    number amount
+    string status
+    ObjectId createdBy FK
+  }
+  stock_receipt_items {
+    ObjectId stock_receipt_id FK
+    ObjectId drinkId FK
+    string name
+    number costPrice
+    number qty
+    number lineTotal
+  }

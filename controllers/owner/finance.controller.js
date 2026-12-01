@@ -237,16 +237,12 @@ module.exports.create = async (req, res) => {
     req.flash("error", "Vui lòng chọn chương trình trước khi tạo voucher");
     return res.redirect(`${PREFIX}/finance`);
   }
-  const [drinks, courts] = await Promise.all([
-    finance.listDrinksByVenues(campaign.venue_ids),
-    finance.listCourtsForCampaign(campaign, userId),
-  ]);
+  const courts = await finance.listCourtsForCampaign(campaign, userId);
   res.render("owner/pages/finance/create", {
     pageTitle: "Tạo Voucher",
     activeMenu: "finance",
     campaign,
     ownerId: userId,
-    drinks,
     courts,
   });
 };
@@ -292,22 +288,14 @@ module.exports.edit = async (req, res) => {
     return res.redirect(`${PREFIX}/finance`);
   }
   const campaign = await finance.findCampaignById(voucher.campaign_id, userId);
-  const venueIdsForDrinks =
-    campaign && campaign.venue_ids && campaign.venue_ids.length
-      ? campaign.venue_ids
-      : voucher.venue_ids;
-  const [drinks, courts] = await Promise.all([
-    finance.listDrinksByVenues(venueIdsForDrinks),
-    campaign
-      ? finance.listCourtsForCampaign(campaign, userId)
-      : Promise.resolve([]),
-  ]);
+  const courts = campaign
+    ? await finance.listCourtsForCampaign(campaign, userId)
+    : [];
   res.render("owner/pages/finance/edit", {
     pageTitle: "Sửa voucher",
     activeMenu: "finance",
     voucher,
     campaign,
-    drinks,
     courts,
   });
 };
