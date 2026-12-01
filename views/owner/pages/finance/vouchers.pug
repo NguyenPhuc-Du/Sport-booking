@@ -28,9 +28,6 @@ block main
         a.vc-btn.vc-btn-sm(href=`${prefixAdmin}/finance` style="background:#fff;color:#0f172a;border:1px solid #e2e8f0;box-shadow:none")
           i.bi.bi-arrow-left
           | Chương trình
-        a.vc-btn.vc-btn-sm(href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers/create`)
-          i.bi.bi-plus-lg
-          | Tạo voucher mới
 
     //- ===== BỘ LỌC & TÌM KIẾM VOUCHER =====
     form.vc-filter-card(method="GET" action=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers`)
@@ -218,7 +215,7 @@ block main
                       span.vc-discount #{item.display_value}
                     else
                       span.vc-discount #{item.discount_value}%
-                      if item.discount_type === "percent" && item.discount_value < 100 && item.max_discount > 0
+                      if item.discount_type === "percent" && item.max_discount > 0
                         .sz-muted(style="font-size: 11px") Tối đa #{Number(item.max_discount).toLocaleString('vi-VN')}đ
                   td.vc-usage
                     if item.apply_scope === "account"
@@ -365,7 +362,7 @@ block script
           item.discount_type === "fixed"
             ? item.display_value
             : `${item.discount_value}%` + (
-              item.discount_value < 100 && item.max_discount > 0
+              item.max_discount > 0
                 ? ` (tối đa ${Number(item.max_discount).toLocaleString("vi-VN")}đ)`
                 : ""
             );

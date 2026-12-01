@@ -209,7 +209,6 @@
     <string name="register_submit">Create account</string>
     <string name="register_submitting">Creating account…</string>
     <string name="register_have_account">Already have an account? Sign in</string>
-    <string name="badge_featured">Featured</string>
     <string name="sport_football_mini">Mini football</string>
 
     <!-- Forgot Password Screen -->

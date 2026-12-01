@@ -241,7 +241,7 @@ block main
               value=voucher.max_discount
             )
             small#maxDiscountHint.sz-muted(style="display:none; margin-top:6px; font-size:12px")
-              | Giảm 100% — không cần giới hạn số tiền tối đa.
+              | Giảm cố định — không dùng mức giảm tối đa.
 
         .vc-field
           label.vc-label#quantityLabel(for="quantity")
@@ -323,26 +323,28 @@ block main
         var quantityHint = document.getElementById("quantityHint");
         var savedQuantity = quantity ? String(quantity.value || "100") : "100";
 
-        function lockMaxDiscount(locked, reason) {
+        function lockMaxDiscount(locked) {
           if (!maxDiscount) return;
           var field = document.getElementById("maxDiscountField");
+          var wasLocked = maxDiscount.disabled;
           maxDiscount.disabled = locked;
           if (locked) {
             maxDiscount.value = "0";
             maxDiscount.style.backgroundColor = "#f1f5f9";
             maxDiscount.style.cursor = "not-allowed";
-            // Giảm 100% / cố định: ẩn hẳn ô giảm tối đa
+            // Giảm cố định: ẩn ô giảm tối đa
             if (field) field.style.display = "none";
           } else {
             maxDiscount.style.backgroundColor = "";
             maxDiscount.style.cursor = "";
-            if (maxDiscount.value === "0" || !maxDiscount.value) {
+            // Chỉ gán mặc định khi vừa chuyển từ giảm cố định sang %
+            if (wasLocked && (maxDiscount.value === "0" || !maxDiscount.value)) {
               maxDiscount.value = "50000";
             }
             if (field) field.style.display = "";
           }
           if (maxDiscountHint) {
-            maxDiscountHint.style.display = locked && reason === "percent100" ? "block" : "none";
+            maxDiscountHint.style.display = locked ? "block" : "none";
           }
         }
 
@@ -354,15 +356,15 @@ block main
             }
             discountValue.placeholder = "VD: 20000";
             discountValue.removeAttribute("max");
-            lockMaxDiscount(true, "fixed");
+            lockMaxDiscount(true);
           } else {
             if (discountValueLabel) {
               discountValueLabel.innerHTML = 'Tỷ lệ giảm (%) <span class="vc-req">*</span>';
             }
             discountValue.placeholder = "VD: 15";
             discountValue.setAttribute("max", "100");
-            var isFull = Number(discountValue.value) >= 100;
-            lockMaxDiscount(isFull, isFull ? "percent100" : "");
+            // % (kể cả 100%): vẫn cho nhập giảm tối đa để trần số tiền
+            lockMaxDiscount(false);
           }
         }
 

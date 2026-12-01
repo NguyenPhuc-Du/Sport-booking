@@ -299,9 +299,8 @@ function computeDiscount(voucher, base) {
     discount = voucher.discount_value;
   } else {
     discount = Math.round((base * voucher.discount_value) / 100);
-    // Chỉ áp trần khi max_discount > 0 và chưa giảm 100%
+    // Áp trần khi max_discount > 0 (kể cả voucher 100%)
     if (
-      Number(voucher.discount_value) < 100 &&
       voucher.max_discount != null &&
       Number(voucher.max_discount) > 0
     ) {

@@ -87,7 +87,7 @@ block main
             label.fv-label(for="openTime") Giờ mở cửa
             input#openTime.fv-input(
               type="time"
-              step="3600"
+              step="60"
               name="open_time"
               value=((venues.open_time || "").toString().slice(0, 5))
             )
@@ -95,7 +95,7 @@ block main
             label.fv-label(for="closeTime") Giờ đóng cửa
             input#closeTime.fv-input(
               type="time"
-              step="3600"
+              step="60"
               name="close_time"
               value=((venues.close_time || "").toString().slice(0, 5))
             )
@@ -108,22 +108,12 @@ block main
             venues.description
           ) #{venues.description}
 
-        .fv-field-row
-          .fv-field
-            label.fv-label(for="venueStatus") Trạng thái
-            .fv-select-wrap
-              select#venueStatus.fv-input.fv-select-field(name="status")
-                option(value="active" selected=(venues.status==="active")) Đang hoạt động
-                option(value="inactive" selected=(venues.status==="inactive")) Ngưng hoạt động
-          .fv-field.fv-field-check
-            label.fv-check
-              input#isFeatured(
-                type="checkbox"
-                name="is_featured"
-                value="true"
-                checked= venues.is_featured
-              )
-              span Đánh dấu nổi bật (Featured)
+        .fv-field
+          label.fv-label(for="venueStatus") Trạng thái
+          .fv-select-wrap
+            select#venueStatus.fv-input.fv-select-field(name="status")
+              option(value="active" selected=(venues.status==="active")) Đang hoạt động
+              option(value="inactive" selected=(venues.status==="inactive")) Ngưng hoạt động
 
         .fv-modal-foot
           a.fv-btn-cancel(href=`${prefixAdmin}/facilities/venues`) Hủy

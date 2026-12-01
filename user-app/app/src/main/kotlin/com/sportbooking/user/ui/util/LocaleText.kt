@@ -15,12 +15,7 @@ fun localizedSportLabel(id: String, fallback: String): String {
 @Composable
 fun localizedBadge(badge: String?): String? {
     if (badge.isNullOrBlank()) return null
-    val key = normalizeKey(badge)
-    return when {
-        key == "featured" || key == "noi bat" || key.contains("noi bat") ->
-            stringResource(R.string.badge_featured)
-        else -> badge
-    }
+    return badge
 }
 
 @StringRes

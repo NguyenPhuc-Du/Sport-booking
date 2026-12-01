@@ -71,11 +71,8 @@ function validateVoucher(req, res, next, isEdit = false) {
     req.body.quantity = "1";
   }
 
-  // Giảm 100% hoặc giảm cố định: không dùng trần giảm tối đa
-  if (
-    discount_type === "fixed" ||
-    (discount_type === "percent" && discountVal >= 100)
-  ) {
+  // Giảm cố định: không dùng trần giảm tối đa (% kể cả 100% vẫn dùng được)
+  if (discount_type === "fixed") {
     req.body.max_discount = "0";
   }
 

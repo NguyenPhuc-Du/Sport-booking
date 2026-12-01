@@ -146,8 +146,8 @@ fun Voucher.computeDiscount(base: Long): Long {
         discountValue
     } else {
         var pct = round((base * discountValue) / 100.0).toLong()
-        // 100%: không áp trần max_discount
-        if (discountValue < 100L && maxDiscount > 0L) {
+        // Áp trần max_discount kể cả voucher 100%
+        if (maxDiscount > 0L) {
             pct = minOf(pct, maxDiscount)
         }
         pct

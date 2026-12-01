@@ -36,6 +36,16 @@ module.exports.getAllVenueByOwnerId = async (id) => {
     return Venues.find({ deleted: false, owner_id: id }).lean();
   });
 };
+
+module.exports.getActiveVenuesByOwnerId = async (id) => {
+  return cache.remember(`owner:venues:active:${id}`, TTL, () => {
+    return Venues.find({
+      deleted: false,
+      owner_id: id,
+      status: "active",
+    }).lean();
+  });
+};
 module.exports.createOwner = async (body) => {
   const venues = new Venues(normalizeVenueHours(body));
   await venues.save();

@@ -39,10 +39,6 @@ const venueSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
-    is_featured: {
-      type: Boolean,
-      default: false,
-    },
     deleted: {
       type: Boolean,
       default: false,
@@ -62,7 +58,7 @@ const venueSchema = new mongoose.Schema(
 );
 
 venueSchema.index({ owner_id: 1, deleted: 1, status: 1 });
-venueSchema.index({ deleted: 1, status: 1, is_featured: -1, created_at: -1 });
+venueSchema.index({ deleted: 1, status: 1, created_at: -1 });
 
 const Venue = mongoose.model("Venue", venueSchema, "venues");
 
