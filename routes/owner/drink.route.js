@@ -30,8 +30,8 @@ router.get("/receipts/export", receiptController.exportReceipts);
 router.get("/receipts/:id/pdf", receiptController.receiptPdf);
 router.get("/receipts/create", receiptController.create);
 router.post("/receipts/create", receiptValidate.createPost, receiptController.createPost);
-router.post("/receipts/import", upload.single("excelFile"), receiptController.importPost);
-router.post("/receipts/:id/cancel", receiptController.cancel);
+router.post("/receipts/import", upload.single("excelFile"), receiptValidate.importPost, receiptController.importPost);
+router.post("/receipts/:id/cancel", receiptValidate.cancel, receiptController.cancel);
 
 router.get("/sales", controller.sales);
 router.get("/sales/export", controller.exportSales);

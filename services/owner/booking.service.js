@@ -1,13 +1,10 @@
-const mongoose = require("mongoose");
 const Booking = require("../../models/booking.model");
-const Court = require("../../models/court.model");
 const PriceRule = require("../../models/price-rule.model");
 const User = require("../../models/user.model");
 const facilityService = require("./facility.service");
-const { nowInVietnam, expireStablePending, quotePrice } = require("../app/slot.service");
+const { nowInVietnam, expireStablePending } = require("../app/slot.service");
 const {
-  advanceDateMax, listUsableVouchers, assertVoucherScopes,
-  pickBillVoucher, consumeVoucherUses, releaseVoucherUses,
+  advanceDateMax, listUsableVouchers, consumeVoucherUses, releaseVoucherUses,
 } = require("./walkin-voucher.service");
 const cache = require("../../helpers/memory-cache");
 const ledger = require("../admin/ledger.service");
@@ -78,9 +75,6 @@ function fail(message) {
   const error = new Error(message);
   error.status = 400;
   return error;
-}
-function need(ok, message) {
-  if (!ok) throw fail(message);
 }
 function customerOf(booking) {
   const user = booking.userId && typeof booking.userId === "object" ? booking.userId : {};
@@ -539,25 +533,9 @@ async function findOwnedByCode(ownerId, code) {
   return booking;
 }
 
-function minutes(hhmm) {
-  const [hour, minute] = String(hhmm || "0:0").split(":").map(Number);
-  return hour * 60 + minute;
-}
 function dayTypeOf(date) {
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();
   return day === 0 || day === 6 ? "weekend" : "weekday";
-}
-function quoteRange(rules, timeStart, timeEnd) {
-  const start = minutes(timeStart);
-  const end = minutes(timeEnd);
-  if (!(end > start)) return null;
-  let total = 0;
-  for (let at = start; at < end; at += 60) {
-    const rule = rules.find((item) => at >= minutes(item.timeStart) && at < minutes(item.timeEnd));
-    if (!rule) return null;
-    total += Number(rule.pricePerHour) || 0;
-  }
-  return total;
 }
 function loadRules(key, dayType, filter, fields) {
   return cache.remember(key, PRICE_TTL, () => PriceRule.find({
@@ -589,80 +567,6 @@ function listWalkInVouchers(ownerId) {
   return venuesOf(ownerId).then((venues) => listUsableVouchers(venueIds(venues)));
 }
 
-function readClock(value, kind) {
-  const match = String(value || "").trim().match(/^(\d{2}):(\d{2})/);
-  const clock = match ? `${match[1]}:${match[2]}` : "";
-  if (kind === "start") {
-    need(/^(0[6-9]|1\d|2[01]):00$/.test(clock), "Giờ bắt đầu không hợp lệ");
-  } else {
-    need(/^(0[7-9]|1\d|2[0-2]):00$/.test(clock), "Giờ kết thúc không hợp lệ");
-  }
-  return clock;
-}
-
-function readSlot(raw, limits) {
-  const courtId = String((raw && (raw.court || raw.courtId)) || "").trim();
-  need(mongoose.Types.ObjectId.isValid(courtId), "Vui lòng chọn sân");
-  const timeStart = readClock(raw && raw.timeStart, "start");
-  const timeEnd = readClock(raw && raw.timeEnd, "end");
-  need(timeEnd > timeStart, "Giờ kết thúc phải sau giờ bắt đầu");
-  if (timeStart < limits.startMin) {
-    throw fail(`Khung ${timeStart} đã qua giờ. Chỉ được đặt từ ${limits.startMin} trở đi`);
-  }
-  return { courtId, timeStart, timeEnd, voucherCode: String((raw && raw.voucherCode) || "").trim().toUpperCase() };
-}
-
-function readWalkIn(body) {
-  const posted = String(body.date || "");
-  const { date, dateMax } = resolveDate(posted);
-  if (posted !== date) {
-    const iso = isoDate(posted);
-    if (iso && posted > dateMax) throw fail("Chỉ được đặt trước trong vòng 1 tháng");
-    if (iso && posted < date) throw fail("Không thể đặt sân trong quá khứ");
-    throw fail("Ngày đặt không hợp lệ");
-  }
-  const limits = walkInLimits(date);
-  if (!limits.allowed) throw fail(limits.reason);
-
-  let rawSlots = null;
-  if (body.slots != null && String(body.slots).trim() !== "") {
-    try {
-      rawSlots = typeof body.slots === "string" ? JSON.parse(body.slots) : body.slots;
-    } catch (error) {
-      throw fail("Danh sách sân không hợp lệ");
-    }
-    need(Array.isArray(rawSlots) && rawSlots.length, "Vui lòng chọn ít nhất một sân");
-  } else {
-    rawSlots = [{ court: body.court, timeStart: body.timeStart, timeEnd: body.timeEnd }];
-  }
-  need(rawSlots.length <= 20, "Mỗi lần chỉ đặt tối đa 20 sân");
-  const slots = rawSlots.map((slot) => readSlot(slot, limits));
-  const seen = new Set();
-  slots.forEach((slot) => {
-    need(!seen.has(slot.courtId), "Mỗi sân chỉ đặt một khoảng giờ trong cùng một lần");
-    seen.add(slot.courtId);
-  });
-
-  const customer = String(body.customer || "").trim();
-  const phone = String(body.phone || "").replace(/\D/g, "");
-  need(customer, "Vui lòng nhập tên khách");
-  need(/^0\d{9}$/.test(phone), "Số điện thoại phải gồm 10 số và bắt đầu bằng 0");
-  const slotCodes = slots.map((slot) => slot.voucherCode).filter(Boolean);
-  const voucherCodes = slotCodes.length
-    ? [...new Set(slotCodes)]
-    : [...new Set(
-      ["voucherCourt", "voucherOrder"]
-        .map((field) => String(body[field] || "").trim().toUpperCase())
-        .filter(Boolean),
-    )];
-  return {
-    slots, date, customer, phone,
-    paymentMethod: body.paymentMethod === "cash" ? "cash" : "vnpay",
-    voucherCodes,
-    perSlotVouchers: slotCodes.length > 0,
-  };
-}
-
 function bookingCode(index) {
   return `SPZ${Date.now()}${String(index).padStart(2, "0")}`;
 }
@@ -679,107 +583,12 @@ function splitDiscount(prices, discount) {
   });
 }
 
-async function createWalkIn(ownerId, body) {
-  const input = readWalkIn(body);
-  const venues = await venuesOf(ownerId);
-  const ownedVenueIds = venueIds(venues);
-  await assertVoucherScopes(
-    input.voucherCodes,
-    ["court", "order"],
-    "Đặt sân tại quầy chỉ áp dụng voucher tiền sân hoặc hoá đơn",
-  );
-
-  const user = await User.findOne({ phone: input.phone }).select("_id").lean();
-  const dayType = dayTypeOf(input.date);
-  await expireStablePending();
-
-  const prepared = [];
-  for (const slot of input.slots) {
-    const court = await Court.findOne({
-      _id: slot.courtId,
-      venue_id: { $in: ownedVenueIds },
-      deleted: { $ne: true },
-      status: "active",
-    }).lean();
-    need(court, "Sân không tồn tại hoặc đang bảo trì");
-
-    const courtPrice = quoteRange(
-      await loadRules(`price:${court._id}:${dayType}`, dayType, { court: court._id }, "timeStart timeEnd pricePerHour"),
-      slot.timeStart,
-      slot.timeEnd,
-    );
-    need(courtPrice != null, `Sân ${court.name} chưa có bảng giá cho khung giờ đã chọn`);
-
-    const overlap = await Booking.findOne({
-      status: { $in: ACTIVE },
-      $or: [
-        {
-          courtId: court._id,
-          date: input.date,
-          timeStart: { $lt: slot.timeEnd },
-          timeEnd: { $gt: slot.timeStart },
-        },
-        {
-          items: {
-            $elemMatch: {
-              courtId: court._id,
-              date: input.date,
-              timeStart: { $lt: slot.timeEnd },
-              timeEnd: { $gt: slot.timeStart },
-            },
-          },
-        },
-      ],
-    }).select("_id").lean();
-    need(!overlap, `Sân ${court.name} đã có người đặt trong khung giờ này`);
-
-    const venue = venues.find((item) => String(item._id) === String(court.venue_id));
-    const window = venueWindow(venue);
-    need(
-      slot.timeStart >= window.openTime && slot.timeEnd <= window.closeTime,
-      `Sân ${court.name} chỉ đặt trong giờ mở cửa ${window.openTime}–${window.closeTime}`,
-    );
-    prepared.push({ slot, court, venue, courtPrice });
-  }
-
-  const contexts = prepared.map((item) => ({
-    venueId: item.court.venue_id,
-    courtId: item.court._id,
-    date: input.date,
-    timeStart: item.slot.timeStart,
-    amount: item.courtPrice,
-  }));
-  const total = prepared.reduce((sum, item) => sum + item.courtPrice, 0);
-  const picked = await pickBillVoucher(input.voucherCodes, contexts);
-  let discount = 0;
-  let voucherCode = "";
-  let voucherCodes = [];
-  if (picked) {
-    const quote = await quotePrice({
-      courtPrice: total,
-      drinks: [],
-      drinkTotal: 0,
-      date: input.date,
-      timeStart: picked.match.timeStart,
-      venueId: picked.match.venueId,
-      venueIds: [...new Set(contexts.map((row) => row.venueId).filter(Boolean))],
-      courtId: picked.match.courtId,
-      courtIds: contexts.map((row) => row.courtId),
-      slotHints: contexts.map((row) => ({
-        date: row.date,
-        timeStart: row.timeStart,
-        courtId: row.courtId,
-        courtPrice: row.amount,
-      })),
-      userId: user ? user._id : null,
-      voucherCodes: picked.codes || [picked.voucher.code],
-    });
-    discount = Number(quote.discount) || 0;
-    voucherCode = quote.voucherCode || (picked.codes || []).join(",") || picked.voucher.code;
-    voucherCodes = quote.voucherCodes || picked.codes || [picked.voucher.code];
-  }
-  const shares = splitDiscount(prepared.map((item) => item.courtPrice), discount);
+async function createWalkIn(ownerId, input) {
+  const prepared = input.prepared || [];
+  const shares = splitDiscount(prepared.map((item) => item.courtPrice), input.discount);
   const billCode = prepared.length > 1 ? `SPB${Date.now()}` : "";
+  const voucherCode = input.voucherCode || "";
+  const voucherCodes = input.voucherCodes || [];
 
   const created = [];
   const consumed = [];
@@ -791,7 +600,7 @@ async function createWalkIn(ownerId, body) {
       consumed.push(
         ...await consumeVoucherUses(
           voucherCodes,
-          user ? user._id : null,
+          input.userId || null,
           voucherVenueIds,
         ),
       );
@@ -799,7 +608,7 @@ async function createWalkIn(ownerId, body) {
     for (let index = 0; index < prepared.length; index += 1) {
       const item = prepared[index];
       const booking = await Booking.create({
-        ...(user ? { userId: user._id } : {}),
+        ...(input.userId ? { userId: input.userId } : {}),
         guestName: input.customer,
         guestPhone: input.phone,
         code: bookingCode(index),
@@ -852,19 +661,8 @@ async function checkIn(ownerId, code) {
     code,
     facilityId: { $in: ids },
     status: { $in: ["pending_payment", "upcoming"] },
-  }).lean();
+  }).select("_id").lean();
   if (!booking) return { matchedCount: 0, modifiedCount: 0 };
-
-  const now = nowInVietnam();
-  const startTime = String(booking.timeStart || "00:00").slice(0, 5);
-  if (
-    booking.date > now.date ||
-    (booking.date === now.date && startTime > now.time)
-  ) {
-    throw fail(
-      `Chưa tới thời gian của lịch đặt (${startTime} ngày ${labelDate(booking.date)}), chưa thể Check-in`,
-    );
-  }
 
   const result = await Booking.updateOne(
     { _id: booking._id, status: { $in: ["pending_payment", "upcoming"] } },

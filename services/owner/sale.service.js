@@ -63,7 +63,7 @@ module.exports.createWalkInSale = async (ownerId, body) => {
 
     const voucherCodes = String(body.voucherCode || "")
       .split(",")
-      .map((c) => c.trim().toUpperCase())
+      .map((code) => code.trim().toUpperCase())
       .filter(Boolean);
     if (voucherCodes.length) {
       consumedVouchers = await consumeVoucherUses(

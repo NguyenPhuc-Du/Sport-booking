@@ -114,16 +114,8 @@ module.exports.createPost = async (req, res) => {
 };
 
 module.exports.importPost = async (req, res) => {
-  if (!req.file || !req.file.buffer) {
-    req.flash("error", "Chọn file Excel (.xlsx) để nhập");
-    return res.redirect(receiptsPath());
-  }
   try {
-    const receipt = await receiptService.importReceiptFromExcel(
-      res.locals.user.id,
-      req.body,
-      req.file.buffer,
-    );
+    const receipt = await receiptService.createReceipt(res.locals.user.id, req.body);
     req.flash("success", `Đã nhập kho phiếu ${receipt.code} từ Excel (${receipt.items.length} dòng)`);
   } catch (error) {
     req.flash("error", error.message || "Nhập Excel thất bại");
