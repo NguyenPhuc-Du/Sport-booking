@@ -6,7 +6,7 @@ const { formatVnd, formatDateTime, formatIsoDate, shortenCode } = require("./pre
 const { parseBoundaryDate } = require("../../helpers/format");
 const { escapeRegex, applyRange } = require("../../helpers/query-filter");
 const { buildCondition, combineConditions } = require("./advanced-search");
-const { remember, SESSION_TTL_MS } = require("./admin-cache");
+const { remember, getCachedAt, SESSION_TTL_MS } = require("./admin-cache");
 
 const PAYMENT_FIELDS = {
   amount: "so",
@@ -98,7 +98,49 @@ function preserveFilterParams(query) {
   };
 }
 
+function paymentListKey(query) {
+  const raw = {
+    q: String(query.q || "").trim().toLowerCase(),
+    from: query.from || "",
+    to: query.to || "",
+    page: String(query.page || ""),
+    pageSize: String(query.pageSize || ""),
+    owner: String(query.owner || ""),
+    hinhThuc: query.hinhThuc || "",
+    soTu: String(query.soTu || "").replace(/\D/g, ""),
+    soDen: String(query.soDen || "").replace(/\D/g, ""),
+    sort: query.sort === "amount" ? "amount" : "time",
+    dir: query.dir === "asc" ? "asc" : "desc",
+    t1: query.t1 || "",
+    o1: query.o1 || "",
+    v1: query.v1 || "",
+    t2: query.t2 || "",
+    o2: query.o2 || "",
+    v2: query.v2 || "",
+    l2: query.l2 || "",
+  };
+  return `payments:${Object.keys(raw).sort().map((key) => `${key}=${raw[key]}`).join("&")}`;
+}
+
 async function listPayments(query) {
+  // ĐƯỜNG ĐI DỮ LIỆU: nút Tìm kiếm -> controller -> remember -> Mongo ledger + user.
+  const force = String(query.refresh || "") === "1";
+  const key = paymentListKey(query);
+  const data = await remember(key, SESSION_TTL_MS, () => loadPaymentList(query), force);
+  const storedAt = getCachedAt(key);
+  return {
+    ...data,
+    fetchedAt: storedAt
+      ? new Date(storedAt).toLocaleTimeString("vi-VN", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Asia/Ho_Chi_Minh",
+        })
+      : "",
+  };
+}
+
+async function loadPaymentList(query) {
   const q = String(query.q || "").trim();
   const matchedUsers = q
     ? await User.find({ fullName: new RegExp(escapeRegex(q), "i"), deleted_at: null })
@@ -109,6 +151,7 @@ async function listPayments(query) {
   const filter = filterOf(query, matchedUsers.map((item) => item._id));
   const sortField = query.sort === "amount" ? "amount" : "created_at";
   const sortDir = query.dir === "asc" ? 1 : -1;
+  // >>> TRUY VẤN CHẠY Ở ĐÂY: đếm + lấy trang sổ cái, cộng tổng, lấy tên chủ sân.
   const [data, summary, owner] = await Promise.all([
     paginateModel({
       model: Ledger,

@@ -185,6 +185,7 @@ async function list(query, forcedRole) {
     ? query.ids.map(String).sort().join(".")
     : String(query.ids || "");
   const parsed = await buildUserFilter(query, forcedRole);
+  // >>> TRUY VẤN CHẠY Ở ĐÂY: danh sách tài khoản, qua bộ nhớ tạm rồi tới Mongo users.
   const data = await remember(
     `users:${query.path || ""}:${parsed.roleCode}:${parsed.status}:${parsed.ky}:${parsed.q}:${query.page}:${query.pageSize}:${sortField}:${dir}:${idKey}:${parsed.tim.t1}:${parsed.tim.o1}:${parsed.tim.v1}:${parsed.tim.t2}:${parsed.tim.o2}:${parsed.tim.v2}:${parsed.tim.l2}`,
     SESSION_TTL_MS,

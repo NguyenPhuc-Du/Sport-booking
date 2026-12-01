@@ -43,6 +43,7 @@ const login = asyncHandler(async (req, res) => {
 });
 
 const logout = asyncHandler(async (req, res) => {
+  require("../../services/admin/admin-cache").clearCache();
   const options = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

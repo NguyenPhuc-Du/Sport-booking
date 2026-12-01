@@ -65,6 +65,7 @@
   });
 
   form.addEventListener("submit", (event) => {
+    if (event.defaultPrevented) return;
     const a = iso(fromHien.value);
     const b = iso(toHien.value);
     const tu = so(form.soTu.value);
