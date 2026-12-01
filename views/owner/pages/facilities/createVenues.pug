@@ -2,6 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 block head
   +alert-success(5000)
+  +alert-error(5000)
   link(rel="stylesheet" href="/admin/css/facilities.css")
 
 block main
@@ -16,12 +17,11 @@ block main
         id="form-create-product"
         method="POST"
         enctype="multipart/form-data")
-        .fv-field
-            input#closeTime.fv-input.d-none(
-              type="text"
-              name="owner_id"
-              value=userId
-            )
+        input#venueOwnerId(
+          type="hidden"
+          name="owner_id"
+          value=userId
+        )
         .fv-field
           label.fv-label(for="venueName")
             | Tên cơ sở
@@ -29,6 +29,8 @@ block main
           input#venueName.fv-input(
             type="text"
             name="name"
+            required
+            placeholder="VD: Sân Pickleball Quận 1"
           )
 
         .fv-field
@@ -38,6 +40,8 @@ block main
           input#venueAddress.fv-input(
             type="text"
             name="address"
+            required
+            placeholder="Số nhà, đường..."
           )
 
         .fv-field-row
@@ -46,7 +50,7 @@ block main
               | Tỉnh / Thành phố
               span.fv-req *
             .fv-select-wrap
-              select#venueCity.fv-input.fv-select-field(name="city")
+              select#venueCity.fv-input.fv-select-field(name="city" required)
                 option(value="") -- Chọn tỉnh / thành phố --
           .fv-field
             label.fv-label(for="venueWard")
@@ -55,6 +59,7 @@ block main
             .fv-select-wrap
               select#venueWard.fv-input.fv-select-field(
                 name="district"
+                required
                 disabled
               )
                 option(value="") -- Chọn phường / xã --
@@ -114,3 +119,13 @@ block main
 block script
   script(src="/admin/js/vn-address.js")
   script(src="/js/script.js")
+  script.
+    (function () {
+      var form = document.getElementById("form-create-product");
+      var ward = document.getElementById("venueWard");
+      if (!form) return;
+      form.addEventListener("submit", function () {
+        // disabled không gửi lên server — bật lại trước khi submit
+        if (ward) ward.disabled = false;
+      });
+    })();

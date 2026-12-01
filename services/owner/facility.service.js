@@ -33,7 +33,9 @@ function normalizeVenueHours(body = {}) {
 
 module.exports.getAllVenueByOwnerId = async (id) => {
   return cache.remember(`owner:venues:${id}`, TTL, () => {
-    return Venues.find({ deleted: false, owner_id: id }).lean();
+    return Venues.find({ deleted: false, owner_id: id })
+      .sort({ created_at: -1 })
+      .lean();
   });
 };
 
@@ -46,8 +48,36 @@ module.exports.getActiveVenuesByOwnerId = async (id) => {
     }).lean();
   });
 };
+function requireVenueFields(body = {}) {
+  const name = String(body.name || "").trim();
+  const address = String(body.address || "").trim();
+  const city = String(body.city || "").trim();
+  const district = String(body.district || "").trim();
+  if (!name) {
+    const err = new Error("Vui lòng nhập tên cơ sở");
+    err.status = 400;
+    throw err;
+  }
+  if (!address) {
+    const err = new Error("Vui lòng nhập địa chỉ cơ sở");
+    err.status = 400;
+    throw err;
+  }
+  if (!city) {
+    const err = new Error("Vui lòng chọn tỉnh / thành phố");
+    err.status = 400;
+    throw err;
+  }
+  if (!district) {
+    const err = new Error("Vui lòng chọn phường / xã");
+    err.status = 400;
+    throw err;
+  }
+  return { ...body, name, address, city, district };
+}
+
 module.exports.createOwner = async (body) => {
-  const venues = new Venues(normalizeVenueHours(body));
+  const venues = new Venues(normalizeVenueHours(requireVenueFields(body)));
   await venues.save();
   cache.clearCatalog();
 };
