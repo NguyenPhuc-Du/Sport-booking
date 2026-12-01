@@ -44,6 +44,9 @@ block main
       h1 Giao dịch thanh toán
       p.ad-lead Theo dõi các khoản tiền khách đã thanh toán trên nền tảng và xuất biên lai đối soát.
     .ad-page-actions(style="display:flex;gap:8px;align-items:center;")
+      if fetchedAt
+        span.ad-lead(style="margin:0;") Cập nhật lúc #{fetchedAt}
+      a.ad-btn.is-ghost(href=bo({ refresh: "1" })) Làm mới
       -
         const excelUrl = bo({ page: "", pageSize: "" }).replace("/admin/payments", "/admin/payments/xuat-excel")
       a.ad-btn.is-ghost(href=excelUrl)

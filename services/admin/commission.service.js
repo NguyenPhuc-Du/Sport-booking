@@ -354,6 +354,7 @@ async function listPayouts(filter = {}) {
 async function page(query) {
   const period = periodOf(query, "weekly");
   const key = `hh:${period.fromInput}:${period.toInput}:${period.cycle}`;
+  // >>> TRUY VẤN CHẠY Ở ĐÂY: báo cáo kỳ, phiếu chi và cảnh báo, mỗi phần một khóa nhớ.
   const [rows, payouts, alerts] = await Promise.all([
     remember(key, SESSION_TTL_MS, () => report(period)),
     remember("hh:payouts", SESSION_TTL_MS, () => listPayouts()),

@@ -23,8 +23,18 @@
     input.addEventListener("compositionend", () => {
       input.dataset.composing = "";
     });
+    let lastSubmit = 0;
     form.addEventListener("submit", (event) => {
-      if (input.dataset.composing === "1") event.preventDefault();
+      if (input.dataset.composing === "1") {
+        event.preventDefault();
+        return;
+      }
+      const now = Date.now();
+      if (!hasChanges() || now - lastSubmit < 500) {
+        event.preventDefault();
+        return;
+      }
+      lastSubmit = now;
     }, true);
 
     function hasChanges() {
