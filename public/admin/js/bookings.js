@@ -339,7 +339,6 @@
       : Math.round((base * (Number(voucher.discountValue) || 0)) / 100);
     if (
       voucher.discountType !== "fixed" &&
-      Number(voucher.discountValue) < 100 &&
       voucher.maxDiscount != null &&
       Number(voucher.maxDiscount) > 0
     ) {

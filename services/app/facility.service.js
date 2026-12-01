@@ -61,8 +61,8 @@ async function loadHome({ sport = "all", q = "" } = {}) {
   }
 
   const venues = await Venue.find(filter)
-    .select("name address district city is_featured image_url")
-    .sort({ is_featured: -1, created_at: -1 })
+    .select("name address district city image_url")
+    .sort({ created_at: -1 })
     .lean();
   const venueIds = venues.map((v) => v._id);
   const [courts, typeNames, stats] = await Promise.all([
@@ -94,7 +94,7 @@ async function loadHome({ sport = "all", q = "" } = {}) {
       location: locationOf(v),
       rating: agg.avg,
       reviews: agg.count,
-      badge: v.is_featured ? "featured" : null,
+      badge: null,
       sports,
       sportIds,
       image: v.image_url || "",
@@ -141,7 +141,7 @@ async function loadDetail(id) {
     phone: v.phone || "",
     rating: ratingAvg,
     reviews: reviewCount,
-    badge: v.is_featured ? "featured" : null,
+    badge: null,
     description: v.description || "",
     sports,
     sportIds,
@@ -267,9 +267,7 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
         v.time_start && v.time_end
           ? `${v.time_start}-${v.time_end}`
           : "cả ngày";
-      const isFullPercent =
-        v.discount_type === "percent" && Number(v.discount_value) >= 100;
-      const effectiveMax = isFullPercent ? 0 : Number(v.max_discount) || 0;
+      const effectiveMax = Number(v.max_discount) || 0;
       const valueText =
         v.discount_type === "percent"
           ? `Giảm ${v.discount_value}%${effectiveMax > 0 ? ` tối đa ${effectiveMax.toLocaleString("vi-VN")}đ` : ""}`

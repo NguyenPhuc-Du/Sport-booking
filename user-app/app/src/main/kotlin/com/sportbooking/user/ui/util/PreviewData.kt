@@ -31,7 +31,7 @@ object PreviewData {
         location = "782 Sư Vạn Hạnh, Quận 10, TP.HCM",
         rating = 4.8,
         reviews = 142,
-        badge = "featured",
+        badge = null,
         sports = listOf("Cầu lông", "Tennis", "Pickleball"),
         sportIds = listOf("badminton", "tennis", "pickleball"),
         image = "https://images.unsplash.com/photo-1546519638-68e109498ffc",

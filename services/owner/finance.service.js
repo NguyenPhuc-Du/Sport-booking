@@ -850,7 +850,7 @@ module.exports.createVoucher = async (body, ownerId) => {
   // Account voucher: 1 lần/user; pool lớn để nhiều user đều nhận được 1 lượt
   const ACCOUNT_POOL = 100000;
   let maxDiscount = parseInt(body.max_discount, 10) || 0;
-  if (body.discount_type === "fixed" || (body.discount_type === "percent" && discountVal >= 100)) {
+  if (body.discount_type === "fixed") {
     maxDiscount = 0;
   }
   let quantity =
@@ -995,7 +995,7 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
 
   const ACCOUNT_POOL = 100000;
   let maxDiscount = parseInt(body.max_discount, 10) || 0;
-  if (body.discount_type === "fixed" || (body.discount_type === "percent" && discountVal >= 100)) {
+  if (body.discount_type === "fixed") {
     maxDiscount = 0;
   }
   let quantity =
