@@ -590,18 +590,12 @@ body.ad-body {
   font-size: 22px;
 }
 @media (max-width: 900px) {
-  .ad-icon-btn {
-    display: inline-flex;
-  }
   .ad-sider {
-    transform: translateX(-100%);
-  }
-  .ad-body.is-nav-open .ad-sider {
     transform: none;
   }
   .ad-main,
   .ad-body.is-collapsed .ad-main {
-    margin-left: 0;
+    margin-left: var(--ad-side);
   }
   .ad-stats {
     grid-template-columns: 1fr 1fr;
@@ -2246,6 +2240,9 @@ tr:focus-within .ad-copy,
   color: var(--ad-n-900);
   cursor: pointer;
 }
+.ad-header > button.ad-icon-btn[data-open-nav] {
+  display: none;
+}
 .ad-icon-btn:hover,
 .ad-icon-btn:focus-visible {
   border-color: var(--ad-line);
@@ -2784,6 +2781,9 @@ body.is-dang-loc .ad-list { opacity: .45; }
 }
 .ad-md-main .ad-table tbody tr {
   transition: background-color 0.15s ease;
+}
+.ad-md-main .ad-table tbody tr[data-href] {
+  cursor: pointer;
 }
 .ad-md-main .ad-table tbody tr.is-chon td {
   background: var(--ad-green-soft);

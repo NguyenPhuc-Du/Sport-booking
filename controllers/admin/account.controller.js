@@ -11,6 +11,13 @@ function formatError(error, fallback = "Không lưu được. Thử lại.") {
   return error instanceof ServiceError ? error.message : fallback;
 }
 
+function adminReturnUrl(req) {
+  const next = String(req.body.next || "");
+  if (next === "/admin/admins" || next.startsWith("/admin/admins?")) return next;
+  if (req.params.id) return `/admin/admins?chon=${req.params.id}`;
+  return "/admin/admins";
+}
+
 function resolveReturnUrl(req) {
   const next = String(req.body.next || "");
   const basePath = `/admin/accounts/${req.params.loai}`;
@@ -188,6 +195,11 @@ const admins = asyncHandler(async (req, res) => {
     userService.listAdmins(req.query),
     userService.rolesActorMayAssign(req.user._id),
   ]);
+  const users = data.users || [];
+  let chon = String(req.query.chon || "");
+  if (!users.some((item) => String(item._id) === chon)) {
+    chon = users.length ? String(users[0]._id) : "";
+  }
   res.render("admin/pages/platform/accounts", {
     pageTitle: "Quản trị viên & Phân quyền",
     title: "Quản trị viên & Phân quyền",
@@ -197,6 +209,7 @@ const admins = asyncHandler(async (req, res) => {
       (item) => !["OWNER", "USER"].includes(item.code),
     ),
     ...data,
+    chon,
   });
 });
 
@@ -225,7 +238,7 @@ const updateAdmin = runAccountAction(
   },
   {
     success: "Đã cập nhật thông tin quản trị viên",
-    redirectTo: "/admin/admins",
+    redirectTo: adminReturnUrl,
   },
 );
 
@@ -236,7 +249,7 @@ const changeAdminRole = runAccountAction(
   },
   {
     success: "Đã cập nhật vai trò phân quyền cho quản trị viên",
-    redirectTo: "/admin/admins",
+    redirectTo: adminReturnUrl,
   },
 );
 
@@ -247,7 +260,7 @@ const toggleAdminStatus = runAccountAction(
       req.body.status === "inactive"
         ? "Đã khóa tài khoản quản trị viên"
         : "Đã mở khóa tài khoản quản trị viên",
-    redirectTo: "/admin/admins",
+    redirectTo: adminReturnUrl,
   },
 );
 
@@ -255,7 +268,7 @@ const resetAdminPassword = runAccountAction(
   (req) => userService.resetPassword(req.user._id, req.params.id, req.body.password, { ip: req.ip }),
   {
     success: "Đã đặt lại mật khẩu cho quản trị viên",
-    redirectTo: "/admin/admins",
+    redirectTo: adminReturnUrl,
   },
 );
 
@@ -264,7 +277,7 @@ const removeAdmin = runAccountAction(
   {
     success: "Đã xóa quản trị viên",
     errorFallback: "Không xóa được",
-    redirectTo: "/admin/admins",
+    redirectTo: adminReturnUrl,
   },
 );
 

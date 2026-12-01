@@ -65,12 +65,14 @@ block main
         })
       })
     })
+    const superAdmin = typeof can === "function" && can("system:override")
+    const lockedSystem = !!role.is_system && !(superAdmin && role.code !== "SUPER_ADMIN")
     const pmPayload = {
       roleId: String(role._id),
-      readOnly: !!role.is_system,
+      readOnly: lockedSystem,
       nameLocked: !!role.is_protected,
       groupOrder: groupOrder || [],
-      menu: menu || [],
+      menu: roleMenu || [],
       permissions: pmPermissions,
     }
 
@@ -104,12 +106,19 @@ block main
         strong#pm-count #{granted}/#{pmPermissions.length}
         | &nbsp;quyền hạn
     p#pm-menu.pm-menu-line Vai trò này thấy: đang đọc menu...
-    if role.is_system
+    if lockedSystem
       .hh-alert(style="margin:12px 0;")
         i.bi.bi-shield-lock(style="margin-right:6px;")
-        | Đây là vai trò chuẩn của hệ thống nên các quyền mặc định được khóa bảo vệ. Nếu muốn tùy biến bộ quyền riêng cho nhân viên, bạn hãy&nbsp;
-        a(href="/admin/roles?tao=1" style="font-weight:700;text-decoration:underline;") Tạo vai trò tùy chỉnh mới
-        | .
+        if role.code === "SUPER_ADMIN"
+          | Vai trò Super Admin được giữ nguyên bộ quyền, để không tự gỡ mất quyền quản trị.
+        else
+          | Đây là vai trò chuẩn của hệ thống nên các quyền mặc định được khóa bảo vệ. Nếu muốn tùy biến bộ quyền riêng cho nhân viên, bạn hãy&nbsp;
+          a(href="/admin/roles?tao=1" style="font-weight:700;text-decoration:underline;") Tạo vai trò tùy chỉnh mới
+          | .
+    else if role.is_system
+      .hh-alert(style="margin:12px 0;")
+        i.bi.bi-shield-check(style="margin-right:6px;")
+        | Super Admin có thể chỉnh quyền của vai trò này. Tên và mô tả vai trò hệ thống vẫn được giữ.
     .pm-profile-grid(style="margin-top:12px;")
       label
         span Tên vai trò

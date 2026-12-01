@@ -197,10 +197,12 @@ block main
             else
               p.ad-lead(style="margin-top:12px;font-size:13px;") Chưa cấp quyền nào. Bấm vào chi tiết để tích chọn quyền.
 
+          - const superAdmin = typeof can === "function" && can("system:override")
+          - const editable = !role.is_system || (superAdmin && role.code !== "SUPER_ADMIN")
           .rb-card-foot
             a.ad-btn(href=`/admin/roles/${role._id}` style="flex:1;justify-content:center;")
-              i.bi(class=role.is_system ? "bi-eye" : "bi-check2-square" style="margin-right:6px;")
-              = role.is_system ? "Xem chi tiết quyền" : "Thiết lập & Sửa quyền"
+              i.bi(class=editable ? "bi-check2-square" : "bi-eye" style="margin-right:6px;")
+              = editable ? "Thiết lập & Sửa quyền" : "Xem chi tiết quyền"
             if !role.is_system && role.userCount === 0
               form(method="post" action=`/admin/roles/${role._id}/delete` data-confirm=`Xóa vai trò tùy chỉnh "${role.name}"?` style="margin:0;")
                 button.ad-btn.is-danger(type="submit" title="Xóa vai trò")
