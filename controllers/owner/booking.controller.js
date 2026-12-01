@@ -44,7 +44,7 @@ module.exports.index = async (req, res) => {
 
 module.exports.create = async (req, res) => {
   try {
-    const created = await bookingService.createWalkIn(res.locals.user.id, req.body);
+    const created = await bookingService.createWalkIn(res.locals.user.id, req.walkIn);
     const bookings = Array.isArray(created) ? created : [created];
     const saved = bookings.reduce((sum, booking) => sum + (Number(booking && booking.discount) || 0), 0);
     const count = bookings.length;
