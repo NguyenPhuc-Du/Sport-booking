@@ -165,7 +165,7 @@ async function matrix(roleId) {
     userCount,
     holders,
     groups,
-    menu: menuEntries(),
+    roleMenu: menuEntries(),
     groupOrder: order,
     permissionTotal: permissions.length,
   };
@@ -195,6 +195,12 @@ async function savePermissions(actorId, roleId, rawCodes, ip) {
   const role = await mustFind(roleId);
   const actor = await rbac.accessOf(actorId);
   policy.assertCanTouchProtected(actor.permissions, role.is_protected);
+  if (role.code === "SUPER_ADMIN") {
+    throw new ServiceError("Không sửa quyền của vai trò Super Admin");
+  }
+  if (role.is_system && !(actor.permissions || []).includes("system:override")) {
+    throw new ServiceError("Chỉ Super Admin được sửa quyền của vai trò hệ thống");
+  }
 
   const wanted = asList(rawCodes);
   policy.assertCanGrant(actor.permissions, wanted);

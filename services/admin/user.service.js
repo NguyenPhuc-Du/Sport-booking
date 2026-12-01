@@ -3,6 +3,8 @@ const bcrypt = require("bcrypt");
 const User = require("../../models/user.model");
 const UserRole = require("../../models/user-role.model");
 const Role = require("../../models/role.model");
+const RolePermission = require("../../models/role-permission.model");
+const Permission = require("../../models/permission.model");
 const { ServiceError } = require("./auth.service");
 const ledger = require("./ledger.service");
 const { STATUS_CODES } = require("./catalog");
@@ -285,11 +287,21 @@ async function listAdmins(query = {}) {
     }),
   ]);
 
-  const named = await UserRole.find({
-    user_id: { $in: data.users.map((item) => item._id) },
-  })
-    .populate("role_id", "name code is_protected")
-    .lean();
+  const [named, activePerms] = await Promise.all([
+    UserRole.find({
+      user_id: { $in: data.users.map((item) => item._id) },
+    })
+      .populate("role_id", "name code is_protected")
+      .lean(),
+    Permission.find({ code: { $not: /^ledger:/ } }).select("_id").lean(),
+  ]);
+  const permGroups = activePerms.length
+    ? await RolePermission.aggregate([
+        { $match: { permission_id: { $in: activePerms.map((item) => item._id) } } },
+        { $group: { _id: "$role_id", n: { $sum: 1 } } },
+      ])
+    : [];
+  const permOf = new Map(permGroups.map((row) => [String(row._id), row.n]));
   const byUser = new Map(
     named.map((item) => [String(item.user_id), item.role_id]),
   );
@@ -299,9 +311,20 @@ async function listAdmins(query = {}) {
       ...item,
       roleName: role ? role.name : item.role,
       roleCode: role ? role.code : item.role,
+      roleId: role ? String(role._id) : "",
       roleProtected: Boolean(role && role.is_protected),
+      permissionCount: role ? permOf.get(String(role._id)) || 0 : 0,
+      permissionTotal: activePerms.length,
     };
   });
+  if (data.pagination) {
+    data.pagination = attachPaginationLinks(data.pagination, "/admin/admins", {
+      q: data.q,
+      status: data.status,
+      roleFilter,
+      pageSize: data.pageSize,
+    });
+  }
   data.roleFilter = roleFilter;
   data.adminStats = {
     totalAdmins,

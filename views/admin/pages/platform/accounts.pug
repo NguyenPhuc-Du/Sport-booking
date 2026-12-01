@@ -380,6 +380,14 @@ block main
         return MAU_AD[n]
       }
       const st = adminStats || { totalAdmins: users.length, activeAdmins: users.length, lockedAdmins: 0, roleCount: (consoleRoles || []).length }
+      function adminUrl(doi) {
+        const goc = { q: q || "", status: status || "", roleFilter: roleFilter || "", page: page > 1 ? String(page) : "" }
+        Object.assign(goc, doi || {})
+        const params = new URLSearchParams()
+        Object.keys(goc).forEach((key) => { if (goc[key]) params.set(key, goc[key]) })
+        const text = params.toString()
+        return text ? basePath + "?" + text : basePath
+      }
     header.ad-page
       div
         p.ad-crumb Hệ thống / Phân quyền &amp; Nhân sự
@@ -434,65 +442,121 @@ block main
         a.ad-btn.is-ghost(href=basePath) Xóa lọc
 
     if users.length
-      .ad-table-wrap.ad-list
-        table.ad-table
-          thead
-            tr
-              th Quản trị viên
-              th Số điện thoại
-              th Vai trò phân quyền
-              th Trạng thái
-              th Ngày tham gia
-              th(style="text-align:right;") Thao tác
-          tbody
-            each item in users
-              - const isSelf = user && String(user._id) === String(item._id)
-              - const chu = item.fullName ? item.fullName.trim().charAt(0).toUpperCase() : "?"
-              - const roleBadgeBg = item.roleCode === "SUPER_ADMIN" ? "#fef3c7" : (item.roleCode === "COMMISSION_ADMIN" ? "#e0f2fe" : (item.roleCode === "ACCOUNT_ADMIN" ? "#ede9fe" : "#ecfdf5"))
-              - const roleBadgeColor = item.roleCode === "SUPER_ADMIN" ? "#b45309" : (item.roleCode === "COMMISSION_ADMIN" ? "#0369a1" : (item.roleCode === "ACCOUNT_ADMIN" ? "#6d28d9" : "#047857"))
-              tr
-                td
-                  .ad-person
-                    span.ad-avatar(style=`background:${mauAdmin(item.fullName)};color:#fff;`)= chu
-                    span
-                      strong
-                        = item.fullName
-                        if isSelf
-                          span.ad-badge.is-ok(style="margin-left:6px;font-size:11px;") Bạn
-                      small= item.email
-                td
-                  span.ad-phone
-                    = item.phone
-                    button.ad-copy(type="button" data-copy=item.phone aria-label=`Sao chép số ${item.phone}`)
-                      i.bi.bi-copy
-                td
-                  span.ad-pill(style=`background:${roleBadgeBg};color:${roleBadgeColor};`)
-                    i(style=`background:${roleBadgeColor};`)
-                    = item.roleName || nhanVaiTro(item.roleCode || item.role)
-                td
-                  span.ad-pill(class=item.status === "active" ? "is-ok" : "is-off")
-                    i
-                    = nhanTrangThai(item.status)
-                td= item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"
-                td(style="text-align:right;white-space:nowrap;")
-                  .ad-actions(style="justify-content:flex-end;flex-wrap:nowrap;")
-                    if can("user:update") || can("user:change_role")
-                      button.ad-btn.is-ghost(type="button" data-open=`edit-admin-${item._id}` style="padding:6px 10px;font-size:13px;")
-                        i.bi.bi-sliders(style="margin-right:5px;")
-                        | Sửa &amp; Phân quyền
-                    if can("user:reset_password")
-                      button.ad-btn.is-ghost(type="button" data-open-pass data-action=`/admin/admins/${item._id}/password` data-name=item.fullName style="padding:6px 10px;font-size:13px;" title="Đặt lại mật khẩu")
-                        i.bi.bi-key
-                    if can("user:lock") && !isSelf
-                      form(method="post" action=`/admin/admins/${item._id}/status` style="margin:0;display:inline;")
-                        input(type="hidden" name="status" value=(item.status === "active" ? "inactive" : "active"))
-                        button.ad-btn.is-ghost(type="submit" style="padding:6px 10px;font-size:13px;" title=(item.status === "active" ? "Khóa tài khoản" : "Mở khóa tài khoản"))
-                          i.bi(class=item.status === "active" ? "bi-lock" : "bi-unlock")
-                    if showCreate && can("system:override") && !isSelf
-                      button.ad-btn.is-danger(type="button" data-open-delete data-action=`/admin/admins/${item._id}/delete` data-name=item.fullName style="padding:6px 10px;font-size:13px;" title="Xóa quản trị viên")
-                        i.bi.bi-trash
-      .ad-pager-row
-        +adminPagination(pagination)
+      -
+        const selectedIdx = users.findIndex((u) => String(u._id) === String(chon))
+        const activeIdx = selectedIdx >= 0 ? selectedIdx : 0
+        const current = users[activeIdx]
+        const prevUser = activeIdx > 0 ? users[activeIdx - 1] : null
+        const nextUser = activeIdx < users.length - 1 ? users[activeIdx + 1] : null
+        const currentSelf = user && current && String(user._id) === String(current._id)
+        const stay = adminUrl({ chon: String(current._id) })
+      .ad-md
+        .ad-md-main
+          .ad-table-wrap.ad-list
+            table.ad-table
+              thead
+                tr
+                  th Quản trị viên
+                  th Số điện thoại
+                  th Vai trò phân quyền
+                  th Trạng thái
+                  th Ngày tham gia
+              tbody
+                each item in users
+                  - const isSelf = user && String(user._id) === String(item._id)
+                  - const chu = item.fullName ? item.fullName.trim().charAt(0).toUpperCase() : "?"
+                  - const roleBadgeBg = item.roleCode === "SUPER_ADMIN" ? "#fef3c7" : (item.roleCode === "COMMISSION_ADMIN" ? "#e0f2fe" : (item.roleCode === "ACCOUNT_ADMIN" ? "#ede9fe" : "#ecfdf5"))
+                  - const roleBadgeColor = item.roleCode === "SUPER_ADMIN" ? "#b45309" : (item.roleCode === "COMMISSION_ADMIN" ? "#0369a1" : (item.roleCode === "ACCOUNT_ADMIN" ? "#6d28d9" : "#047857"))
+                  - const rowHref = adminUrl({ chon: String(item._id) })
+                  tr(data-href=rowHref class=String(item._id) === String(current._id) ? "is-chon" : "")
+                    td
+                      .ad-person
+                        span.ad-avatar(style=`background:${mauAdmin(item.fullName)};color:#fff;`)= chu
+                        span
+                          strong
+                            = item.fullName
+                            if isSelf
+                              span.ad-badge.is-ok(style="margin-left:6px;font-size:11px;") Bạn
+                          small= item.email
+                    td= item.phone
+                    td
+                      span.ad-pill(style=`background:${roleBadgeBg};color:${roleBadgeColor};`)
+                        i(style=`background:${roleBadgeColor};`)
+                        = item.roleName || nhanVaiTro(item.roleCode || item.role)
+                    td
+                      span.ad-pill(class=item.status === "active" ? "is-ok" : "is-off")
+                        i
+                        = nhanTrangThai(item.status)
+                    td= item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"
+          .ad-md-foot
+            .ad-pager-row
+              +adminPagination(pagination)
+        aside.ad-md-sub(aria-label="Chi tiết quản trị viên")
+          .ad-md-sub-head
+            span.ad-md-sub-tag CHI TIẾT
+              strong #{activeIdx + 1} / #{users.length}
+            .ad-md-nav
+              if prevUser
+                a.ad-icon-btn(href=adminUrl({ chon: String(prevUser._id) }) aria-label="Người trước" title="Người trước")
+                  i.bi.bi-chevron-left
+              else
+                span.ad-icon-btn.is-disabled(aria-disabled="true")
+                  i.bi.bi-chevron-left
+              if nextUser
+                a.ad-icon-btn(href=adminUrl({ chon: String(nextUser._id) }) aria-label="Người sau" title="Người sau")
+                  i.bi.bi-chevron-right
+              else
+                span.ad-icon-btn.is-disabled(aria-disabled="true")
+                  i.bi.bi-chevron-right
+          .ad-md-profile
+            - const curChu = current.fullName ? current.fullName.trim().charAt(0).toUpperCase() : "?"
+            span.ad-avatar.is-lg(style=`background:${mauAdmin(current.fullName)};color:#fff;`)= curChu
+            div
+              h2(style="margin:0;font-size:18px;")= current.fullName
+              p(style="margin:2px 0 0;color:#64748b;")= current.email
+          .ad-md-actions
+            if can("user:update") || can("user:change_role")
+              button.ad-btn.is-ghost(type="button" data-open=`edit-admin-${current._id}`)
+                i.bi.bi-pencil
+                |  Sửa
+            if can("user:reset_password")
+              button.ad-btn.is-ghost(type="button" data-open-pass data-action=`/admin/admins/${current._id}/password` data-name=current.fullName data-next=stay)
+                i.bi.bi-key
+                |  Mật khẩu
+            if can("user:lock") && !currentSelf
+              form(method="post" action=`/admin/admins/${current._id}/status`)
+                input(type="hidden" name="status" value=(current.status === "active" ? "inactive" : "active"))
+                input(type="hidden" name="next" value=stay)
+                button.ad-btn.is-ghost(type="submit")
+                  i.bi(class=current.status === "active" ? "bi-lock" : "bi-unlock")
+                  = current.status === "active" ? " Khóa" : " Mở khóa"
+            if showCreate && can("system:override") && !currentSelf
+              button.ad-btn.is-danger(type="button" data-open-delete data-action=`/admin/admins/${current._id}/delete` data-name=current.fullName data-next=adminUrl({}))
+                i.bi.bi-trash
+                |  Xóa
+          .ad-md-section
+            h3 Thông tin tài khoản
+            dl.ad-md-info
+              div
+                dt Số điện thoại
+                dd= current.phone || "—"
+              div
+                dt Vai trò
+                dd #{current.roleName || nhanVaiTro(current.roleCode || current.role)} (#{current.roleCode || "—"})
+              div
+                dt Quyền của vai trò
+                dd #{current.permissionCount || 0}/#{current.permissionTotal || 0} quyền
+              div
+                dt Trạng thái
+                dd= nhanTrangThai(current.status)
+              div
+                dt Ngày tham gia
+                dd= current.createdAt ? new Date(current.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"
+          if current.roleId
+            a.ad-btn.ad-md-cta(href=`/admin/roles/${current.roleId}`)
+              | Xem quyền của vai trò này
+              i.bi.bi-arrow-up-right(style="margin-left:6px;")
+          p.ad-lead(style="margin:12px 0 0;font-size:13px;") Quyền gắn với vai trò. Sửa ô tích từng quyền ở trang vai trò, không sửa riêng trên người này.
     else
       .ad-empty
         i.bi.bi-shield-check
@@ -530,6 +594,7 @@ block main
       dialog.ad-modal(id=`edit-admin-${item._id}` style="width:min(500px,94vw);")
         form(method="post" action=`/admin/admins/${item._id}/edit`)
           input(type="hidden" name="currentRole" value=item.roleCode)
+          input(type="hidden" name="next" value=adminUrl({ chon: String(item._id) }))
           .pf-dialog-head(style="margin-bottom:8px;")
             h2(style="margin:0;font-size:20px;") Cập nhật &amp; Phân quyền quản trị viên
             button.ad-icon-btn(type="button" data-close style="display:inline-grid;") ×
@@ -554,6 +619,7 @@ block main
 
   dialog.ad-modal#modal-pass
     form(method="post" action="")
+      input(type="hidden" name="next" value="")
       h2 Đặt lại mật khẩu
       p(data-pass-name)
       label Mật khẩu mới
@@ -567,6 +633,7 @@ block main
         button.ad-btn(type="submit") Lưu mật khẩu
   dialog.ad-modal#modal-delete
     form(method="post" action="")
+      input(type="hidden" name="next" value="")
       h2 Xóa tài khoản
       p
         | Xóa
