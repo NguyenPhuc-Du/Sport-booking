@@ -225,9 +225,9 @@ async function takenStarts(courtId, date) {
 }
 
 async function buildSlots(venue, courtId, date) {
-  // Snap về giờ chẵn để tránh slot lẻ kiểu 08:34 khi open_time nhập sai / type=time
-  let start = hourFloorMinutes(toMinutes(parseClock(venue.open_time) || "06:00"));
-  const end = hourCeilMinutes(toMinutes(parseClock(venue.close_time) || "22:00"));
+  // Slot vẫn theo giờ chẵn: bắt đầu từ giờ chẵn >= giờ mở, kết thúc ở giờ chẵn <= giờ đóng
+  let start = hourCeilMinutes(toMinutes(parseClock(venue.open_time) || "06:00"));
+  const end = hourFloorMinutes(toMinutes(parseClock(venue.close_time) || "22:00"));
   const now = nowInVietnam();
   const nowMinutes = toMinutes(now.time);
 
