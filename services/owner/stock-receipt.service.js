@@ -4,17 +4,8 @@ const facilityService = require("./facility.service");
 const drinkService = require("./drink.service");
 const supplierService = require("./supplier.service");
 const searchHelper = require("../../helpers/search");
-const { applyDateAndAmount, applyVenue, sumAmount, findByVenue } = require("../../helpers/query-filter");
-const { mergeAdvanced, pickSort, advFilterFields } = require("../../helpers/owner-advanced-filter");
-
-const RECEIPT_ADV_TYPES = {
-  code: "chu",
-  supplierName: "chu",
-  venueName: "chu",
-  amount: "so",
-  receivedAt: "ngay",
-  createdAt: "ngay",
-};
+const { applyDateAndAmount, applyVenueScope, sumAmount } = require("../../helpers/query-filter");
+const { pickSort } = require("../../helpers/owner-advanced-filter");
 
 const RECEIPT_SORT = {
   code: "code",
@@ -29,11 +20,6 @@ function listReceiptDocs(find, pagination, query = {}) {
   let q = StockReceipt.find(find).sort(sort);
   if (pagination) q = q.skip(pagination.skipPage).limit(pagination.limitPage);
   return q.lean();
-}
-
-function listAllReceiptDocs(find, query = {}) {
-  const sort = pickSort(query, RECEIPT_SORT, { receivedAt: -1, createdAt: -1 });
-  return StockReceipt.find(find).sort(sort).lean();
 }
 
 module.exports.getReceiptForm = async (ownerId) => {
@@ -101,41 +87,31 @@ module.exports.buildReceiptFilter = (query, venueIds) => {
   const find = {};
 
   const objectSearch = searchHelper(query);
-  if (objectSearch.regex) {
-    find.$or = [
-      { code: objectSearch.regex },
-      { supplierName: objectSearch.regex },
-    ];
-  }
+  if (objectSearch.regex) find.code = objectSearch.regex;
 
   const status = query.status;
   if (status === "received" || status === "cancelled") {
     find.status = status;
   }
 
-  const venueId = applyVenue(find, "venueId", venueIds, query.venueId);
+  const venue = applyVenueScope(find, "venueId", venueIds, query.venueId, query.cs);
   const range = applyDateAndAmount(find, query, "receivedAt");
-  const scopedFind = mergeAdvanced(find, query, RECEIPT_ADV_TYPES);
   return {
-    find: scopedFind,
+    find,
     filter: {
       keyword: objectSearch.keyword,
       status: find.status || "",
-      venueId,
+      venueId: venue.venueId,
+      cs: venue.cs,
       ...range,
-      ...advFilterFields(query),
+      sort: String(query.sort || ""),
+      dir: query.dir === "asc" ? "asc" : "",
     },
   };
 };
 
 module.exports.listReceipts = (find, pagination, query) => listReceiptDocs(find, pagination, query);
-module.exports.listAllReceipts = (find, query) => listAllReceiptDocs(find, query);
 module.exports.totalsForFilter = (find) => sumAmount(StockReceipt, find, "soPhieu");
-
-module.exports.findOwnedReceipt = async (ownerId, receiptId) => {
-  const venues = await facilityService.getAllVenueByOwnerId(ownerId);
-  return findByVenue(StockReceipt, receiptId, venues.map((item) => item._id));
-};
 
 module.exports.cancelReceipt = async (ownerId, receiptId) => {
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);

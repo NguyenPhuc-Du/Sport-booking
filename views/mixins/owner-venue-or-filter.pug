@@ -1,0 +1,10 @@
+mixin ownerVenueOrFilter(venueList)
+  - const list = (venueList || []).map((venue) => ({ id: String(venue._id), name: venue.name || "" }))
+  - const cs = (typeof f !== "undefined" && f && f.cs) ? f.cs : ""
+  input(type="hidden" name="cs" value=cs)
+  button.sz-adv-btn(type="button" data-venue-or-open title="Lọc nâng cao" aria-haspopup="dialog")
+    i.bi.bi-sliders
+    span Lọc nâng cao
+    span.ad-loc-dem(data-venue-or-count hidden)
+  .cs-chip-bar(data-venue-or-chips hidden)
+  script#venue-or-data(type="application/json")!= JSON.stringify(list).replace(/</g, "\\u003c")
