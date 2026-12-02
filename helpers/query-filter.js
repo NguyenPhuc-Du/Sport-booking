@@ -70,6 +70,46 @@ function applyVenue(find, field, venueIds, rawId) {
   return "";
 }
 
+function uniqueOwnedIds(ownedIds, raw) {
+  const owned = new Set(objectIds(ownedIds).map((id) => String(id)));
+  const parts = Array.isArray(raw) ? raw : String(raw || "").split(",");
+  const picked = [];
+  for (const part of parts) {
+    const id = String(part || "").trim();
+    if (!owned.has(id) || picked.includes(id)) continue;
+    picked.push(id);
+  }
+  return picked;
+}
+
+function applyVenueScope(find, field, ownedIds, singleRaw, orRaw) {
+  const owned = objectIds(ownedIds);
+  const orIds = uniqueOwnedIds(owned, orRaw);
+  const single = String(singleRaw || "").trim();
+  const singleOk = owned.some((id) => String(id) === single) ? single : "";
+
+  let ids;
+  if (orIds.length && singleOk) ids = orIds.includes(singleOk) ? [singleOk] : [];
+  else if (orIds.length) ids = orIds;
+  else if (singleOk) ids = [singleOk];
+  else ids = owned.map((id) => String(id));
+
+  if (!ids.length) {
+    find[field] = { $in: [] };
+  } else if (orIds.length > 1 && !singleOk) {
+    find.$and = [
+      ...(find.$and || []),
+      { $or: ids.map((id) => ({ [field]: new mongoose.Types.ObjectId(id) })) },
+    ];
+  } else if (ids.length === 1) {
+    find[field] = new mongoose.Types.ObjectId(ids[0]);
+  } else {
+    find[field] = { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) };
+  }
+
+  return { venueId: singleOk, cs: orIds.join(",") };
+}
+
 function listDocs(Model, find, pagination) {
   let query = Model.find(find).sort({ createdAt: -1 });
   if (pagination) query = query.skip(pagination.skipPage).limit(pagination.limitPage);
@@ -102,6 +142,7 @@ module.exports = {
   applyDateAndAmount,
   applyAmountRange,
   applyVenue,
+  applyVenueScope,
   listDocs,
   sumAmount,
   findByVenue,

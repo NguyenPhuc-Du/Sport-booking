@@ -101,7 +101,10 @@ block head
     .rp-chart-switch button.is-on { background:#0f766e; border-color:#0f766e; color:#fff; }
     .rp-legend { display:flex; flex-wrap:wrap; gap:14px; margin:2px 0 10px; font-size:12px; font-weight:700; color:#334155; }
     .rp-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
-    .rp-col-chart, .rp-rank-chart { min-height:240px; flex:1; }
+    .rp-col-chart, .rp-rank-chart, .rp-qprod-chart { min-height:240px; flex:1; }
+    .rp-qprod { margin-top:16px; }
+    .rp-qprod .rp-legend span { display:inline-flex; align-items:center; max-width:220px; }
+    .rp-qprod .rp-legend span em { font-style:normal; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .rp-period, .rp-chart-card, .rp-matrix { min-width:0; }
     .rp-period { grid-column:1; grid-row:1; margin-bottom:0; }
     .rp-period .sz-table { min-width:0; width:100%; }
@@ -137,6 +140,10 @@ block main
   - const fb = typeof financeBoard !== "undefined" && financeBoard ? financeBoard : null
   - const custChart = (cust.rows || []).slice(0, 10).map((r) => ({ label: r.name || "Khách", value: Number(r.total || 0) }))
   - const prodChart = (prod.rows || []).slice(0, 10).map((r) => ({ label: r.name || "Sản phẩm", value: Number(r.total || 0) }))
+  - const qColors = ["#0f766e", "#0284c7", "#d97706", "#7c3aed", "#db2777"]
+  - const topQuarterProducts = (prod.rows || []).slice(0, 5)
+  - const quarterProductChart = { products: topQuarterProducts.map((row, index) => ({ name: row.name || "Sản phẩm", color: qColors[index] })), quarters: [1, 2, 3, 4].map((q) => ({ label: "Quý " + q, values: topQuarterProducts.map((row) => Number(row["q" + q] || 0)) })) }
+  - const quarterProductChartJson = JSON.stringify(quarterProductChart).replace(/</g, "\\u003c")
 
   .rp-hero
     div
@@ -587,6 +594,21 @@ block main
             h2.sz-title(style="font-size:1.15rem;margin:0 0 8px") Top 10 sản phẩm
             .rp-rank-chart(data-rank=JSON.stringify(prodChart) data-color="#0284c7")
             p.rp-note.mb-0 10 sản phẩm có doanh thu cao nhất trong kỳ đang lọc.
+      if prod.showQuarters
+        .rp-panel.rp-qprod
+          .rp-section-head
+            div
+              h2.sz-title(style="font-size:1.15rem;margin:0") Doanh thu 4 quý
+              p.rp-note.mb-0 Mỗi cụm là một quý, gồm #{topQuarterProducts.length} sản phẩm doanh thu cao nhất năm #{prod.year || f.year}.
+          if topQuarterProducts.length
+            .rp-legend
+              each item, index in topQuarterProducts
+                span(title=item.name)
+                  i(style=`background:${qColors[index]}`)
+                  em= item.name
+            .rp-qprod-chart(data-chart=quarterProductChartJson)
+          else
+            p.rp-note.mb-0 Chưa có số liệu sản phẩm trong năm này.
 
 block script
   script.
@@ -736,6 +758,57 @@ block script
             + '<text x="' + (labelW + barMax + 6) + '" y="' + (y + 16) + '" fill="#0f172a" font-size="10" font-weight="700">' + short(value) + "</text>";
         }).join("");
         chart.innerHTML = '<svg viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="Top 10" style="width:100%;height:auto;display:block">' + bars + "</svg>";
+      });
+
+      document.querySelectorAll(".rp-qprod-chart").forEach(function (root) {
+        var data = read(root, "data-chart");
+        var products = (data && data.products) || [];
+        var quarters = (data && data.quarters) || [];
+        if (!products.length || !quarters.length) {
+          root.innerHTML = '<p class="rp-note mb-0">Chưa có số liệu.</p>';
+          return;
+        }
+        var vals = [];
+        quarters.forEach(function (quarter) {
+          (quarter.values || []).forEach(function (value) { vals.push(Number(value) || 0); });
+        });
+        var max = Math.max(1, Math.max.apply(null, vals.concat([0])));
+        var width = 760;
+        var height = 320;
+        var pad = { l: 58, r: 12, t: 16, b: 40 };
+        var innerW = width - pad.l - pad.r;
+        var innerH = height - pad.t - pad.b;
+        function yAt(value) { return pad.t + ((max - value) / max) * innerH; }
+        var zeroY = yAt(0);
+        var groupW = innerW / quarters.length;
+        var count = products.length;
+        var gap = 5;
+        var barW = Math.max(10, Math.min(26, (groupW - 36 - (count - 1) * gap) / count));
+        var grid = "";
+        for (var step = 0; step <= 4; step += 1) {
+          var tick = (max * step) / 4;
+          var y = yAt(tick);
+          grid += '<line x1="' + pad.l + '" y1="' + y.toFixed(1) + '" x2="' + (width - pad.r) + '" y2="' + y.toFixed(1) + '" stroke="#e2e8f0" stroke-width="1"></line>';
+          grid += '<text x="' + (pad.l - 8) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" fill="#64748b" font-size="11" font-weight="600">' + short(tick) + "</text>";
+        }
+        var marks = quarters.map(function (quarter, index) {
+          var values = quarter.values || [];
+          var gx = pad.l + groupW * index;
+          var totalW = count * barW + (count - 1) * gap;
+          var start = gx + (groupW - totalW) / 2;
+          var cols = products.map(function (product, pi) {
+            var value = Number(values[pi]) || 0;
+            var x = start + pi * (barW + gap);
+            var y1 = yAt(value);
+            var h = Math.max(zeroY - y1, value ? 2 : 3);
+            var fill = value ? product.color : "#cbd5e1";
+            var title = esc(quarter.label) + " · " + esc(product.name) + ": " + money(value);
+            return '<rect x="' + x.toFixed(1) + '" y="' + (zeroY - h).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="' + fill + '"><title>' + title + "</title></rect>";
+          }).join("");
+          var label = '<text x="' + (gx + groupW / 2).toFixed(1) + '" y="' + (height - 14) + '" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800">' + esc(quarter.label) + "</text>";
+          return cols + label;
+        }).join("");
+        root.innerHTML = '<svg viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="Biểu đồ 4 quý theo sản phẩm" style="width:100%;height:auto;display:block"><line x1="' + pad.l + '" y1="' + zeroY.toFixed(1) + '" x2="' + (width - pad.r) + '" y2="' + zeroY.toFixed(1) + '" stroke="#94a3b8" stroke-width="1.2"></line>' + grid + marks + "</svg>";
       });
     })();
 

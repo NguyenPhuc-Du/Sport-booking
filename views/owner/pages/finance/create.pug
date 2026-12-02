@@ -150,7 +150,11 @@ block main
             name="code"
             placeholder="VÍ DỤ: SUMMER2026"
             required
+            maxlength="40"
+            autocomplete="off"
           )
+          small#codeHint.sz-muted(style="display:none; margin-top:6px; font-size:12px")
+            | Loại 1 lần / tài khoản: hệ thống tự tạo mã ngẫu nhiên 10 ký tự, không trùng mã đã có.
 
         .vc-field
           label.vc-label(for="voucherName")
@@ -295,6 +299,9 @@ block main
         var maxDiscount = document.getElementById("maxDiscount");
         var maxDiscountHint = document.getElementById("maxDiscountHint");
         var applyScope = document.getElementById("applyScope");
+        var voucherCode = document.getElementById("voucherCode");
+        var codeHint = document.getElementById("codeHint");
+        var savedManualCode = voucherCode ? voucherCode.value : "";
         var quantity = document.getElementById("quantity");
         var quantityLabel = document.getElementById("quantityLabel");
         var quantityHint = document.getElementById("quantityHint");
@@ -348,6 +355,21 @@ block main
         function syncScope() {
           if (!applyScope || !quantity) return;
           var isAccount = applyScope.value === "account";
+          if (voucherCode) {
+            if (isAccount) {
+              if (!voucherCode.disabled) savedManualCode = voucherCode.value;
+              voucherCode.value = "";
+              voucherCode.placeholder = "Hệ thống tự tạo mã";
+            } else {
+              if (voucherCode.disabled) voucherCode.value = savedManualCode;
+              voucherCode.placeholder = "VÍ DỤ: SUMMER2026";
+            }
+            voucherCode.disabled = isAccount;
+            voucherCode.required = !isAccount;
+            voucherCode.style.backgroundColor = isAccount ? "#f1f5f9" : "";
+            voucherCode.style.cursor = isAccount ? "not-allowed" : "";
+          }
+          if (codeHint) codeHint.style.display = isAccount ? "block" : "none";
           if (isAccount) {
             if (!quantity.disabled) savedQuantity = quantity.value || savedQuantity;
             quantity.value = "1";

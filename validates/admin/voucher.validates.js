@@ -29,7 +29,14 @@ function validateVoucher(req, res, next, isEdit = false) {
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 
-  if (!code || !code.trim()) {
+  const scope = apply_scope || "court";
+  if (!["court", "order", "account"].includes(scope)) {
+    req.flash("error", "Loại áp dụng không hợp lệ");
+    return res.redirect(req.get("Referer") || "/owner/finance");
+  }
+
+  // 1 lần / tài khoản: mã do hệ thống sinh, ô nhập bị khóa nên không gửi lên.
+  if (scope !== "account" && (!code || !String(code).trim())) {
     req.flash("error", "Vui lòng nhập mã khuyến mãi (Code)");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
@@ -57,12 +64,6 @@ function validateVoucher(req, res, next, isEdit = false) {
 
   if (discount_type === "percent" && discountVal > 100) {
     req.flash("error", "Tỷ lệ giảm giá theo phần trăm không được vượt quá 100%");
-    return res.redirect(req.get("Referer") || "/owner/finance");
-  }
-
-  const scope = apply_scope || "court";
-  if (!["court", "order", "account"].includes(scope)) {
-    req.flash("error", "Loại áp dụng không hợp lệ");
     return res.redirect(req.get("Referer") || "/owner/finance");
   }
 

@@ -1,12 +1,12 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
-include ../../../mixins/owner-adv-filter.pug
+include ../../../mixins/owner-venue-or-filter.pug
 
 block head
   link(rel="stylesheet" href="/admin/css/drinks.css?v=20261130adv")
   link(rel="stylesheet" href="/admin/css/drink-index.css?v=20261130adv")
   link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261202cs3")
 
 block main
   +alert-success(3000)
@@ -55,7 +55,7 @@ block main
         span Tìm kiếm
         .sz-search
           i.bi.bi-search
-          input.sz-input(type="search" name="keyword" placeholder="Mã phiếu, nhà cung cấp..." value=f.keyword)
+          input.sz-input(type="search" name="keyword" placeholder="Mã phiếu" value=f.keyword)
       label.sz-filter-field
         span Từ ngày
         input.sz-input(type="date" name="from" value=f.from || "")
@@ -85,54 +85,18 @@ block main
         button.sz-btn-primary(type="submit")
           i.bi.bi-funnel
           |  Lọc
-        +ownerAdvFilter('[{"key":"code","label":"Mã phiếu","type":"text"},{"key":"supplierName","label":"Nhà cung cấp","type":"text"},{"key":"venueName","label":"Cơ sở","type":"text"},{"key":"amount","label":"Số tiền","type":"number"},{"key":"receivedAt","label":"Thời gian nhập","type":"date"}]', "receipts")
+        +ownerVenueOrFilter(typeof venues !== "undefined" ? venues : [])
         a.sz-btn-soft(href=`${prefixOwner}/drinks/receipts`)
           i.bi.bi-x-circle
           |  Xóa lọc
-        a.sz-btn-outline(href=`${prefixOwner}/drinks/receipts/export?${qs({})}`)
-          i.bi.bi-file-earmark-excel
-          |  Xuất Excel
     .sz-sum
       span Tổng chi của bộ lọc
       strong= fmt(tongTien)
       span.sz-muted #{soPhieu} phiếu
 
-    .sz-import-card
-      h3.sz-card-title
-        i.bi.bi-file-earmark-arrow-up
-        | Nhập phiếu từ Excel
-      p.sz-card-sub.mb-2 Dòng 1 là tiêu đề (bỏ qua khi đọc). Tên sản phẩm phải khớp tên tại cơ sở đã chọn.
-      .sz-import-hint
-        span.sz-import-chip Tên sản phẩm
-        span.sz-import-chip Số lượng
-        span.sz-import-chip Giá nhập (VND)
-      form.sz-bill-filter(method="POST" action=`${prefixOwner}/drinks/receipts/import` enctype="multipart/form-data")
-        label.sz-filter-field
-          span Cơ sở
-          select.sz-input(name="venueId" required)
-            option(value="") Chọn cơ sở
-            each v in (typeof venues !== "undefined" ? venues : [])
-              option(value=v._id)= v.name
-        label.sz-filter-field
-          span Nhà cung cấp
-          select.sz-input(name="supplierId" required)
-            option(value="") Chọn NCC
-            each s in (typeof suppliers !== "undefined" ? suppliers : [])
-              option(value=s._id)= s.name
-        label.sz-filter-field.sz-filter-span-2
-          span File Excel (.xlsx)
-          input.sz-input(type="file" name="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required)
-        label.sz-filter-field.sz-filter-span-2
-          span Ghi chú (tuỳ chọn)
-          input.sz-input(type="text" name="note" maxlength="200" placeholder="VD: Nhập lô tháng 11")
-        .sz-filter-actions
-          button.sz-btn-primary(type="submit")
-            i.bi.bi-upload
-            |  Nhập kho từ Excel
-
     if list.length
       .sz-table-wrap
-        table.sz-table.sl-split-table#sl-receipts-table(data-cancel-base=`${prefixOwner}/drinks/receipts/` data-pdf-base=`${prefixOwner}/drinks/receipts/`)
+        table.sz-table.sl-split-table#sl-receipts-table(data-cancel-base=`${prefixOwner}/drinks/receipts/`)
           thead
             tr
               th MÃ PHIẾU
@@ -193,8 +157,7 @@ block main
           |  Tạo phiếu nhập
 
 block script
-  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
-  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)
+  script(src="/owner/js/venue-or-filter.js?v=20261202cs3" defer)
   -
     const receiptsPayload = JSON.stringify((typeof receipts !== "undefined" ? receipts : []).map((bill) => ({
       id: String(bill._id),
@@ -223,7 +186,6 @@ block script
       const receipts = JSON.parse(dataNode.textContent || "[]");
       const rows = Array.from(table.querySelectorAll(".sl-row"));
       const cancelBase = table.getAttribute("data-cancel-base") || "";
-      const pdfBase = table.getAttribute("data-pdf-base") || "";
       let openId = null;
 
       const money = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
@@ -331,11 +293,6 @@ block script
           root.appendChild(form);
         }
 
-        const pdf = el("a", "sz-btn-outline sl-pdf-btn", "Xuất PDF phiếu này");
-        pdf.href = pdfBase + receipt.id + "/pdf";
-        pdf.target = "_blank";
-        pdf.rel = "noopener";
-        root.appendChild(pdf);
         return root;
       }
 

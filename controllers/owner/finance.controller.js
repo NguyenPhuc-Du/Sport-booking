@@ -254,11 +254,16 @@ module.exports.create = async (req, res) => {
 module.exports.createPost = async (req, res) => {
   const userId = res.locals.user.id;
   try {
-    await finance.createVoucher(
+    const voucher = await finance.createVoucher(
       { ...req.body, campaign_id: req.body.campaign_id },
       userId,
     );
-    req.flash("success", "Tạo voucher thành công");
+    req.flash(
+      "success",
+      voucher.apply_scope === "account"
+        ? `Tạo voucher thành công. Mã tự động: ${voucher.code}`
+        : "Tạo voucher thành công",
+    );
     res.redirect(`${PREFIX}/finance/campaigns/${req.body.campaign_id}/vouchers`);
   } catch (error) {
     let msg = error.message || "Tạo voucher thất bại";
