@@ -1,5 +1,7 @@
+const mongoose = require("mongoose");
 const Drink = require("../../models/drink.model");
 const Supplier = require("../../models/supplier.model");
+const StockReceipt = require("../../models/stock-receipt.model");
 const facilityService = require("../../services/owner/facility.service");
 const systemConfig = require("../../config/system");
 
@@ -102,5 +104,44 @@ module.exports.createPost = async (req, res, next) => {
   req.body.items = items;
   req.body.amount = amount;
   req.body.note = req.body.note ? req.body.note.trim().slice(0, 200) : "";
+  next();
+};
+
+function receiptsBack(req, res) {
+  return res.redirect(
+    req.get("Referrer") || `${systemConfig.prefixOwner}/drinks/receipts`,
+  );
+}
+
+module.exports.cancel = async (req, res, next) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    req.flash("error", "Phiếu này đã hủy hoặc không tồn tại");
+    return receiptsBack(req, res);
+  }
+
+  const venues = await facilityService.getAllVenueByOwnerId(res.locals.user.id);
+  const venueIds = venues.map((item) => item._id);
+  const receipt = await StockReceipt.findOne({
+    _id: req.params.id,
+    venueId: { $in: venueIds },
+    status: "received",
+  }).lean();
+  if (!receipt) {
+    req.flash("error", "Phiếu này đã hủy hoặc không tồn tại");
+    return receiptsBack(req, res);
+  }
+
+  for (const item of receipt.items || []) {
+    const drink = await Drink.findOne({
+      _id: item.drinkId,
+      venueId: { $in: venueIds },
+      stock: { $gte: item.qty },
+    }).select("_id").lean();
+    if (!drink) {
+      req.flash("error", `${item.name} không còn đủ tồn để hủy phiếu nhập`);
+      return receiptsBack(req, res);
+    }
+  }
+
   next();
 };

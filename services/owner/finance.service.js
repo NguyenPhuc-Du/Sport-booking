@@ -1,3 +1,4 @@
+const { randomInt } = require("crypto");
 const Voucher = require("../../models/finance.model");
 const Campaign = require("../../models/campaign.model");
 const facilityService = require("./facility.service");
@@ -19,6 +20,29 @@ const DAY_LABEL = {
   weekday: "T2–T6",
   weekend: "T7–CN",
 };
+const ACCOUNT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const ACCOUNT_CODE_LENGTH = 10;
+
+function randomAccountCode() {
+  let code = "";
+  for (let i = 0; i < ACCOUNT_CODE_LENGTH; i += 1) {
+    code += ACCOUNT_CODE_ALPHABET[randomInt(ACCOUNT_CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+async function generateAccountVoucherCode(ownerId, exceptId) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const code = randomAccountCode();
+    const find = { owner_id: ownerId, code };
+    if (exceptId) find._id = { $ne: exceptId };
+    const exists = await Voucher.exists(find);
+    if (!exists) return code;
+  }
+  const err = new Error("Không tạo được mã voucher không trùng. Vui lòng thử lại.");
+  err.status = 400;
+  throw err;
+}
 
 function normalizeVenueIds(raw, fallbackVenueId) {
   const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
@@ -720,22 +744,27 @@ module.exports.createVoucher = async (body, ownerId) => {
     ? venueIdsFromCourts
     : campaignVenueIds;
 
-  const cleanCode = (body.code || "").trim().toUpperCase();
-  if (!cleanCode) {
-    const err = new Error("Vui lòng nhập mã khuyến mãi (Code)");
-    err.status = 400;
-    throw err;
-  }
-
-  const existCode = await Voucher.findOne({
-    code: cleanCode,
-    owner_id: ownerId,
-    deleted: false,
-  });
-  if (existCode) {
-    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`);
-    err.status = 400;
-    throw err;
+  const scope = parseScopeFields(body);
+  let cleanCode;
+  if (scope.apply_scope === "account") {
+    cleanCode = await generateAccountVoucherCode(ownerId);
+  } else {
+    cleanCode = (body.code || "").trim().toUpperCase();
+    if (!cleanCode) {
+      const err = new Error("Vui lòng nhập mã khuyến mãi (Code)");
+      err.status = 400;
+      throw err;
+    }
+    const existCode = await Voucher.findOne({
+      code: cleanCode,
+      owner_id: ownerId,
+      deleted: false,
+    });
+    if (existCode) {
+      const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`);
+      err.status = 400;
+      throw err;
+    }
   }
 
   const cleanName = (body.name || "").trim();
@@ -769,7 +798,6 @@ module.exports.createVoucher = async (body, ownerId) => {
     throw err;
   }
 
-  const scope = parseScopeFields(body);
   if (scope.time_start && scope.time_end && scope.time_end <= scope.time_start) {
     const err = new Error("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
     err.status = 400;
@@ -865,23 +893,30 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
     ? venueIdsFromCourts
     : campaignVenueIds;
 
-  const cleanCode = (body.code || voucher.code).trim().toUpperCase();
-  if (!cleanCode) {
-    const err = new Error("Vui lòng nhập mã khuyến mãi (Code)");
-    err.status = 400;
-    throw err;
-  }
-
-  const existCode = await Voucher.findOne({
-    code: cleanCode,
-    owner_id: ownerId,
-    deleted: false,
-    _id: { $ne: id },
-  });
-  if (existCode) {
-    const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`);
-    err.status = 400;
-    throw err;
+  const scope = parseScopeFields(body);
+  let cleanCode;
+  if (scope.apply_scope === "account") {
+    cleanCode = voucher.apply_scope === "account" && voucher.code
+      ? String(voucher.code).trim().toUpperCase()
+      : await generateAccountVoucherCode(ownerId, voucher._id);
+  } else {
+    cleanCode = (body.code || voucher.code).trim().toUpperCase();
+    if (!cleanCode) {
+      const err = new Error("Vui lòng nhập mã khuyến mãi (Code)");
+      err.status = 400;
+      throw err;
+    }
+    const existCode = await Voucher.findOne({
+      code: cleanCode,
+      owner_id: ownerId,
+      deleted: false,
+      _id: { $ne: id },
+    });
+    if (existCode) {
+      const err = new Error(`Mã khuyến mãi "${cleanCode}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`);
+      err.status = 400;
+      throw err;
+    }
   }
 
   const cleanName = (body.name || voucher.name).trim();
@@ -916,7 +951,6 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
     throw err;
   }
 
-  const scope = parseScopeFields(body);
   if (scope.time_start && scope.time_end && scope.time_end <= scope.time_start) {
     const err = new Error("Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)");
     err.status = 400;

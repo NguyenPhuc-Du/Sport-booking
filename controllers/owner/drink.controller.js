@@ -3,8 +3,6 @@ const drinkService = require("../../services/owner/drink.service");
 const saleService = require("../../services/owner/sale.service");
 const paginationHelper = require("../../helpers/pagination");
 const systemConfig = require("../../config/system");
-const { downloadExcel } = require("../../helpers/excel-export");
-const { exportReceiptPdf, formatCurrency, formatDateTime } = require("../../helpers/pdf-receipt");
 
 function salesPath(suffix = "") {
   return `${systemConfig.prefixOwner}/drinks/sales${suffix}`;
@@ -105,23 +103,6 @@ async function loadSaleFilter(req, res) {
     return { venues, find, filter };
 }
 
-const PAY_LABEL = { cash: "Tiền mặt", vnpay: "Chuyển khoản" };
-
-function saleExportRow(sale) {
-    const at = sale.paidAt || sale.createdAt;
-    return {
-        code: sale.code || "",
-        time: formatDateTime(at),
-        guest: sale.guestName || "",
-        phone: sale.guestPhone || "",
-        venue: sale.venueName || "",
-        pay: PAY_LABEL[sale.paymentMethod] || sale.paymentMethod || "",
-        status: sale.status === "cancelled" ? "Đã hủy" : "Đã thu",
-        amount: Number(sale.amount) || 0,
-        items: (sale.items || []).map((line) => `${line.name} x${line.qty}`).join(", "),
-    };
-}
-
 module.exports.sales = async (req, res) => {
     const { venues, find, filter } = await loadSaleFilter(req, res);
     const tong = await saleService.totalsForFilter(find);
@@ -137,55 +118,6 @@ module.exports.sales = async (req, res) => {
         pagination,
         tongTien: tong.tongTien,
         soPhieu: tong.soPhieu,
-    });
-};
-
-//[GET] /owner/drinks/sales/export
-module.exports.exportSales = async (req, res) => {
-    const { find } = await loadSaleFilter(req, res);
-    const sales = await saleService.listAllSales(find, req.query);
-    await downloadExcel(res, "phieu-ban.xlsx", [
-        { header: "Mã phiếu", key: "code", width: 22 },
-        { header: "Thời gian", key: "time", width: 22 },
-        { header: "Khách", key: "guest", width: 24 },
-        { header: "Số điện thoại", key: "phone", width: 16 },
-        { header: "Cơ sở", key: "venue", width: 24 },
-        { header: "Thanh toán", key: "pay", width: 16 },
-        { header: "Trạng thái", key: "status", width: 14 },
-        { header: "Tổng tiền", key: "amount", width: 14 },
-        { header: "Món", key: "items", width: 40 },
-    ], sales.map(saleExportRow));
-};
-
-//[GET] /owner/drinks/sales/:id/pdf
-module.exports.salePdf = async (req, res) => {
-    const sale = await saleService.findOwnedSale(res.locals.user.id, req.params.id);
-    if (!sale) return res.status(404).type("text/plain").send("Không thấy phiếu bán");
-    const row = saleExportRow(sale);
-    const subtotals = [];
-    if (Number(sale.discount) > 0) {
-        subtotals.push(["Tạm tính", formatCurrency(sale.subtotal || (Number(sale.amount) + Number(sale.discount)))]);
-        subtotals.push(["Giảm giá", "− " + formatCurrency(sale.discount)]);
-    }
-    exportReceiptPdf(res, `${sale.code}.pdf`, {
-        title: "Phiếu bán nước",
-        info: [
-            ["Mã phiếu", row.code],
-            ["Thời gian", row.time],
-            ["Khách", row.guest],
-            ["Số điện thoại", row.phone],
-            ["Cơ sở", row.venue],
-            ["Thanh toán", row.pay],
-            ["Trạng thái", row.status],
-        ],
-        items: (sale.items || []).map((line) => ({
-            name: line.name,
-            qty: line.qty,
-            amount: formatCurrency(line.lineTotal),
-        })),
-        subtotals: subtotals.length ? subtotals : undefined,
-        totalLabel: "Tổng thu",
-        total: formatCurrency(sale.amount),
     });
 };
 

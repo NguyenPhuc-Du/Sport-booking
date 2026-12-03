@@ -3,13 +3,13 @@ const Courts = require("../../models/court.model");
 const CourtsType = require("../../models/court-types.model");
 const cache = require("../../helpers/memory-cache");
 
-const TTL = 60 * 1000;
+const TTL = 60 * 1000; //60 giây
 
 module.exports.getAllVenueByOwnerId = async (id) => {
   return cache.remember(`owner:venues:${id}`, TTL, () => {
     return Venues.find({ deleted: false, owner_id: id })
-      .sort({ created_at: -1 })
-      .lean();
+      .sort({ created_at: -1 }) //sắp xếp thời gian tạo giảm dần
+      .lean(); //tối ưu bộ  nhớ
   });
 };
 
@@ -26,7 +26,7 @@ function requireVenueFields(body = {}) {
   const name = String(body.name || "").trim();
   const address = String(body.address || "").trim();
   const city = String(body.city || "").trim();
-  const district = String(body.district || "").trim();
+  const district = String(body.district || "").trim(); //xoá khảong trắng
   if (!name) {
     const err = new Error("Vui lòng nhập tên cơ sở");
     err.status = 400;
@@ -51,7 +51,7 @@ function requireVenueFields(body = {}) {
 }
 
 module.exports.createVenue = async (body) => {
-  const venues = new Venues(requireVenueFields(body));
+  const venues = new Venues(requireVenueFields(body)); //làm sạch dữ liệu
   await venues.save();
   cache.clearCatalog();
 };
@@ -88,7 +88,7 @@ async function venueIdsOf(userId) {
 
 function activeCourtFilter(venueIds) {
   return {
-    venue_id: { $in: venueIds },
+    venue_id: { $in: venueIds }, // sân thuộc các cơ sở này
     deleted: { $ne: true },
   };
 }
@@ -119,7 +119,7 @@ module.exports.countCourtsByOwner = async (userId) => {
 };
 module.exports.countCourtsByVenue = async (venueId, userId) => {
   const venues = await module.exports.getAllVenueByOwnerId(userId);
-  const owned = venues.find((v) => String(v._id) === String(venueId));
+  const owned = venues.find((v) => String(v._id) === String(venueId)); //ép kiểu
   if (!owned) return 0;
   return Courts.countDocuments(activeCourtFilter([owned._id]));
 };
@@ -128,17 +128,18 @@ module.exports.findCourtsByIdVenue = async (venueId, pagination, userId) => {
   const owned = venues.find((v) => String(v._id) === String(venueId));
   if (!owned) return [];
   return Courts.find(activeCourtFilter([owned._id]))
-    .populate("court_type_id", "name icon_url description")
+    .populate("court_type_id", "name icon_url description") // join vs court_type chỉ lấy name,....
     .populate("venue_id", "name")
     .skip(pagination.skipPage)
     .limit(pagination.limitPage)
     .lean();
 };
 module.exports.assertCourtOwnedBy = async (courtId, ownerId) => {
+  //kiểm tra xem sân con này có thuộc owner đso  ko
   const venueIds = await venueIdsOf(ownerId);
   return Courts.findOne({
     _id: courtId,
-    venue_id: { $in: venueIds },
+    venue_id: { $in: venueIds }, //sân con này phải nằm trong danh sách cơ sở tạo bởi owner hay ko
     deleted: { $ne: true },
   });
 };

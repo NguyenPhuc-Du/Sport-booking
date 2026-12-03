@@ -1,12 +1,12 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
-include ../../../mixins/owner-adv-filter.pug
+include ../../../mixins/owner-venue-or-filter.pug
 
 block head
   link(rel="stylesheet" href="/admin/css/drinks.css?v=20261130adv")
   link(rel="stylesheet" href="/admin/css/drink-index.css?v=20261130adv")
   link(rel="stylesheet" href="/admin/css/sale.css?v=20261130adv")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261202cs3")
 
 block main
   +alert-success(3000)
@@ -50,7 +50,7 @@ block main
         span Tìm kiếm
         .sz-search
           i.bi.bi-search
-          input.sz-input(type="search" name="keyword" placeholder="Mã phiếu, tên, SĐT..." value=f.keyword)
+          input.sz-input(type="search" name="keyword" placeholder="Mã phiếu" value=f.keyword)
       label.sz-filter-field
         span Từ ngày
         input.sz-input(type="date" name="from" value=f.from || "")
@@ -80,13 +80,10 @@ block main
         button.sz-btn-primary(type="submit")
           i.bi.bi-funnel
           |  Lọc
-        +ownerAdvFilter('[{"key":"code","label":"Mã phiếu","type":"text"},{"key":"guestName","label":"Tên khách","type":"text"},{"key":"guestPhone","label":"SĐT","type":"text"},{"key":"venueName","label":"Cơ sở","type":"text"},{"key":"amount","label":"Số tiền","type":"number"},{"key":"paidAt","label":"Thời gian thu","type":"date"}]', "sales")
+        +ownerVenueOrFilter(typeof venues !== "undefined" ? venues : [])
         a.sz-btn-soft(href=`${prefixOwner}/drinks/sales`)
           i.bi.bi-x-circle
           |  Xóa lọc
-        a.sz-btn-outline(href=`${prefixOwner}/drinks/sales/export?${qs({})}`)
-          i.bi.bi-file-earmark-excel
-          |  Xuất Excel
     .sz-sum
       span Tổng thu của bộ lọc
       strong= fmt(tongTien)
@@ -94,7 +91,7 @@ block main
 
     if list.length
       .sz-table-wrap
-        table.sz-table.sl-split-table#sl-sales-table(data-pdf-base=`${prefixOwner}/drinks/sales/`)
+        table.sz-table.sl-split-table#sl-sales-table
           thead
             tr
               th MÃ PHIẾU
@@ -158,8 +155,7 @@ block main
           |  Tạo phiếu bán
 
 block script
-  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
-  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)
+  script(src="/owner/js/venue-or-filter.js?v=20261202cs3" defer)
   -
     const salesPayload = JSON.stringify((typeof sales !== "undefined" ? sales : []).map((sale) => ({
       id: String(sale._id),
@@ -188,7 +184,6 @@ block script
       const table = document.getElementById("sl-sales-table");
       const dataNode = document.getElementById("sl-sales-data");
       if (!table || !dataNode) return;
-      const pdfBase = table.getAttribute("data-pdf-base") || "";
 
       const sales = JSON.parse(dataNode.textContent || "[]");
       const rows = Array.from(table.querySelectorAll(".sl-row"));
@@ -290,11 +285,6 @@ block script
         if (Number(sale.discount) > 0) meta(root, "Giảm giá", "−" + money(sale.discount));
         meta(root, "Sau giảm", money(sale.amount));
         if (sale.note) meta(root, "Ghi chú", sale.note);
-        const pdf = el("a", "sz-btn-outline sl-pdf-btn", "Xuất PDF phiếu này");
-        pdf.href = pdfBase + sale.id + "/pdf";
-        pdf.target = "_blank";
-        pdf.rel = "noopener";
-        root.appendChild(pdf);
         return root;
       }
 

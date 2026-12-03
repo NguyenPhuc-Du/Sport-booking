@@ -152,8 +152,12 @@ block main
             type="text"
             name="code"
             required
+            maxlength="40"
+            autocomplete="off"
             value=voucher.code
           )
+          small#codeHint.sz-muted(style="display:none; margin-top:6px; font-size:12px")
+            | Loại 1 lần / tài khoản dùng mã ngẫu nhiên 10 ký tự, không nhập tay và không trùng mã đã có.
 
         .vc-field
           label.vc-label(for="voucherName")
@@ -318,6 +322,10 @@ block main
         var maxDiscount = document.getElementById("maxDiscount");
         var maxDiscountHint = document.getElementById("maxDiscountHint");
         var applyScope = document.getElementById("applyScope");
+        var voucherCode = document.getElementById("voucherCode");
+        var codeHint = document.getElementById("codeHint");
+        var savedCode = voucherCode ? voucherCode.value : "";
+        var startedAsAccount = applyScope && applyScope.value === "account";
         var quantity = document.getElementById("quantity");
         var quantityLabel = document.getElementById("quantityLabel");
         var quantityHint = document.getElementById("quantityHint");
@@ -371,6 +379,20 @@ block main
         function syncScope() {
           if (!applyScope || !quantity) return;
           var isAccount = applyScope.value === "account";
+          if (voucherCode) {
+            voucherCode.disabled = isAccount;
+            voucherCode.required = !isAccount;
+            voucherCode.style.backgroundColor = isAccount ? "#f1f5f9" : "";
+            voucherCode.style.cursor = isAccount ? "not-allowed" : "";
+            if (isAccount) {
+              voucherCode.value = startedAsAccount ? savedCode : "";
+              voucherCode.placeholder = startedAsAccount ? "" : "Hệ thống tự tạo mã khi lưu";
+            } else if (!voucherCode.value) {
+              voucherCode.value = startedAsAccount ? "" : savedCode;
+              voucherCode.placeholder = "VÍ DỤ: SUMMER2026";
+            }
+          }
+          if (codeHint) codeHint.style.display = isAccount ? "block" : "none";
           if (isAccount) {
             if (!quantity.disabled) savedQuantity = quantity.value || savedQuantity;
             quantity.value = "1";

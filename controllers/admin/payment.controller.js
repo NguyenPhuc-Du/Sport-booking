@@ -23,6 +23,7 @@ const index = asyncHandler(async (req, res) => {
     o2: req.query.o2,
     v2: req.query.v2,
     l2: req.query.l2,
+    refresh: req.query.refresh,
   });
   let chon = String(req.query.chon || "");
   if (!chon && data.items && data.items.length) {

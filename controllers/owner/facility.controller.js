@@ -175,7 +175,7 @@ module.exports.createVenuesPost = async (req, res) => {
     return res.redirect(`${PREFIX}/facilities/venues`);
   } catch (error) {
     const msg = error.message || "Thêm cơ sở thất bại";
-    const friendly = /Path `?(\w+)`? is required/i.test(msg)
+    const friendly = /Path `?(\w+)`? is required/i.test(msg) //regrex nếu khớp lỗi thì tra về tiếng việt (lỗi trường bắt buộc)
       ? "Vui lòng nhập đầy đủ tên và địa chỉ cơ sở"
       : msg;
     req.flash("error", friendly);

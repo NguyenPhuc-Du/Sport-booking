@@ -1,6 +1,5 @@
 const Sale = require("../../models/sale.model");
 const Drink = require("../../models/drink.model");
-const facilityService = require("./facility.service");
 const drinkService = require("./drink.service");
 const {
   listUsableVouchers,
@@ -8,18 +7,8 @@ const {
   releaseVoucherUses,
 } = require("./walkin-voucher.service");
 const searchHelper = require("../../helpers/search");
-const { applyDateAndAmount, applyVenue, sumAmount, findByVenue } = require("../../helpers/query-filter");
-const { mergeAdvanced, pickSort, advFilterFields } = require("../../helpers/owner-advanced-filter");
-
-const SALE_ADV_TYPES = {
-  code: "chu",
-  guestName: "chu",
-  guestPhone: "chu",
-  venueName: "chu",
-  amount: "so",
-  paidAt: "ngay",
-  createdAt: "ngay",
-};
+const { applyDateAndAmount, applyVenueScope, sumAmount } = require("../../helpers/query-filter");
+const { pickSort } = require("../../helpers/owner-advanced-filter");
 
 const SALE_SORT = {
   code: "code",
@@ -36,11 +25,6 @@ function listSalesDocs(find, pagination, query = {}) {
   return q.lean();
 }
 
-function listAllSalesDocs(find, query = {}) {
-  const sort = pickSort(query, SALE_SORT, { paidAt: -1, createdAt: -1 });
-  return Sale.find(find).sort(sort).lean();
-}
-  
 module.exports.getSaleCatalog = async (ownerId) => {
   const { venues, drinks } = await drinkService.listCachedDrinks(ownerId);
   const vouchers = await listUsableVouchers(venues.map((venue) => venue._id));
@@ -63,7 +47,7 @@ module.exports.createWalkInSale = async (ownerId, body) => {
 
     const voucherCodes = String(body.voucherCode || "")
       .split(",")
-      .map((c) => c.trim().toUpperCase())
+      .map((code) => code.trim().toUpperCase())
       .filter(Boolean);
     if (voucherCodes.length) {
       consumedVouchers = await consumeVoucherUses(
@@ -127,34 +111,22 @@ module.exports.buildSaleFilter = (query, venueIds) => {
   const find = {};
 
   const objectSearch = searchHelper(query);
-  if (objectSearch.regex) {
-    const digits = String(objectSearch.keyword).replace(/\D/g, "");
-    find.$or = [
-      { code: objectSearch.regex },
-      { guestName: objectSearch.regex },
-    ];
-    if (digits) find.$or.push({ guestPhone: new RegExp(digits) });
-  }
+  if (objectSearch.regex) find.code = objectSearch.regex;
 
-  const venueId = applyVenue(find, "venueId", venueIds, query.venueId);
+  const venue = applyVenueScope(find, "venueId", venueIds, query.venueId, query.cs);
   const range = applyDateAndAmount(find, query, "paidAt");
-  const scopedFind = mergeAdvanced(find, query, SALE_ADV_TYPES);
   return {
-    find: scopedFind,
+    find,
     filter: {
       keyword: objectSearch.keyword,
-      venueId,
+      venueId: venue.venueId,
+      cs: venue.cs,
       ...range,
-      ...advFilterFields(query),
+      sort: String(query.sort || ""),
+      dir: query.dir === "asc" ? "asc" : "",
     },
   };
 };
 
 module.exports.listSales = (find, pagination, query) => listSalesDocs(find, pagination, query);
-module.exports.listAllSales = (find, query) => listAllSalesDocs(find, query);
 module.exports.totalsForFilter = (find) => sumAmount(Sale, find, "soPhieu");
-
-module.exports.findOwnedSale = async (ownerId, saleId) => {
-  const venues = await facilityService.getAllVenueByOwnerId(ownerId);
-  return findByVenue(Sale, saleId, venues.map((item) => item._id));
-};
