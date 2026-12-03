@@ -22,10 +22,10 @@ const REPORT_CACHE_TTL_MS = 2 * 60 * 1000;
 const COMPARE_YEARS_COUNT = 3;
 const PDF_MAX_FACILITIES = 18;
 const PDF_MAX_USERS = 12;
-const VALID_TABLES = ["khoang", "quy", "nguoi", "khach", "san"];
+const VALID_TABLES = ["range", "quarter", "owner", "customer", "facility"];
 
 function resolveGroupMode(query) {
-  return query.nhom === "thang" || query.nhom === "nam" ? query.nhom : "quy";
+  return query.group === "month" || query.group === "year" ? query.group : "quarter";
 }
 
 function buildThreeYears(year) {
@@ -33,43 +33,43 @@ function buildThreeYears(year) {
 }
 
 function resolvePeriod(query) {
-  const year = Number(query.nam);
+  const parsedYear = Number(query.year);
   const currentYear = new Date().getFullYear();
   const targetYear =
-    Number.isInteger(year) && year >= 2020 && year <= currentYear + 1
-      ? year
+    Number.isInteger(parsedYear) && parsedYear >= 2020 && parsedYear <= currentYear + 1
+      ? parsedYear
       : currentYear;
   const defaultStart = `${targetYear}-01-01`;
   const defaultEnd = `${targetYear}-12-31`;
   let from = isValidIsoDate(query.from) || defaultStart;
   let to = isValidIsoDate(query.to) || defaultEnd;
   if (from > to) [from, to] = [to, from];
-  return { from, to, nam: targetYear };
+  return { from, to, year: targetYear };
 }
 
 function buildReport(query, forceRefresh) {
   const period = resolvePeriod(query);
-  const key = `analytics:${period.from}:${period.to}:${period.nam}`;
+  const key = `analytics:${period.from}:${period.to}:${period.year}`;
   return remember(key, REPORT_CACHE_TTL_MS, () => computeReport(period), forceRefresh).then(
     (data) => ({
       ...data,
-      luc: getCachedAt(key),
-      nhom: resolveGroupMode(query),
-      bang: VALID_TABLES.includes(query.bang) ? query.bang : "",
+      cachedAt: getCachedAt(key),
+      groupMode: resolveGroupMode(query),
+      table: VALID_TABLES.includes(query.table) ? query.table : "",
     }),
   );
 }
 
 async function computeReport(period) {
-  const { from, to, nam } = period;
-  const startThreeYears = parseBoundaryDate(`${nam - 2}-01-01`, false);
-  const endYear = parseBoundaryDate(`${nam}-12-31`, true);
+  const { from, to, year } = period;
+  const startThreeYears = parseBoundaryDate(`${year - 2}-01-01`, false);
+  const endYear = parseBoundaryDate(`${year}-12-31`, true);
   const [byMonth, byUser, byFacility, rangeRaw] = await Promise.all([
     repo.aggregateByMonth(startThreeYears, endYear),
     repo.aggregateByUser(startThreeYears, endYear),
     repo.aggregateByFacility(
-      parseBoundaryDate(`${nam}-01-01`, false),
-      parseBoundaryDate(`${nam}-12-31`, true),
+      parseBoundaryDate(`${year}-01-01`, false),
+      parseBoundaryDate(`${year}-12-31`, true),
     ),
     repo.aggregateByRange(
       parseBoundaryDate(from, false),
@@ -77,17 +77,17 @@ async function computeReport(period) {
     ),
   ]);
 
-  const quy = buildQuarterTable(byMonth, nam);
-  const maxThu = Math.max(
-    ...quy.filter((row) => row.nhan !== "Tổng cộng").map((row) => row.thu),
+  const quarterlyRows = buildQuarterTable(byMonth, year);
+  const maxRevenue = Math.max(
+    ...quarterlyRows.filter((row) => row.label !== "Tổng cộng").map((row) => row.revenue),
     1,
   );
-  quy.forEach((row) => {
-    row.cao = row.thu ? Math.max(8, Math.round((row.thu / maxThu) * 72)) : 0;
+  quarterlyRows.forEach((row) => {
+    row.height = row.revenue ? Math.max(8, Math.round((row.revenue / maxRevenue) * 72)) : 0;
   });
-  const thang = buildMonthTable(byMonth, nam);
-  const cacNam = buildYearTable(byMonth, nam);
-  const namCot = buildThreeYears(nam);
+  const monthlyRows = buildMonthTable(byMonth, year);
+  const yearlyRows = buildYearTable(byMonth, year);
+  const yearCols = buildThreeYears(year);
   const allUserIds = [
     ...new Set(
       byUser
@@ -98,58 +98,70 @@ async function computeReport(period) {
   ];
   const users = allUserIds.length ? await repo.findUsersByIds(allUserIds) : [];
   const userMap = new Map(users.map((item) => [String(item._id), item]));
-  const chuSan = buildUserYearTable(byUser, "owner", namCot, userMap);
-  const khach = buildUserYearTable(byUser, "user", namCot, userMap);
-  const san = buildFacilityQuarterTable(byFacility);
-  const khoang = summarizeRange(rangeRaw);
+  const ownerYearTable = buildUserYearTable(byUser, "owner", yearCols, userMap);
+  const customerYearTable = buildUserYearTable(byUser, "user", yearCols, userMap);
+  const facilityQuarterTable = buildFacilityQuarterTable(byFacility);
+  const rangeSummary = summarizeRange(rangeRaw);
 
-  return { from, to, nam, namCot, khoang, quy, thang, cacNam, chuSan, khach, san };
+  return {
+    from,
+    to,
+    year,
+    yearCols,
+    rangeSummary,
+    quarterlyRows,
+    monthlyRows,
+    yearlyRows,
+    ownerYearTable,
+    customerYearTable,
+    facilityQuarterTable,
+  };
 }
 
 function accumulateCashflow(bucket, type, amount) {
-  if (type === "payment") bucket.thu += amount;
-  else bucket.chi += amount;
-  bucket.loi = bucket.thu - bucket.chi;
+  if (type === "payment") bucket.revenue += amount;
+  else bucket.expense += amount;
+  bucket.profit = bucket.revenue - bucket.expense;
 }
 
 function buildCashflowRow(label, revenue, expense) {
   return {
-    nhan: label,
-    thu: revenue,
-    chi: expense,
-    loi: revenue - expense,
-    thuText: formatVnd(revenue),
-    chiText: formatVnd(expense),
-    loiText: formatVnd(revenue - expense),
+    label,
+    revenue,
+    expense,
+    profit: revenue - expense,
+    revenueText: formatVnd(revenue),
+    expenseText: formatVnd(expense),
+    profitText: formatVnd(revenue - expense),
   };
 }
 
 function appendTotalRow(rows) {
-  const revenue = rows.reduce((s, item) => s + item.thu, 0);
-  const expense = rows.reduce((s, item) => s + item.chi, 0);
+  const revenue = rows.reduce((sum, item) => sum + item.revenue, 0);
+  const expense = rows.reduce((sum, item) => sum + item.expense, 0);
   rows.push(buildCashflowRow("Tổng cộng", revenue, expense));
   return rows;
 }
 
 function buildQuarterTable(rows, year) {
-  const buckets = [0, 1, 2, 3].map(() => ({ thu: 0, chi: 0, loi: 0 }));
+  const buckets = [0, 1, 2, 3].map(() => ({ revenue: 0, expense: 0, profit: 0 }));
   rows.forEach((row) => {
     if (row._id.y !== year) return;
     accumulateCashflow(buckets[Math.ceil(row._id.m / 3) - 1], row._id.type, row.total);
   });
   return appendTotalRow(
-    buckets.map((item, i) => buildCashflowRow(`Quý ${i + 1}`, item.thu, item.chi)),
+    buckets.map((item, i) => buildCashflowRow(`Quý ${i + 1}`, item.revenue, item.expense)),
   );
 }
 
 function buildYearTable(rows, year) {
-  const buckets = new Map(buildThreeYears(year).map((y) => [y, { thu: 0, chi: 0 }]));
+  const buckets = new Map(buildThreeYears(year).map((y) => [y, { revenue: 0, expense: 0 }]));
   rows.forEach((row) => {
     const bucket = buckets.get(row._id.y);
     if (bucket) accumulateCashflow(bucket, row._id.type, row.total);
   });
   return [...buckets.entries()].map(([y, item]) =>
-    buildCashflowRow(String(y), item.thu, item.chi),
+    buildCashflowRow(String(y), item.revenue, item.expense),
   );
 }
 
@@ -160,12 +172,12 @@ function summarizeRange(rows) {
   rows.forEach((row) => {
     if (row._id === "payment") {
       revenue += row.total;
-      count += row.dem;
+      count += row.count;
     } else {
       expense += row.total;
     }
   });
-  return { ...buildCashflowRow("Khoảng đã chọn", revenue, expense), dem: count };
+  return { ...buildCashflowRow("Khoảng đã chọn", revenue, expense), count };
 }
 
 function buildUserYearTable(rows, fieldKey, yearCols, userMap) {
@@ -174,36 +186,38 @@ function buildUserYearTable(rows, fieldKey, yearCols, userMap) {
     const id = String(row._id[fieldKey] || "");
     const colIdx = yearCols.indexOf(row._id.y);
     if (!id || colIdx < 0) return;
-    if (!map.has(id)) map.set(id, { ten: "—", so: yearCols.map(() => 0) });
-    map.get(id).so[colIdx] += row.total;
+    if (!map.has(id)) map.set(id, { name: "—", values: yearCols.map(() => 0) });
+    map.get(id).values[colIdx] += row.total;
   });
-  const dong = [...map.entries()]
+  const resultRows = [...map.entries()]
     .map(([id, item]) => {
-      const tong = item.so.reduce((s, n) => s + n, 0);
+      const total = item.values.reduce((sum, n) => sum + n, 0);
       const profile = userMap.get(id);
       return {
         id,
-        ten: profile ? profile.fullName : "—",
-        phu: profile ? profile.email : id,
-        so: item.so,
-        tong,
-        soText: item.so.map(formatVnd),
-        tongText: formatVnd(tong),
+        name: profile ? profile.fullName : "—",
+        sub: profile ? profile.email : id,
+        values: item.values,
+        total,
+        valueTexts: item.values.map(formatVnd),
+        totalText: formatVnd(total),
       };
     })
-    .sort((a, b) => b.tong - a.tong)
+    .sort((a, b) => b.total - a.total)
     .slice(0, 40);
-  const tongSo = yearCols.map((_, i) => dong.reduce((s, item) => s + item.so[i], 0));
-  const tong = tongSo.reduce((s, n) => s + n, 0);
+  const totalValues = yearCols.map((_, i) =>
+    resultRows.reduce((sum, item) => sum + item.values[i], 0),
+  );
+  const grandTotal = totalValues.reduce((sum, n) => sum + n, 0);
   return {
-    namCot: yearCols,
-    dong,
-    tong: {
-      ten: "Tổng cộng",
-      so: tongSo,
-      tong,
-      soText: tongSo.map(formatVnd),
-      tongText: formatVnd(tong),
+    yearCols,
+    rows: resultRows,
+    total: {
+      name: "Tổng cộng",
+      values: totalValues,
+      total: grandTotal,
+      valueTexts: totalValues.map(formatVnd),
+      totalText: formatVnd(grandTotal),
     },
   };
 }
@@ -211,47 +225,49 @@ function buildUserYearTable(rows, fieldKey, yearCols, userMap) {
 function buildFacilityQuarterTable(rows) {
   const map = new Map();
   rows.forEach((row) => {
-    const id = String(row._id.id || row._id.ten || "unknown");
+    const id = String(row._id.id || row._id.name || "unknown");
     if (!map.has(id)) {
-      map.set(id, { ten: row._id.ten || "Chưa rõ sân", so: [0, 0, 0, 0] });
+      map.set(id, { name: row._id.name || "Chưa rõ sân", values: [0, 0, 0, 0] });
     }
-    map.get(id).so[Math.ceil(row._id.m / 3) - 1] += row.total;
+    map.get(id).values[Math.ceil(row._id.m / 3) - 1] += row.total;
   });
-  const dong = [...map.entries()]
+  const resultRows = [...map.entries()]
     .map(([id, item]) => {
-      const tong = item.so.reduce((s, n) => s + n, 0);
+      const total = item.values.reduce((sum, n) => sum + n, 0);
       return {
         id,
-        ten: item.ten,
-        so: item.so,
-        tong,
-        soText: item.so.map(formatVnd),
-        tongText: formatVnd(tong),
+        name: item.name,
+        values: item.values,
+        total,
+        valueTexts: item.values.map(formatVnd),
+        totalText: formatVnd(total),
       };
     })
-    .sort((a, b) => b.tong - a.tong);
-  const tongSo = [0, 1, 2, 3].map((i) => dong.reduce((s, item) => s + item.so[i], 0));
-  const tong = tongSo.reduce((s, n) => s + n, 0);
+    .sort((a, b) => b.total - a.total);
+  const totalValues = [0, 1, 2, 3].map((i) =>
+    resultRows.reduce((sum, item) => sum + item.values[i], 0),
+  );
+  const grandTotal = totalValues.reduce((sum, n) => sum + n, 0);
   return {
-    dong,
-    tong: {
-      ten: "Tổng cộng",
-      so: tongSo,
-      tong,
-      soText: tongSo.map(formatVnd),
-      tongText: formatVnd(tong),
+    rows: resultRows,
+    total: {
+      name: "Tổng cộng",
+      values: totalValues,
+      total: grandTotal,
+      valueTexts: totalValues.map(formatVnd),
+      totalText: formatVnd(grandTotal),
     },
   };
 }
 
 function buildMonthTable(rows, year) {
-  const buckets = Array.from({ length: 12 }, () => ({ thu: 0, chi: 0 }));
+  const buckets = Array.from({ length: 12 }, () => ({ revenue: 0, expense: 0 }));
   rows.forEach((row) => {
     if (row._id.y !== year) return;
     accumulateCashflow(buckets[row._id.m - 1], row._id.type, row.total);
   });
   return appendTotalRow(
-    buckets.map((item, i) => buildCashflowRow(`Tháng ${i + 1}`, item.thu, item.chi)),
+    buckets.map((item, i) => buildCashflowRow(`Tháng ${i + 1}`, item.revenue, item.expense)),
   );
 }
 
@@ -261,14 +277,14 @@ async function exportExcel(res, data) {
   wb.created = new Date();
   const meta = [
     ["Kỳ báo cáo", `${data.from} → ${data.to}`],
-    ["Năm phân tích", String(data.nam)],
-    ["Người xuất", data.nguoi || "Quản trị"],
+    ["Năm phân tích", String(data.year)],
+    ["Người xuất", data.exportedBy || "Quản trị"],
     ["Xuất lúc", formatDateTime(new Date())],
   ];
-  const selectedTable = data.bang || "";
+  const selectedTable = data.table || "";
   const shouldInclude = (code) => !selectedTable || selectedTable === code;
 
-  if (shouldInclude("khoang")) {
+  if (shouldInclude("range")) {
     const sheet = wb.addWorksheet("Khoang ngay");
     autoWidth(sheet, [28, 22, 22, 22]);
     let r = writeExcelBanner(sheet, "Thống kê tổng tiền theo khoảng ngày", meta, 4);
@@ -281,16 +297,16 @@ async function exportExcel(res, data) {
     r += 1;
     const row = sheet.getRow(r);
     row.getCell(1).value = `${data.from} → ${data.to}`;
-    paintExcelMoney(row.getCell(2), data.khoang.thu);
-    paintExcelMoney(row.getCell(3), data.khoang.chi);
-    paintExcelMoney(row.getCell(4), data.khoang.loi, { bold: true, profit: true });
+    paintExcelMoney(row.getCell(2), data.rangeSummary.revenue);
+    paintExcelMoney(row.getCell(3), data.rangeSummary.expense);
+    paintExcelMoney(row.getCell(4), data.rangeSummary.profit, { bold: true, profit: true });
     paintExcelTotal(row, 4);
   }
 
-  if (shouldInclude("quy")) {
+  if (shouldInclude("quarter")) {
     const sheet = wb.addWorksheet("Quy");
     autoWidth(sheet, [24, 20, 20, 20]);
-    let r = writeExcelBanner(sheet, `Thống kê theo Quý / Tháng / Năm (${data.nam})`, meta, 4);
+    let r = writeExcelBanner(sheet, `Thống kê theo Quý / Tháng / Năm (${data.year})`, meta, 4);
     r += 1;
     const h = sheet.getRow(r);
     ["Kỳ", "Tổng thu", "Tổng chi", "Lợi nhuận"].forEach((label, i) => {
@@ -298,41 +314,41 @@ async function exportExcel(res, data) {
     });
     paintExcelHeader(h, 4);
     const allRows = [
-      ...data.quy,
-      ...data.thang,
-      ...data.cacNam.map((row) => ({ ...row, nhan: `Năm ${row.nhan}` })),
+      ...data.quarterlyRows,
+      ...data.monthlyRows,
+      ...data.yearlyRows.map((row) => ({ ...row, label: `Năm ${row.label}` })),
     ];
     allRows.forEach((item, idx) => {
       r += 1;
       const row = sheet.getRow(r);
-      row.getCell(1).value = item.nhan;
-      paintExcelMoney(row.getCell(2), item.thu);
-      paintExcelMoney(row.getCell(3), item.chi);
-      paintExcelMoney(row.getCell(4), item.loi, { bold: true, profit: item.loi >= 0 });
+      row.getCell(1).value = item.label;
+      paintExcelMoney(row.getCell(2), item.revenue);
+      paintExcelMoney(row.getCell(3), item.expense);
+      paintExcelMoney(row.getCell(4), item.profit, { bold: true, profit: item.profit >= 0 });
       paintExcelStripe(row, 4, idx);
-      if (item.nhan === "Tổng cộng") paintExcelTotal(row, 4);
+      if (item.label === "Tổng cộng") paintExcelTotal(row, 4);
     });
   }
 
-  if (shouldInclude("nguoi")) writeUserYearSheet(wb.addWorksheet("Chu san"), "Thống kê theo Chủ sân và Năm", meta, data.chuSan);
-  if (shouldInclude("khach")) writeUserYearSheet(wb.addWorksheet("Khach hang"), "Thống kê theo Khách hàng và Năm", meta, data.khach);
+  if (shouldInclude("owner")) writeUserYearSheet(wb.addWorksheet("Chu san"), "Thống kê theo Chủ sân và Năm", meta, data.ownerYearTable);
+  if (shouldInclude("customer")) writeUserYearSheet(wb.addWorksheet("Khach hang"), "Thống kê theo Khách hàng và Năm", meta, data.customerYearTable);
 
-  if (shouldInclude("san")) {
+  if (shouldInclude("facility")) {
     const sheet = wb.addWorksheet("San");
     autoWidth(sheet, [24, 30, 16, 16, 16, 16, 18]);
-    let r = writeExcelBanner(sheet, `Thống kê theo Sân và Quý (${data.nam})`, meta, 7);
+    let r = writeExcelBanner(sheet, `Thống kê theo Sân và Quý (${data.year})`, meta, 7);
     r += 1;
     const h = sheet.getRow(r);
     ["Mã sân", "Sân", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng"].forEach((label, i) => {
       h.getCell(i + 1).value = label;
     });
     paintExcelHeader(h, 7);
-    data.san.dong.forEach((item, idx) => {
+    data.facilityQuarterTable.rows.forEach((item, idx) => {
       r += 1;
       const row = sheet.getRow(r);
       row.getCell(1).value = item.id;
-      row.getCell(2).value = item.ten;
-      [...item.so, item.tong].forEach((val, i) => {
+      row.getCell(2).value = item.name;
+      [...item.values, item.total].forEach((val, i) => {
         paintExcelMoney(row.getCell(i + 3), val, { bold: i === 4 });
       });
       paintExcelStripe(row, 7, idx);
@@ -340,8 +356,8 @@ async function exportExcel(res, data) {
     r += 1;
     const totalRow = sheet.getRow(r);
     totalRow.getCell(1).value = "";
-    totalRow.getCell(2).value = data.san.tong.ten;
-    [...data.san.tong.so, data.san.tong.tong].forEach((val, i) => {
+    totalRow.getCell(2).value = data.facilityQuarterTable.total.name;
+    [...data.facilityQuarterTable.total.values, data.facilityQuarterTable.total.total].forEach((val, i) => {
       paintExcelMoney(totalRow.getCell(i + 3), val, { bold: true, profit: true });
     });
     paintExcelTotal(totalRow, 7);
@@ -351,78 +367,90 @@ async function exportExcel(res, data) {
 }
 
 function writeUserYearSheet(sheet, title, meta, table) {
-  const cols = 4 + table.namCot.length;
-  autoWidth(sheet, [24, 26, 28, ...table.namCot.map(() => 16), 18]);
+  const cols = 4 + table.yearCols.length;
+  autoWidth(sheet, [24, 26, 28, ...table.yearCols.map(() => 16), 18]);
   let r = writeExcelBanner(sheet, title, meta, cols);
   r += 1;
   const h = sheet.getRow(r);
-  ["Mã", "Tên", "Email", ...table.namCot.map((y) => `Năm ${y}`), "Tổng"].forEach((label, i) => {
+  ["Mã", "Tên", "Email", ...table.yearCols.map((y) => `Năm ${y}`), "Tổng"].forEach((label, i) => {
     h.getCell(i + 1).value = label;
   });
   paintExcelHeader(h, cols);
-  table.dong.forEach((item, idx) => {
+  table.rows.forEach((item, idx) => {
     r += 1;
     const row = sheet.getRow(r);
     row.getCell(1).value = item.id || "";
-    row.getCell(2).value = item.ten;
-    row.getCell(3).value = item.phu || "";
-    [...item.so, item.tong].forEach((val, i) => {
-      paintExcelMoney(row.getCell(i + 4), val, { bold: i === table.namCot.length });
+    row.getCell(2).value = item.name;
+    row.getCell(3).value = item.sub || "";
+    [...item.values, item.total].forEach((val, i) => {
+      paintExcelMoney(row.getCell(i + 4), val, { bold: i === table.yearCols.length });
     });
     paintExcelStripe(row, cols, idx);
   });
   r += 1;
   const totalRow = sheet.getRow(r);
   totalRow.getCell(1).value = "";
-  totalRow.getCell(2).value = table.tong.ten;
+  totalRow.getCell(2).value = table.total.name;
   totalRow.getCell(3).value = "";
-  [...table.tong.so, table.tong.tong].forEach((val, i) => {
+  [...table.total.values, table.total.total].forEach((val, i) => {
     paintExcelMoney(totalRow.getCell(i + 4), val, { bold: true, profit: true });
   });
   paintExcelTotal(totalRow, cols);
 }
 
 function exportPdf(res, data) {
-  const facilityRows = data.san.dong
+  const facilityRows = data.facilityQuarterTable.rows
     .slice(0, PDF_MAX_FACILITIES)
-    .map((row) => [row.ten, ...row.soText, row.tongText]);
-  facilityRows.push([data.san.tong.ten, ...data.san.tong.soText, data.san.tong.tongText]);
+    .map((row) => [row.name, ...row.valueTexts, row.totalText]);
+  facilityRows.push([
+    data.facilityQuarterTable.total.name,
+    ...data.facilityQuarterTable.total.valueTexts,
+    data.facilityQuarterTable.total.totalText,
+  ]);
 
-  const ownerRows = data.chuSan.dong
+  const ownerRows = data.ownerYearTable.rows
     .slice(0, PDF_MAX_USERS)
-    .map((row) => [row.ten, ...row.soText, row.tongText])
-    .concat([[data.chuSan.tong.ten, ...data.chuSan.tong.soText, data.chuSan.tong.tongText]]);
+    .map((row) => [row.name, ...row.valueTexts, row.totalText])
+    .concat([[
+      data.ownerYearTable.total.name,
+      ...data.ownerYearTable.total.valueTexts,
+      data.ownerYearTable.total.totalText,
+    ]]);
 
-  const customerRows = data.khach.dong
+  const customerRows = data.customerYearTable.rows
     .slice(0, PDF_MAX_USERS)
-    .map((row) => [row.ten, ...row.soText, row.tongText])
-    .concat([[data.khach.tong.ten, ...data.khach.tong.soText, data.khach.tong.tongText]]);
+    .map((row) => [row.name, ...row.valueTexts, row.totalText])
+    .concat([[
+      data.customerYearTable.total.name,
+      ...data.customerYearTable.total.valueTexts,
+      data.customerYearTable.total.totalText,
+    ]]);
 
   exportReportPdf(res, "thong-ke.pdf", {
     layout: "landscape",
     title: "Báo cáo thống kê kinh doanh",
-    subtitle: `Kỳ ${data.from} → ${data.to}  ·  Năm phân tích ${data.nam}`,
+    subtitle: `Kỳ ${data.from} → ${data.to}  ·  Năm phân tích ${data.year}`,
     meta: [
       ["Kỳ báo cáo", `${data.from} → ${data.to}`],
-      ["Năm xem", String(data.nam)],
-      ["Người xuất", data.nguoi || "Quản trị"],
-      ["Xuất lúc", formatDateTime(data.luc || new Date())],
+      ["Năm xem", String(data.year)],
+      ["Người xuất", data.exportedBy || "Quản trị"],
+      ["Xuất lúc", formatDateTime(data.cachedAt || new Date())],
     ],
     cards: [
-      { label: "SỐ HÓA ĐƠN", value: String(data.khoang.dem || 0) },
-      { label: "TỔNG THU", value: data.khoang.thuText },
-      { label: "TỔNG CHI", value: data.khoang.chiText },
-      { label: "LỢI NHUẬN", value: data.khoang.loiText, profit: true },
+      { label: "SỐ HÓA ĐƠN", value: String(data.rangeSummary.count || 0) },
+      { label: "TỔNG THU", value: data.rangeSummary.revenueText },
+      { label: "TỔNG CHI", value: data.rangeSummary.expenseText },
+      { label: "LỢI NHUẬN", value: data.rangeSummary.profitText, profit: true },
     ],
     sections: [
       {
-        title: `Theo quý năm ${data.nam}`,
+        title: `Theo quý năm ${data.year}`,
         headers: ["Kỳ", "Tổng thu", "Tổng chi", "Lợi nhuận"],
         aligns: ["left", "right", "right", "right"],
-        rows: data.quy.map((row) => [row.nhan, row.thuText, row.chiText, row.loiText]),
+        rows: data.quarterlyRows.map((row) => [row.label, row.revenueText, row.expenseText, row.profitText]),
       },
       {
-        title: `Theo sân và quý năm ${data.nam}`,
+        title: `Theo sân và quý năm ${data.year}`,
         headers: ["Sân", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng"],
         aligns: ["left", "right", "right", "right", "right", "right"],
         rows: facilityRows,
@@ -432,17 +460,17 @@ function exportPdf(res, data) {
         headers: ["Năm", "Tổng thu", "Tổng chi", "Lợi nhuận"],
         aligns: ["left", "right", "right", "right"],
         highlightLastRow: false,
-        rows: data.cacNam.map((row) => [row.nhan, row.thuText, row.chiText, row.loiText]),
+        rows: data.yearlyRows.map((row) => [row.label, row.revenueText, row.expenseText, row.profitText]),
       },
       {
         title: "Theo chủ sân và năm",
-        headers: ["Chủ sân", ...data.chuSan.namCot.map(String), "Tổng"],
+        headers: ["Chủ sân", ...data.ownerYearTable.yearCols.map(String), "Tổng"],
         aligns: ["left", "right", "right", "right", "right"],
         rows: ownerRows,
       },
       {
         title: "Theo khách hàng và năm",
-        headers: ["Khách hàng", ...data.khach.namCot.map(String), "Tổng"],
+        headers: ["Khách hàng", ...data.customerYearTable.yearCols.map(String), "Tổng"],
         aligns: ["left", "right", "right", "right", "right"],
         rows: customerRows,
       },

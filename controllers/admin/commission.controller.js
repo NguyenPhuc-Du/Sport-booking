@@ -44,22 +44,22 @@ const index = asyncHandler(async (req, res) => {
     return res.json({ xem });
   }
   const tab = req.query.tab === "cau-hinh" ? "cau-hinh" : "doi-soat";
-  const [data, cauHinh] = await Promise.all([
+  const [data, rateConfig] = await Promise.all([
     commission.page(req.query),
     tab === "cau-hinh" ? rate.getRateConfigTable(req.query) : null,
   ]);
-  const tuKhoa = String(req.query.q || "").trim().toLowerCase();
-  const danhSach =
-    tab === "cau-hinh" || !tuKhoa
+  const keyword = String(req.query.q || "").trim().toLowerCase();
+  const filteredRows =
+    tab === "cau-hinh" || !keyword
       ? data.rows
       : data.rows.filter((row) => {
-          const ten = String(row.ownerName || "").toLowerCase();
+          const ownerName = String(row.ownerName || "").toLowerCase();
           const email = String(row.ownerEmail || "").toLowerCase();
-          return ten.includes(tuKhoa) || email.includes(tuKhoa);
+          return ownerName.includes(keyword) || email.includes(keyword);
         });
-  const tong = summarizePeriodTotals(data.rows);
+  const periodTotals = summarizePeriodTotals(data.rows);
   const pagination = attachPaginationLinks(
-    paginateArray(danhSach, req.query.page, req.query.pageSize),
+    paginateArray(filteredRows, req.query.page, req.query.pageSize),
     "/admin/commissions",
     {
       from: data.period.fromInput,
@@ -69,31 +69,31 @@ const index = asyncHandler(async (req, res) => {
       q: req.query.q || "",
     },
   );
-  const loc = cauHinh ? rate.filterRateConfigTable(cauHinh, req.query) : null;
-  const chon = String(req.query.chon || "");
+  const filteredConfig = rateConfig ? rate.filterRateConfigTable(rateConfig, req.query) : null;
+  const selectedParam = String(req.query.selected || req.query.chon || "");
   const selectedRow =
-    pagination.items.find((item) => String(item.ownerId) === chon) ||
+    pagination.items.find((item) => String(item.ownerId) === selectedParam) ||
     pagination.items[0] ||
     null;
   res.render("admin/pages/platform/commissions", {
     pageTitle: "Hoa hồng và đối soát",
     activeMenu: "commissions",
     tab,
-    cauHinh,
+    rateConfig,
     ...data,
-    tong,
+    periodTotals,
     rows: pagination.items,
     pagination,
-    chon: selectedRow ? String(selectedRow.ownerId) : "",
+    selectedOwnerId: selectedRow ? String(selectedRow.ownerId) : "",
     selectedRow,
-    phanChu: loc ? loc.phanChu : null,
-    phanLog: loc ? loc.phanLog : null,
-    coLocChu: loc ? loc.coLocChu : false,
-    coLocLog: loc ? loc.coLocLog : false,
-    loiLog: loc ? loc.loiLog : "",
+    ownerRatePage: filteredConfig ? filteredConfig.phanChu : null,
+    rateLogPage: filteredConfig ? filteredConfig.phanLog : null,
+    hasOwnerFilter: filteredConfig ? filteredConfig.coLocChu : false,
+    hasLogFilter: filteredConfig ? filteredConfig.coLocLog : false,
+    logError: filteredConfig ? filteredConfig.loiLog : "",
     pageSize: pagination.pageSize,
     q: req.query.q || "",
-    loai: req.query.loai || "",
+    rateType: req.query.rateType || req.query.loai || "",
     logQ: req.query.logQ || "",
     logTu: req.query.logTu || "",
     logDen: req.query.logDen || "",

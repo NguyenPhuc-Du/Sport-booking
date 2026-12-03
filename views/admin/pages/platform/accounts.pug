@@ -5,18 +5,18 @@ include ../../../mixins/admin-pagination.pug
 block main
   +alert-success(4000)
   +alert-error(5000)
-  if loai
+  if accountType
     -
-      const NHAN_TRUONG = { fullName: "Họ tên", email: "Email", phone: "Số điện thoại", createdAt: "Ngày tạo", thanhPho: "Thành phố", tinh: "Tỉnh/thành" }
-      const NHAN_TOAN = { eq: "bằng", ne: "khác", contains: "chứa", gt: "lớn hơn", gte: "lớn hơn hoặc bằng", lt: "nhỏ hơn", lte: "nhỏ hơn hoặc bằng" }
+      const FIELD_LABELS = { fullName: "Họ tên", email: "Email", phone: "Số điện thoại", createdAt: "Ngày tạo", thanhPho: "Thành phố", tinh: "Tỉnh/thành" }
+      const OPERATOR_LABELS = { eq: "bằng", ne: "khác", contains: "chứa", gt: "lớn hơn", gte: "lớn hơn hoặc bằng", lt: "nhỏ hơn", lte: "nhỏ hơn hoặc bằng" }
       const MAU = ["#047857", "#0f766e", "#1d4ed8", "#7c3aed", "#b45309", "#be123c"]
-      function mauTen(ten) {
+      function getAvatarColor(ten) {
         const chu = String(ten || "?")
         let n = 0
         for (let i = 0; i < chu.length; i += 1) n = (n + chu.charCodeAt(i)) % MAU.length
         return MAU[n]
       }
-      function ngayVN(value) {
+      function formatVnDate(value) {
         if (!value) return { ngan: "—", du: "" }
         const date = new Date(value)
         if (Number.isNaN(date.getTime())) return { ngan: "—", du: "" }
@@ -25,50 +25,50 @@ block main
         const ngan = lay("day") + "/" + lay("month") + "/" + lay("year")
         return { ngan, du: lay("hour") + ":" + lay("minute") + ", " + ngan }
       }
-      function queryLoc(doi) {
+      function buildFilterParams(doi) {
         const goc = { q: q || "", status: status || "", ky: ky || "", t1: t1 || "", o1: o1 || "", v1: v1 || "", l2: l2 || "", t2: t2 || "", o2: o2 || "", v2: v2 || "", sort: sort || "", dir: dir || "", pageSize: pageSize && String(pageSize) !== "10" ? String(pageSize) : "", page: page > 1 ? String(page) : "" }
         Object.assign(goc, doi || {})
         const params = new URLSearchParams()
         Object.keys(goc).forEach((key) => { if (goc[key]) params.set(key, goc[key]) })
         return params
       }
-      function locUrl(doi) {
-        const params = queryLoc(doi)
+      function buildFilterUrl(doi) {
+        const params = buildFilterParams(doi)
         const text = params.toString()
         return text ? basePath + "?" + text : basePath
       }
-      function fileUrl(ten) {
-        const text = queryLoc({}).toString()
+      function buildExportUrl(ten) {
+        const text = buildFilterParams({}).toString()
         return basePath + "/" + ten + (text ? "?" + text : "")
       }
-      const coTim = Boolean(q || status || ky || v1 || v2)
-      const coLoc = Boolean(status || ky || v1 || v2)
-      const dongLai = locUrl({})
+      const hasSearch = Boolean(q || status || ky || v1 || v2)
+      const hasFilter = Boolean(status || ky || v1 || v2)
+      const returnUrl = buildFilterUrl({})
     header.ad-page
       div
         p.ad-crumb Quản trị / #{title}
         h1= title
-        p.ad-lead= moTa
+        p.ad-lead= description
       .ad-page-actions
         if can("user:create")
           a.ad-btn(href=`${basePath}/new`) + Thêm #{title.toLowerCase()}
         details.ad-export
           summary.ad-btn.is-ghost Xuất
           .ad-menu
-            a(href=fileUrl("xuat-excel")) Xuất Excel
-            a(href=fileUrl("xuat-pdf") target="_blank") Xuất PDF
+            a(href=buildExportUrl("xuat-excel")) Xuất Excel
+            a(href=buildExportUrl("xuat-pdf") target="_blank") Xuất PDF
         if can("user:create")
           button.ad-btn.is-ghost(type="button" data-open-import) Nhập Excel
     if stats
       .ad-kpis
         each the in stats
           - const bat = the.loc === "thang" ? ky === "thang" : the.loc ? status === the.loc && ky !== "thang" : !status && !ky
-          a.ad-kpi(href=locUrl({ status: the.loc === "active" || the.loc === "inactive" ? the.loc : "", ky: the.loc === "thang" ? "thang" : "", page: "" }) class=bat ? "is-on" : "")
+          a.ad-kpi(href=buildFilterUrl({ status: the.loc === "active" || the.loc === "inactive" ? the.loc : "", ky: the.loc === "thang" ? "thang" : "", page: "" }) class=bat ? "is-on" : "")
             i.bi(class=the.icon || "bi-people")
             span
               small= the.nhan
               strong= the.giaTri
-              em= the.phu || ""
+              em= the.detail || ""
     form.ad-toolbar(method="get" action=basePath data-tim-nhap data-keep-label)
       label.ad-search
         i.bi.bi-search(aria-hidden="true")
@@ -88,7 +88,7 @@ block main
         input(type="hidden" name="dir" value=dir)
       if pageSize && String(pageSize) !== "10"
         input(type="hidden" name="pageSize" value=pageSize)
-      if loai === "owners"
+      if accountType === "owners"
         button.ad-btn.is-ghost(type="button" data-mo-bo-loc data-admin=(user && user._id) aria-haspopup="dialog" aria-controls="hop-bo-loc")
           i.bi.bi-funnel(aria-hidden="true")
           |  Bộ lọc
@@ -107,7 +107,7 @@ block main
                 option(value="email" selected=t1 === "email") Email
                 option(value="phone" selected=t1 === "phone") Số điện thoại
                 option(value="createdAt" selected=t1 === "createdAt") Ngày tạo
-                if loai === "customers"
+                if accountType === "customers"
                   option(value="tinh" selected=t1 === "tinh") Tỉnh/thành
               select(name="o1" aria-label="Toán tử thứ nhất")
                 option(value="contains" selected=!o1 || o1 === "contains") chứa
@@ -129,7 +129,7 @@ block main
                 option(value="email" selected=t2 === "email") Email
                 option(value="phone" selected=t2 === "phone") Số điện thoại
                 option(value="createdAt" selected=t2 === "createdAt") Ngày tạo
-                if loai === "customers"
+                if accountType === "customers"
                   option(value="tinh" selected=t2 === "tinh") Tỉnh/thành
               select(name="o2" aria-label="Toán tử thứ hai")
                 option(value="contains" selected=!o2 || o2 === "contains") chứa
@@ -142,25 +142,25 @@ block main
               input(name="v2" value=v2 placeholder="Giá trị" aria-label="Giá trị thứ hai")
             button.ad-btn(type="submit") Áp dụng
       button.ad-btn(type="submit" data-tim-nut) Tìm kiếm
-    if loai === "owners"
+    if accountType === "owners"
       .ad-chips(data-loc-chips hidden)
-    else if coLoc
+    else if hasFilter
       .ad-chips
         if status
-          a.ad-chip(href=locUrl({ status: "" }))= status === "active" ? "Hoạt động" : "Đã khóa"
+          a.ad-chip(href=buildFilterUrl({ status: "" }))= status === "active" ? "Hoạt động" : "Đã khóa"
             span(aria-hidden="true") ×
         if ky === "thang"
-          a.ad-chip(href=locUrl({ ky: "" })) Mới tháng này
+          a.ad-chip(href=buildFilterUrl({ ky: "" })) Mới tháng này
             span(aria-hidden="true") ×
         if v1
-          a.ad-chip(href=locUrl({ t1: "", o1: "", v1: "" })) #{NHAN_TRUONG[t1] || "Điều kiện"} #{NHAN_TOAN[o1] || ""} #{v1}
+          a.ad-chip(href=buildFilterUrl({ t1: "", o1: "", v1: "" })) #{FIELD_LABELS[t1] || "Điều kiện"} #{OPERATOR_LABELS[o1] || ""} #{v1}
             span(aria-hidden="true") ×
         if v2
-          a.ad-chip(href=locUrl({ t2: "", o2: "", v2: "", l2: "" })) #{l2 === "or" ? "Hoặc" : l2 === "not" ? "Không" : "Và"} #{NHAN_TRUONG[t2] || "Điều kiện"} #{NHAN_TOAN[o2] || ""} #{v2}
+          a.ad-chip(href=buildFilterUrl({ t2: "", o2: "", v2: "", l2: "" })) #{l2 === "or" ? "Hoặc" : l2 === "not" ? "Không" : "Và"} #{FIELD_LABELS[t2] || "Điều kiện"} #{OPERATOR_LABELS[o2] || ""} #{v2}
             span(aria-hidden="true") ×
     if users.length
       -
-        const selectedIdx = users.findIndex((u) => String(u._id) === String(chon))
+        const selectedIdx = users.findIndex((u) => String(u._id) === String(selectedId))
         const activeIdx = selectedIdx >= 0 ? selectedIdx : 0
         const prevUser = activeIdx > 0 ? users[activeIdx - 1] : null
         const nextUser = activeIdx < users.length - 1 ? users[activeIdx + 1] : null
@@ -173,7 +173,7 @@ block main
                   th.ad-check-col
                     input.ad-check(type="checkbox" data-check-all aria-label="Chọn tất cả dòng trên trang")
                   th
-                    a.ad-sort(href=locUrl({ sort: "fullName", dir: sort === "fullName" && dir === "asc" ? "desc" : "asc" })) Tài khoản
+                    a.ad-sort(href=buildFilterUrl({ sort: "fullName", dir: sort === "fullName" && dir === "asc" ? "desc" : "asc" })) Tài khoản
                       if sort === "fullName"
                         i.bi(class=dir === "asc" ? "bi-caret-up-fill" : "bi-caret-down-fill")
                   th.ad-col-phone Số điện thoại
@@ -183,14 +183,14 @@ block main
               tbody
                 each item in users
                   - const chu = item.fullName ? item.fullName.trim().charAt(0).toUpperCase() : "?"
-                  - const isSelected = String(item._id) === String(chon)
-                  - const selectHref = locUrl({ chon: String(item._id) })
-                  tr(data-href=selectHref class=isSelected ? "is-chon" : "")
+                  - const isSelected = String(item._id) === String(selectedId)
+                  - const selectHref = buildFilterUrl({ selectedId: String(item._id) })
+                  tr(data-href=selectHref class=isSelected ? "is-selectedId" : "")
                     td.ad-check-col
                       input.ad-check(type="checkbox" value=item._id aria-label=`Chọn ${item.fullName}`)
                     td
                       a.ad-person(href=selectHref)
-                        span.ad-avatar(style=`background:${mauTen(item.fullName)}`)= chu
+                        span.ad-avatar(style=`background:${getAvatarColor(item.fullName)}`)= chu
                         span
                           strong= item.fullName
                           small= item.email
@@ -218,36 +218,36 @@ block main
                   option(value="50" selected=String(pageSize) === "50") 50
 
         aside.ad-md-sub(aria-label=`Chi tiết ${title.toLowerCase()}`)
-          if loiPhu
+          if detailError
             .ad-empty
               i.bi.bi-exclamation-circle
-              strong= loiPhu
-              a.ad-btn.is-ghost(href=dongLai) Thử lại
-          else if phu && phu.user
-            - const uDetail = phu.user
-            - const detailBase = `/admin/accounts/${loai}/${uDetail._id}`
+              strong= detailError
+              a.ad-btn.is-ghost(href=returnUrl) Thử lại
+          else if detail && detail.user
+            - const uDetail = detail.user
+            - const detailBase = `/admin/accounts/${accountType}/${uDetail._id}`
             - const uChu = uDetail.fullName ? uDetail.fullName.trim().charAt(0).toUpperCase() : "?"
-            - const uBookings = phu.bookings || []
-            - const uVenues = phu.venues || []
-            - const kpis = ((phu.hoSo && phu.hoSo.kpis) || []).slice(0, 3)
+            - const uBookings = detail.bookings || []
+            - const uVenues = detail.venues || []
+            - const kpis = ((detail.hoSo && detail.hoSo.kpis) || []).slice(0, 3)
             .ad-md-sub-head
               span.ad-md-sub-tag CHI TIẾT
                 strong #{activeIdx + 1} / #{users.length}
               .ad-md-nav
                 if prevUser
-                  a.ad-icon-btn(href=locUrl({ chon: String(prevUser._id) }) aria-label="Tài khoản trước" title="Tài khoản trước")
+                  a.ad-icon-btn(href=buildFilterUrl({ selectedId: String(prevUser._id) }) aria-label="Tài khoản trước" title="Tài khoản trước")
                     i.bi.bi-chevron-left
                 else
                   span.ad-icon-btn.is-disabled(aria-disabled="true")
                     i.bi.bi-chevron-left
                 if nextUser
-                  a.ad-icon-btn(href=locUrl({ chon: String(nextUser._id) }) aria-label="Tài khoản sau" title="Tài khoản sau")
+                  a.ad-icon-btn(href=buildFilterUrl({ selectedId: String(nextUser._id) }) aria-label="Tài khoản sau" title="Tài khoản sau")
                     i.bi.bi-chevron-right
                 else
                   span.ad-icon-btn.is-disabled(aria-disabled="true")
                     i.bi.bi-chevron-right
             .ad-md-profile
-              span.ad-avatar.is-lg(style=`background:${mauTen(uDetail.fullName)}`)= uChu
+              span.ad-avatar.is-lg(style=`background:${getAvatarColor(uDetail.fullName)}`)= uChu
               div
                 h2= uDetail.fullName
                 p= uDetail.email
@@ -262,7 +262,7 @@ block main
               if can("user:lock")
                 form(method="post" action=`${detailBase}/status`)
                   input(type="hidden" name="status" value=(uDetail.status === "active" ? "inactive" : "active"))
-                  input(type="hidden" name="next" value=locUrl({ chon: String(uDetail._id) }))
+                  input(type="hidden" name="next" value=buildFilterUrl({ selectedId: String(uDetail._id) }))
                   button.ad-btn.is-ghost(type="submit")
                     i.bi(class=uDetail.status === "active" ? "bi-lock" : "bi-unlock")
                     = uDetail.status === "active" ? " Khóa" : " Mở khóa"
@@ -270,7 +270,7 @@ block main
               .ad-md-kpis
                 each the, kIdx in kpis
                   .ad-md-kpi
-                    span= loai === "customers" ? (kIdx === 0 ? "Lượt đặt" : kIdx === 1 ? "Tổng tiền đặt" : "Gần đây") : the.nhan
+                    span= accountType === "customers" ? (kIdx === 0 ? "Lượt đặt" : kIdx === 1 ? "Tổng tiền đặt" : "Gần đây") : the.nhan
                     strong(class=kIdx === 1 ? "is-green" : "")= the.giaTri
             .ad-md-section
               h3 Thông tin tài khoản
@@ -287,8 +287,8 @@ block main
                     span(class=uDetail.status === "active" ? "is-ok-text" : "is-off-text")= nhanTrangThai(uDetail.status)
                 div
                   dt Ngày tạo
-                  dd= phu.hoSo && phu.hoSo.tao ? phu.hoSo.tao.chu : ngayVN(uDetail.createdAt).du
-            if loai === "owners"
+                  dd= detail.hoSo && detail.hoSo.tao ? detail.hoSo.tao.chu : formatVnDate(uDetail.createdAt).du
+            if accountType === "owners"
               .ad-md-section
                 .ad-md-sec-head
                   h3 Sân đang quản lý
@@ -322,7 +322,7 @@ block main
                           span.ad-md-bk-name= bk.facilityName || "Sân thể thao"
                         .ad-md-bk-right
                           strong= bk.tien || "0 ₫"
-                          span #{bk.date ? ngayVN(bk.date).ngan : ""} · #{bk.trangThai}
+                          span #{bk.date ? formatVnDate(bk.date).ngan : ""} · #{bk.trangThai}
                 else
                   p.ad-md-empty-note Khách hàng này chưa có lượt đặt sân nào.
               a.ad-btn.ad-md-cta(href=`/admin/payments?q=${encodeURIComponent(uDetail.email || uDetail.phone || uDetail.fullName)}`)
@@ -333,7 +333,7 @@ block main
               i.bi.bi-person-lines-fill
               strong Chọn một tài khoản
               p Bấm vào một dòng bên trái để xem thông tin chi tiết.
-    else if coTim
+    else if hasSearch
       .ad-empty
         i.bi.bi-search
         strong Không có kết quả phù hợp
@@ -347,15 +347,15 @@ block main
         if can("user:create")
           a.ad-btn(href=`${basePath}/new`) + Thêm #{title.toLowerCase()}
     form.ad-bulk#hang-loat(method="post" action=`${basePath}/hang-loat` data-confirm="Áp dụng thao tác cho các dòng đã chọn?")
-      input(type="hidden" name="next" value=dongLai)
+      input(type="hidden" name="next" value=returnUrl)
       p Đã chọn
-        strong(data-so-chon) 0
+        strong(data-so-selectedId) 0
       if can("user:lock")
-        button.ad-btn.is-ghost(type="submit" name="viec" value="khoa") Khóa
-        button.ad-btn.is-ghost(type="submit" name="viec" value="mo") Mở khóa
-      a.ad-btn.is-ghost(href=fileUrl("xuat-excel") data-bulk-export) Xuất đã chọn
+        button.ad-btn.is-ghost(type="submit" name="action" value="lock") Khóa
+        button.ad-btn.is-ghost(type="submit" name="action" value="unlock") Mở khóa
+      a.ad-btn.is-ghost(href=buildExportUrl("xuat-excel") data-bulk-export) Xuất đã chọn
       if can("user:update")
-        button.ad-btn.is-danger(type="submit" name="viec" value="xoa") Xóa
+        button.ad-btn.is-danger(type="submit" name="action" value="delete") Xóa
     if can("user:create")
       dialog.ad-modal#modal-nhap
         form(method="post" action=`${basePath}/nhap-excel?_csrf=${csrfToken}` enctype="multipart/form-data")
@@ -443,13 +443,13 @@ block main
 
     if users.length
       -
-        const selectedIdx = users.findIndex((u) => String(u._id) === String(chon))
+        const selectedIdx = users.findIndex((u) => String(u._id) === String(selectedId))
         const activeIdx = selectedIdx >= 0 ? selectedIdx : 0
         const current = users[activeIdx]
         const prevUser = activeIdx > 0 ? users[activeIdx - 1] : null
         const nextUser = activeIdx < users.length - 1 ? users[activeIdx + 1] : null
         const currentSelf = user && current && String(user._id) === String(current._id)
-        const stay = adminUrl({ chon: String(current._id) })
+        const stay = adminUrl({ selectedId: String(current._id) })
       .ad-md
         .ad-md-main
           .ad-table-wrap.ad-list
@@ -467,8 +467,8 @@ block main
                   - const chu = item.fullName ? item.fullName.trim().charAt(0).toUpperCase() : "?"
                   - const roleBadgeBg = item.roleCode === "SUPER_ADMIN" ? "#fef3c7" : (item.roleCode === "COMMISSION_ADMIN" ? "#e0f2fe" : (item.roleCode === "ACCOUNT_ADMIN" ? "#ede9fe" : "#ecfdf5"))
                   - const roleBadgeColor = item.roleCode === "SUPER_ADMIN" ? "#b45309" : (item.roleCode === "COMMISSION_ADMIN" ? "#0369a1" : (item.roleCode === "ACCOUNT_ADMIN" ? "#6d28d9" : "#047857"))
-                  - const rowHref = adminUrl({ chon: String(item._id) })
-                  tr(data-href=rowHref class=String(item._id) === String(current._id) ? "is-chon" : "")
+                  - const rowHref = adminUrl({ selectedId: String(item._id) })
+                  tr(data-href=rowHref class=String(item._id) === String(current._id) ? "is-selectedId" : "")
                     td
                       .ad-person
                         span.ad-avatar(style=`background:${mauAdmin(item.fullName)};color:#fff;`)= chu
@@ -497,13 +497,13 @@ block main
               strong #{activeIdx + 1} / #{users.length}
             .ad-md-nav
               if prevUser
-                a.ad-icon-btn(href=adminUrl({ chon: String(prevUser._id) }) aria-label="Người trước" title="Người trước")
+                a.ad-icon-btn(href=adminUrl({ selectedId: String(prevUser._id) }) aria-label="Người trước" title="Người trước")
                   i.bi.bi-chevron-left
               else
                 span.ad-icon-btn.is-disabled(aria-disabled="true")
                   i.bi.bi-chevron-left
               if nextUser
-                a.ad-icon-btn(href=adminUrl({ chon: String(nextUser._id) }) aria-label="Người sau" title="Người sau")
+                a.ad-icon-btn(href=adminUrl({ selectedId: String(nextUser._id) }) aria-label="Người sau" title="Người sau")
                   i.bi.bi-chevron-right
               else
                 span.ad-icon-btn.is-disabled(aria-disabled="true")
@@ -594,7 +594,7 @@ block main
       dialog.ad-modal(id=`edit-admin-${item._id}` style="width:min(500px,94vw);")
         form(method="post" action=`/admin/admins/${item._id}/edit`)
           input(type="hidden" name="currentRole" value=item.roleCode)
-          input(type="hidden" name="next" value=adminUrl({ chon: String(item._id) }))
+          input(type="hidden" name="next" value=adminUrl({ selectedId: String(item._id) }))
           .pf-dialog-head(style="margin-bottom:8px;")
             h2(style="margin:0;font-size:20px;") Cập nhật &amp; Phân quyền quản trị viên
             button.ad-icon-btn(type="button" data-close style="display:inline-grid;") ×
@@ -645,9 +645,9 @@ block main
 
 block script
   script(src="/admin/js/search-input.js" defer)
-  if loai
+  if accountType
     script(src="/admin/js/table-list.js" defer)
-  if loai === "owners"
+  if accountType === "owners"
     script#bo-loc-schema(type="application/json").
       [{"key":"fullName","label":"Họ tên","type":"text"},{"key":"email","label":"Email","type":"text"},{"key":"phone","label":"Số điện thoại","type":"text"},{"key":"thanhPho","label":"Thành phố","type":"text"},{"key":"createdAt","label":"Ngày tạo","type":"date"}]
     script(src="/admin/js/filter-logic.js?v=20261130flt1" defer)

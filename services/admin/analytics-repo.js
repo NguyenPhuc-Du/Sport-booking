@@ -54,7 +54,7 @@ function aggregateByFacility(fromDate, toDate) {
       $group: {
         _id: {
           id: "$facilityId",
-          ten: { $ifNull: ["$facilityName", "Chưa rõ sân"] },
+          name: { $ifNull: ["$facilityName", "Chưa rõ sân"] },
           m: { $month: { date: "$createdAt", timezone: TZ } },
         },
         total: { $sum: "$amount" },
@@ -71,7 +71,7 @@ function aggregateByRange(fromDate, toDate) {
         created_at: { $gte: fromDate, $lte: toDate },
       },
     },
-    { $group: { _id: "$type", total: { $sum: "$amount" }, dem: { $sum: 1 } } },
+    { $group: { _id: "$type", total: { $sum: "$amount" }, count: { $sum: 1 } } },
   ]);
 }
 

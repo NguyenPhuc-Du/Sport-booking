@@ -5,17 +5,17 @@ block main
   +alert-success(4000)
   +alert-error(5000)
   if user.role === "OWNER" && hoSo
-    - const goc = `/admin/accounts/${loai}/${user._id}`
+    - const goc = `/admin/accounts/${accountType}/${user._id}`
     - const khoaMo = user.status === "active" ? "inactive" : "active"
     - const khoaNhan = user.status === "active" ? "Khóa" : "Mở khóa"
     .od
       nav.od-crumb(aria-label="Đường dẫn")
         a(href="/admin/dashboard") Quản trị
         span ›
-        a(href=`/admin/accounts/${loai}`)= meta.title
+        a(href=`/admin/accounts/${accountType}`)= meta.title
         span ›
         span= user.fullName
-        a.od-back(href=`/admin/accounts/${loai}`)
+        a.od-back(href=`/admin/accounts/${accountType}`)
           i.bi.bi-arrow-left(aria-hidden="true")
           |  Quay lại danh sách
       if user.status !== "active"
@@ -51,7 +51,7 @@ block main
             details.od-more
               summary(aria-label="Thêm thao tác")
                 i.bi.bi-three-dots
-              button.od-menu-danger(type="button" data-open-delete data-action=`${goc}/delete` data-name=user.fullName data-next=`/admin/accounts/${loai}`) Xóa tài khoản
+              button.od-menu-danger(type="button" data-open-delete data-action=`${goc}/delete` data-name=user.fullName data-next=`/admin/accounts/${accountType}`) Xóa tài khoản
       .od-kpis
         each the in hoSo.kpis
           article.od-kpi
@@ -287,22 +287,22 @@ block main
             if can("user:lock")
               button.ad-btn.is-ghost(type="button" data-open-lock)= khoaNhan + " tài khoản"
             if can("user:update")
-              button.ad-btn.is-danger(type="button" data-open-delete data-action=`${goc}/delete` data-name=user.fullName data-next=`/admin/accounts/${loai}`) Xóa tài khoản
+              button.ad-btn.is-danger(type="button" data-open-delete data-action=`${goc}/delete` data-name=user.fullName data-next=`/admin/accounts/${accountType}`) Xóa tài khoản
       form#form-khoa(method="post" action=`${goc}/status` hidden)
         input(type="hidden" name="status" value=khoaMo)
         input(type="hidden" name="next" value=`${goc}?tab=${tab}&ky=${hoSo.ky}`)
   else
-    - const gocKhach = `/admin/accounts/${loai}/${user._id}`
+    - const gocKhach = `/admin/accounts/${accountType}/${user._id}`
     - const khoaMo = user.status === "active" ? "inactive" : "active"
     - const khoaNhan = user.status === "active" ? "Khóa" : "Mở khóa"
     .od
       nav.od-crumb(aria-label="Đường dẫn")
         a(href="/admin/dashboard") Quản trị
         span ›
-        a(href=`/admin/accounts/${loai}`)= meta.title
+        a(href=`/admin/accounts/${accountType}`)= meta.title
         span ›
         span= user.fullName
-        a.od-back(href=`/admin/accounts/${loai}`)
+        a.od-back(href=`/admin/accounts/${accountType}`)
           i.bi.bi-arrow-left(aria-hidden="true")
           |  Quay lại danh sách
       if user.status !== "active"
@@ -338,7 +338,7 @@ block main
             details.od-more
               summary(aria-label="Thêm thao tác")
                 i.bi.bi-three-dots
-              button.od-menu-danger(type="button" data-open-delete data-action=`${gocKhach}/delete` data-name=user.fullName data-next=`/admin/accounts/${loai}`) Xóa tài khoản
+              button.od-menu-danger(type="button" data-open-delete data-action=`${gocKhach}/delete` data-name=user.fullName data-next=`/admin/accounts/${accountType}`) Xóa tài khoản
       if hoSo && hoSo.kpis
         .od-kpis
           each the in hoSo.kpis
@@ -430,7 +430,7 @@ block main
             if can("user:lock")
               button.ad-btn.is-ghost(type="button" data-open-lock)= khoaNhan + " tài khoản"
             if can("user:update")
-              button.ad-btn.is-danger(type="button" data-open-delete data-action=`${gocKhach}/delete` data-name=user.fullName data-next=`/admin/accounts/${loai}`) Xóa tài khoản
+              button.ad-btn.is-danger(type="button" data-open-delete data-action=`${gocKhach}/delete` data-name=user.fullName data-next=`/admin/accounts/${accountType}`) Xóa tài khoản
       form#form-khoa(method="post" action=`${gocKhach}/status` hidden)
         input(type="hidden" name="status" value=khoaMo)
         input(type="hidden" name="next" value=gocKhach)

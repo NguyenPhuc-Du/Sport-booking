@@ -7,16 +7,16 @@ block main
     nav.od-crumb(aria-label="Đường dẫn")
       a(href="/admin/dashboard") Quản trị
       span ›
-      a(href=`/admin/accounts/${loai}`)= title
+      a(href=`/admin/accounts/${accountType}`)= title
       span ›
       span= user ? "Sửa thông tin" : "Thêm mới"
-      a.od-back(href=`/admin/accounts/${loai}`)
+      a.od-back(href=`/admin/accounts/${accountType}`)
         i.bi.bi-arrow-left(aria-hidden="true")
         |  Quay lại danh sách
     header.od-form-head
       h1= user ? "Sửa thông tin" : "Thêm " + title.toLowerCase()
       p= user ? "Cập nhật họ tên, email và số điện thoại. Mật khẩu đổi ở trang chi tiết." : "Tài khoản mới đăng nhập được ngay sau khi lưu."
-    form.ad-form.ad-form-grid(method="post" action=user ? `/admin/accounts/${loai}/${user._id}` : `/admin/accounts/${loai}`)
+    form.ad-form.ad-form-grid(method="post" action=user ? `/admin/accounts/${accountType}/${user._id}` : `/admin/accounts/${accountType}`)
       label Họ và tên
         input(type="text" name="fullName" required maxlength="80" value=user ? user.fullName : "" autocomplete="name")
       label Email
@@ -28,5 +28,5 @@ block main
           input(type="password" name="password" required minlength="8" autocomplete="new-password")
           small Tối thiểu 8 ký tự.
       .od-form-actions
-        a.ad-btn.is-ghost(href=`/admin/accounts/${loai}`) Hủy
+        a.ad-btn.is-ghost(href=`/admin/accounts/${accountType}`) Hủy
         button.ad-btn(type="submit") Lưu
