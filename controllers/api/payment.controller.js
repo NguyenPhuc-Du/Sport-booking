@@ -1,5 +1,6 @@
 const vnpay = require("../../services/app/vnpay.service");
 const paymentService = require("../../services/app/payment.service");
+const { toVnpayInvalidSignatureDto } = require("../../dtos/api/payment.dto");
 
 function backToApp(res, ok, code) {
   const link = `sportzone://payment/${ok ? "success" : "failed"}?code=${encodeURIComponent(code || "")}`;
@@ -27,7 +28,7 @@ module.exports.vnpayReturn = async (req, res) => {
 module.exports.vnpayIpn = async (req, res) => {
   const result = vnpay.verifyCallback(req.query);
   if (!result.valid) {
-    return res.status(200).json({ RspCode: "97", Message: "Invalid signature" });
+    return res.status(200).json(toVnpayInvalidSignatureDto());
   }
 
   const response = await paymentService.handleIpn(result);

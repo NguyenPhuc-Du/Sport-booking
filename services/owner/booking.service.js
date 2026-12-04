@@ -1,6 +1,8 @@
-const Booking = require("../../models/booking.model");
-const PriceRule = require("../../models/price-rule.model");
-const User = require("../../models/user.model");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
+const { toBookingCustomerDto, toBookingRowDto } = require("../../dtos/owner/booking.dto");
+const { toVenueOptionsDto } = require("../../dtos/owner/facility.dto");
 const facilityService = require("./facility.service");
 const { nowInVietnam, expireStablePending } = require("../app/slot.service");
 const {
@@ -22,18 +24,7 @@ const {
   applyVenue,
   sumAmount,
 } = require("../../helpers/query-filter");
-const { mergeAdvanced, pickSort, advFilterFields } = require("../../helpers/owner-advanced-filter");
-
-const BOOKING_ADV_TYPES = {
-  code: "chu",
-  guestName: "chu",
-  guestPhone: "chu",
-  courtName: "chu",
-  facilityName: "chu",
-  amount: "so",
-  date: "ngay",
-  createdAt: "ngay",
-};
+const { pickSort } = require("../../helpers/owner-advanced-filter");
 
 const BOOKING_SORT = {
   code: "code",
@@ -77,13 +68,7 @@ function fail(message) {
   return error;
 }
 function customerOf(booking) {
-  const user = booking.userId && typeof booking.userId === "object" ? booking.userId : {};
-  const raw = booking.guestPhone || user.phone || "";
-  const digits = String(raw).replace(/\D/g, "");
-  return {
-    name: booking.guestName || user.fullName || "",
-    phone: digits.length === 10 ? `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}` : String(raw),
-  };
+  return toBookingCustomerDto(booking);
 }
 function venuesOf(ownerId) {
   return facilityService.getAllVenueByOwnerId(ownerId);
@@ -299,52 +284,13 @@ async function listFilter(ownerId, query) {
     if (users.length) or.push({ userId: { $in: users.map((user) => user._id) } });
     find.$or = or;
   }
-  const scopedFind = mergeAdvanced(find, query, BOOKING_ADV_TYPES);
-  Object.assign(filter, advFilterFields(query));
-  return { venues, find: scopedFind, filter };
+  filter.sort = String(query.sort || "");
+  filter.dir = query.dir === "asc" ? "asc" : "";
+  return { venues, find, filter };
 }
 
 function toRow(booking) {
-  const customer = customerOf(booking);
-  const lines = bookingLinesForDate(booking);
-  const multi = lines.length > 1;
-  const time = multi
-    ? lines.map((line) => `${line.courtName || "Sân"}: ${line.timeStart} - ${line.timeEnd}`).join(" · ")
-    : `${booking.timeStart} - ${booking.timeEnd}`;
-  const date = multi
-    ? [...new Set(lines.map((line) => labelDate(line.date)))].join(" · ")
-    : labelDate(booking.date);
-  const court = multi
-    ? lines.map((line) => line.courtName).filter(Boolean).join(" · ")
-    : booking.courtName || "";
-  const venue = multi
-    ? [...new Set(lines.map((line) => line.facilityName).filter(Boolean))].join(" · ")
-    : booking.facilityName || "";
-  const courtPrice = Number(booking.courtPrice || 0);
-  const drinkTotal = Number(booking.drinkTotal || 0);
-  const discount = Number(booking.discount || 0);
-  const subtotal = courtPrice + drinkTotal;
-  return {
-    code: booking.code,
-    billCode: booking.billCode || booking.code,
-    name: customer.name,
-    phone: customer.phone,
-    venue,
-    court,
-    date,
-    time,
-    timeLabel: `${time} (${date})`,
-    itemCount: lines.length,
-    courtPrice: formatMoney(courtPrice),
-    drinkTotal: drinkTotal ? formatMoney(drinkTotal) : "",
-    discount: formatMoney(discount),
-    subtotal: formatMoney(subtotal),
-    voucherCode: booking.voucherCode || "",
-    amount: formatMoney(booking.amount),
-    amountNumber: Number(booking.amount) || 0,
-    status: booking.status,
-    statusLabel: STATUS_LABEL[booking.status] || booking.status,
-  };
+  return toBookingRowDto(booking, bookingLinesForDate(booking), STATUS_LABEL);
 }
 
 function loadRows(find, pagination, query = {}) {
@@ -489,7 +435,7 @@ async function listAllBookings(ownerId, query = {}) {
   const pagination = paginationHelper({ limitPage: 8 }, query, bills.length);
   return {
     bookings: bills.slice(pagination.skipPage, pagination.skipPage + pagination.limitPage),
-    venues: venues.map((venue) => ({ _id: venue._id, name: venue.name })),
+    venues: toVenueOptionsDto(venues),
     filter,
     pagination,
     total: bills.length,

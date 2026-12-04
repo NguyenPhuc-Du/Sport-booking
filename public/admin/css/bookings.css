@@ -103,6 +103,28 @@
 
 .sz-timeline-wrap {
   overflow-x: auto;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.sz-timeline-wrap.is-scrollable {
+  max-height: 540px;
+  padding-right: 4px;
+}
+
+.sz-timeline-wrap::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.sz-timeline-wrap::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.sz-timeline-wrap::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 .sz-timeline {
@@ -118,6 +140,12 @@
 }
 
 .sz-timeline-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #fff;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
   margin-bottom: 8px;
   color: var(--muted);
   font-size: 11px;

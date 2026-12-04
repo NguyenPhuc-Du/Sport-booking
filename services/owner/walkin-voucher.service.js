@@ -1,5 +1,7 @@
-const Campaign = require("../../models/campaign.model");
-const Voucher = require("../../models/finance.model");
+const {
+  campaignRepository: Campaign,
+  voucherRepository: Voucher,
+} = require("../../repositories/finance.repository");
 const { nowInVietnam } = require("../app/slot.service");
 
 const ADVANCE_MONTHS = 1;

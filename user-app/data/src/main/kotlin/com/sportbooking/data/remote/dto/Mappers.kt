@@ -10,14 +10,11 @@ import com.sportbooking.domain.model.CheckoutOptions
 import com.sportbooking.domain.model.Court
 import com.sportbooking.domain.model.Drink
 import com.sportbooking.domain.model.DrinkLine
-import com.sportbooking.domain.model.BookingReviewSummary
 import com.sportbooking.domain.model.FacilityDetail
-import com.sportbooking.domain.model.FacilityReview
 import com.sportbooking.domain.model.FacilitySummary
 import com.sportbooking.domain.model.HomeContent
 import com.sportbooking.domain.model.PaymentMethod
 import com.sportbooking.domain.model.Profile
-import com.sportbooking.domain.model.Review
 import com.sportbooking.domain.model.SlotSchedule
 import com.sportbooking.domain.model.Sport
 import com.sportbooking.domain.model.TimeSlot
@@ -51,17 +48,6 @@ fun FacilityDetailDto.toDomain() = FacilityDetail(
     image = image,
     images = images,
     courts = courts.map { Court(it.id, it.name, it.surface, it.capacity) },
-    reviewList = reviewList.orEmpty().map {
-        FacilityReview(
-            id = it.id,
-            author = it.author,
-            rating = it.rating,
-            date = it.date,
-            text = it.text,
-            ownerReply = it.ownerReply,
-            ownerReplyDate = it.ownerReplyDate,
-        )
-    },
 )
 
 fun SlotScheduleDto.toDomain() = SlotSchedule(
@@ -150,7 +136,6 @@ fun BookingDto.toDomain() = Booking(
     refundAmount = refundAmount ?: 0,
     refundPercent = refundPercent ?: 0,
     refundStatus = refundStatus ?: "none",
-    review = review?.let { BookingReviewSummary(it.id, it.rating, it.text) },
     items = items.orEmpty().map { it.toDomain() },
 )
 
@@ -165,29 +150,4 @@ fun BookingReceiptDto.toDomain() = BookingReceipt(booking.toDomain(), paymentUrl
 fun ProfileDto.toDomain() = Profile(
     user = user.toDomain(),
     notifications = notifications.map { AppNotification(it.type, it.title, it.text, it.date) },
-    reviews = reviews.map {
-        Review(
-            id = it.id.orEmpty(),
-            facility = it.facility,
-            facilityId = it.facilityId.orEmpty(),
-            bookingCode = it.bookingCode.orEmpty(),
-            rating = it.rating,
-            text = it.text,
-            createdAt = it.createdAt.orEmpty(),
-            ownerReply = it.ownerReply,
-            ownerReplyAt = it.ownerReplyAt,
-        )
-    },
-)
-
-fun ReviewDetailDto.toDomain() = Review(
-    id = id,
-    facility = facilityName,
-    facilityId = facilityId,
-    bookingCode = bookingCode,
-    rating = rating,
-    text = text,
-    createdAt = createdAt.orEmpty(),
-    ownerReply = ownerReply,
-    ownerReplyAt = ownerReplyAt,
 )

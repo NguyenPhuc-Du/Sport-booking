@@ -59,7 +59,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sportbooking.domain.model.Booking
 import com.sportbooking.domain.model.BookingCounts
 import com.sportbooking.user.R
-import com.sportbooking.user.ui.components.BookingReviewAction
 import com.sportbooking.user.ui.components.ConfirmBottomSheet
 import com.sportbooking.user.ui.components.EmptyState
 import com.sportbooking.user.ui.components.ErrorText
@@ -79,7 +78,6 @@ sealed interface BookingsUiEvent {
     data object Refresh : BookingsUiEvent
     data class RetryPayment(val code: String) : BookingsUiEvent
     data class CancelBooking(val code: String) : BookingsUiEvent
-    data class SubmitReview(val code: String, val rating: Int, val text: String) : BookingsUiEvent
 }
 
 @Composable
@@ -116,7 +114,6 @@ fun BookingsScreen(
                 BookingsUiEvent.Refresh -> viewModel.refresh()
                 is BookingsUiEvent.RetryPayment -> viewModel.retryPayment(event.code)
                 is BookingsUiEvent.CancelBooking -> viewModel.cancel(event.code)
-                is BookingsUiEvent.SubmitReview -> viewModel.submitReview(event.code, event.rating, event.text)
             }
         },
         modifier = modifier,
@@ -226,14 +223,10 @@ fun BookingsContent(
                                 booking = booking,
                                 cancelling = state.workingCode == booking.code,
                                 paying = state.payingCode == booking.code,
-                                reviewing = state.reviewingCode == booking.code,
                                 onRetryPaymentClick = {
                                     onEvent(BookingsUiEvent.RetryPayment(booking.code))
                                 },
                                 onCancelClick = { pendingCancelBooking = booking },
-                                onSubmitReview = { rating, text ->
-                                    onEvent(BookingsUiEvent.SubmitReview(booking.code, rating, text))
-                                },
                             )
                         }
 
@@ -277,8 +270,6 @@ fun BookingTicketCard(
     modifier: Modifier = Modifier,
     paying: Boolean = false,
     onRetryPaymentClick: () -> Unit = {},
-    reviewing: Boolean = false,
-    onSubmitReview: (rating: Int, text: String) -> Unit = { _, _ -> },
 ) {
     Card(
         shape = MaterialTheme.shapes.large,
@@ -460,18 +451,6 @@ fun BookingTicketCard(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-
-            // Chỉ hiện nút đánh giá sau khi đã thanh toán và đã vào sân (completed / check-in).
-            if (booking.status == "completed") {
-                BookingReviewAction(
-                    facilityName = booking.facilityName,
-                    existingRating = booking.review?.rating,
-                    existingText = booking.review?.text,
-                    submitting = reviewing,
-                    onSubmit = onSubmitReview,
-                    fullWidth = true,
                 )
             }
         }

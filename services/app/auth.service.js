@@ -1,7 +1,6 @@
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
-const User = require("../../models/user.model");
-const Otp = require("../../models/otp.model");
+const { userRepository: User, otpRepository: Otp } = require("../../repositories/user.repository");
 const mailService = require("./mail.service");
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -79,7 +78,9 @@ async function register(body) {
     throw httpError(400, "Email không đúng định dạng");
   if (password.length < 6) throw httpError(400, "Mật khẩu cần ít nhất 6 ký tự");
 
-  const existed = await User.findOne({ $or: [{ email }, { phone }] });
+  const existed = await User.findOne({ $or: [{ email }, { phone }] })
+    .select("_id email phone")
+    .lean();
   if (existed) {
     if (existed.email === email)
       throw httpError(409, "Email này đã được đăng ký");

@@ -1322,6 +1322,41 @@ select:focus-visible {
   border-color: #fecaca;
 }
 
+.sz-profile-venues-wrap {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.sz-profile-venues-wrap.is-scrollable {
+  max-height: 440px;
+  padding-right: 6px;
+}
+
+.sz-profile-venues-wrap::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sz-profile-venues-wrap::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.sz-profile-venues-wrap::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.sz-profile-venues {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sz-profile-venue-item .sz-court-card {
+  height: auto;
+}
+
 .sz-court-icon {
   width: 34px;
   height: 34px;

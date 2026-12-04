@@ -1,12 +1,14 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const User = require("../../models/user.model");
+const { userRepository: User } = require("../../repositories/user.repository");
 const ServiceError = require("./service-error");
 const { accessOf } = require("./rbac.service");
 const { ADMIN_PERMISSION_CODES } = require("./catalog");
 
 async function login({ email, password }) {
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email })
+    .select("_id email password_hash status token_version fullName")
+    .lean();
   if (!user) throw new ServiceError("Email hoặc mật khẩu không đúng");
 
   const matched = await bcrypt.compare(password, user.password_hash || "");

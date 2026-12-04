@@ -1,10 +1,12 @@
 const mongoose = require("mongoose");
-const User = require("../../models/user.model");
-const Venue = require("../../models/facilities.model");
-const Court = require("../../models/court.model");
-const Booking = require("../../models/booking.model");
-const Ledger = require("../../models/ledger-entry.model");
-const UserRole = require("../../models/user-role.model");
+const { userRepository: User } = require("../../repositories/user.repository");
+const {
+  facilityRepository: Venue,
+  courtRepository: Court,
+} = require("../../repositories/facility.repository");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const { ledgerRepository: Ledger } = require("../../repositories/ledger.repository");
+const { userRoleRepository: UserRole } = require("../../repositories/rbac.repository");
 const { ServiceError } = require("./auth.service");
 const { clearCache, remember, SESSION_TTL_MS } = require("./admin-cache");
 const { getRoleLabel } = require("../../helpers/status-label");

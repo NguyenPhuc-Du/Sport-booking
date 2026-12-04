@@ -2,7 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block head
-  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130n")
+  link(rel="stylesheet" href="/admin/css/bookings.css?v=20261204a")
 
 block main
   +alert-success(5000)
@@ -211,4 +211,4 @@ block main
 block script
   script#walkInPriceRules(type="application/json")!= JSON.stringify(priceRules || [])
   script#walkInVouchers(type="application/json")!= JSON.stringify(vouchers || [])
-  script(src="/admin/js/bookings.js?v=20261201b")
+  script(src="/admin/js/bookings.js?v=20261204a")

@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sportbooking.domain.common.DomainResult
 import com.sportbooking.domain.model.AppNotification
-import com.sportbooking.domain.model.Review
 import com.sportbooking.domain.model.User
 import com.sportbooking.domain.usecase.GetProfileUseCase
 import com.sportbooking.domain.usecase.UpdateProfileUseCase
@@ -28,7 +27,6 @@ data class ProfileUiState(
     val email: String = "",
     val avatarUrl: String? = null,
     val notifications: List<AppNotification> = emptyList(),
-    val reviews: List<Review> = emptyList(),
     val saving: Boolean = false,
     val uploadingAvatar: Boolean = false,
     val message: String? = null,
@@ -55,7 +53,7 @@ class ProfileViewModel @Inject constructor(
     fun onPhoneChange(value: String) = _state.update { it.copy(phone = value, error = null, message = null) }
     fun onEmailChange(value: String) = _state.update { it.copy(email = value, error = null, message = null) }
 
-   fun save() {
+    fun save() {
         val current = _state.value
         if (current.saving) return
         _state.update { it.copy(saving = true, error = null, message = null) }
@@ -90,7 +88,6 @@ class ProfileViewModel @Inject constructor(
                         email = result.data.user.email,
                         avatarUrl = result.data.user.avatarUrl,
                         notifications = result.data.notifications,
-                        reviews = result.data.reviews,
                     )
                 }
                 is DomainResult.Failure -> _state.update { it.copy(loading = false, error = result.message) }

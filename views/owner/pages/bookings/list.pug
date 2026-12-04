@@ -1,10 +1,8 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
-include ../../../mixins/owner-adv-filter.pug
 
 block head
   link(rel="stylesheet" href="/admin/css/bookings.css?v=20261130m")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
 
 block main
   +alert-success(5000)
@@ -85,7 +83,6 @@ block main
           |  (#{totalCount} bill)
         .bk-filter-actions
           button.sz-btn.sz-btn-green(type="submit") Lọc
-          +ownerAdvFilter('[{"key":"code","label":"Mã đơn","type":"text"},{"key":"guestName","label":"Tên khách","type":"text"},{"key":"guestPhone","label":"SĐT","type":"text"},{"key":"courtName","label":"Sân","type":"text"},{"key":"facilityName","label":"Cơ sở","type":"text"},{"key":"amount","label":"Số tiền","type":"number"},{"key":"date","label":"Ngày đặt","type":"date"},{"key":"createdAt","label":"Ngày tạo","type":"date"}]', "bookings")
           a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list`) Xóa lọc
           a.sz-btn.sz-btn-detail(href=`${prefixOwner}/bookings/list/export?${qs({})}`) Xuất Excel
 
@@ -145,8 +142,6 @@ block script
   -
     const bookingsPayload = JSON.stringify(typeof bookings !== "undefined" ? bookings : []).replace(/</g, "\\u003c")
   script#bk-list-data(type="application/json")!= bookingsPayload
-  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
-  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)
   script.
     (function () {
       const table = document.getElementById("bk-list-table");

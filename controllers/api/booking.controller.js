@@ -1,4 +1,8 @@
 const bookingService = require("../../services/app/booking.service");
+const {
+  toCreateBookingInputDto,
+  toRetryPaymentInputDto,
+} = require("../../dtos/api/booking.dto");
 
 function fail(res, status, message) {
   return res.status(status).json({ message });
@@ -28,11 +32,7 @@ module.exports.quote = async (req, res) => {
 
 module.exports.create = async (req, res) => {
   try {
-    const result = await bookingService.create({
-      userId: req.auth.userId,
-      body: req.body,
-      ipAddr: clientIp(req),
-    });
+    const result = await bookingService.create(toCreateBookingInputDto(req, clientIp(req)));
     return res.status(201).json(result);
   } catch (error) {
     return handle(res, error, "Đặt sân thất bại");
@@ -49,11 +49,7 @@ module.exports.list = async (req, res) => {
 
 module.exports.retryPayment = async (req, res) => {
   try {
-    const result = await bookingService.retryPayment({
-      userId: req.auth.userId,
-      code: req.params.code,
-      ipAddr: clientIp(req),
-    });
+    const result = await bookingService.retryPayment(toRetryPaymentInputDto(req, clientIp(req)));
     return res.json(result);
   } catch (error) {
     return handle(res, error, "Không tạo được link thanh toán");

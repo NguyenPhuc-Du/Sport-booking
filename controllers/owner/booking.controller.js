@@ -3,6 +3,7 @@ const bookingService = require("../../services/owner/booking.service");
 const { downloadExcel } = require("../../helpers/excel-export");
 const { exportReceiptPdf, formatCurrency } = require("../../helpers/pdf-receipt");
 const { isValidIsoDate, formatIsoDate: vnDate } = require("../../helpers/format");
+const { BOOKING_EXPORT_COLUMNS } = require("../../dtos/owner/booking.dto");
 
 const base = `${systemConfig.prefixOwner}/bookings`;
 
@@ -72,18 +73,7 @@ module.exports.list = async (req, res) => {
 
 module.exports.exportList = async (req, res) => {
   const rows = await bookingService.listBookingsForExport(res.locals.user.id, req.query);
-  await downloadExcel(res, "dat-san.xlsx", [
-    { header: "Mã bill", key: "billCode", width: 22 },
-    { header: "Mã sân", key: "code", width: 22 },
-    { header: "Ngày", key: "date", width: 14 },
-    { header: "Giờ", key: "time", width: 16 },
-    { header: "Khách", key: "name", width: 24 },
-    { header: "Số điện thoại", key: "phone", width: 16 },
-    { header: "Sân", key: "court", width: 18 },
-    { header: "Cơ sở", key: "venue", width: 24 },
-    { header: "Trạng thái", key: "statusLabel", width: 16 },
-    { header: "Tổng tiền", key: "amountNumber", width: 14 },
-  ], rows);
+  await downloadExcel(res, "dat-san.xlsx", BOOKING_EXPORT_COLUMNS, rows);
 };
 
 module.exports.bookingPdf = async (req, res) => {

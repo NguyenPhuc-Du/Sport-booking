@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const User = require("../models/user.model");
+const { userRepository: User } = require("../repositories/user.repository");
 const cache = require("../helpers/memory-cache");
 
 const AUTH_TTL = 30 * 1000;

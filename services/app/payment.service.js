@@ -1,8 +1,8 @@
-const Booking = require("../../models/booking.model");
-const User = require("../../models/user.model");
-const Venue = require("../../models/facilities.model");
-const Voucher = require("../../models/finance.model");
-const PaymentTransaction = require("../../models/payment-transaction.model");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
+const { facilityRepository: Venue } = require("../../repositories/facility.repository");
+const { voucherRepository: Voucher } = require("../../repositories/finance.repository");
+const { paymentTransactionRepository: PaymentTransaction } = require("../../repositories/ledger.repository");
 const mailService = require("./mail.service");
 const drinkService = require("./drink.service");
 const voucherStock = require("./voucher-stock.service");

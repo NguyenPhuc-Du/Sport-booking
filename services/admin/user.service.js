@@ -1,17 +1,19 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
-const User = require("../../models/user.model");
-const UserRole = require("../../models/user-role.model");
-const Role = require("../../models/role.model");
-const RolePermission = require("../../models/role-permission.model");
-const Permission = require("../../models/permission.model");
+const { userRepository: User } = require("../../repositories/user.repository");
+const {
+  userRoleRepository: UserRole,
+  roleRepository: Role,
+  rolePermissionRepository: RolePermission,
+  permissionRepository: Permission,
+} = require("../../repositories/rbac.repository");
 const { ServiceError } = require("./auth.service");
 const ledger = require("./ledger.service");
 const { STATUS_CODES } = require("./catalog");
 const policy = require("./rbac-policy");
 const rbac = require("./rbac.service");
-const Venue = require("../../models/facilities.model");
-const Booking = require("../../models/booking.model");
+const { facilityRepository: Venue } = require("../../repositories/facility.repository");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
 const { buildCondition, combineConditions } = require("./advanced-search");
 const { clearCache, remember, SESSION_TTL_MS } = require("./admin-cache");
 const { escapeRegex } = require("../../helpers/query-filter");

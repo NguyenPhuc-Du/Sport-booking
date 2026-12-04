@@ -1,4 +1,4 @@
-const Drink = require("../../models/drink.model");
+const { drinkRepository: Drink } = require("../../repositories/drink.repository");
 const facilityService = require("../../services/owner/facility.service");
 const systemConfig = require("../../config/system");
 const { nowInVietnam, quotePrice } = require("../../services/app/slot.service");

@@ -2,7 +2,7 @@ extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 
 block script
-  script(src="/admin/js/owner-profile.js")
+  script(src="/admin/js/owner-profile.js?v=20261204a")
 
 block main
   +alert-success(3000)
@@ -57,28 +57,29 @@ block main
                     span.text-muted Chưa liên kết tài khoản ngân hàng thụ hưởng.
                     a.sz-btn.sz-btn-green.sz-btn-sm(href=`${prefixOwner}/finance/bank-account`) Thiết lập ngay
             .col-12
-              label.sz-label Cơ sở đang quản lý
               - const venueList = (typeof venues !== "undefined" ? venues : []).filter((v) => !v.deleted)
+              label.sz-label= venueList.length ? `Cơ sở đang quản lý (${venueList.length})` : "Cơ sở đang quản lý"
               if venueList.length
-                .row.g-2
-                  each v in venueList
-                    - const place = [v.address, v.district, v.city].filter(Boolean).join(", ")
-                    .col-12
-                      .sz-court-card
-                        .d-flex.justify-content-between.align-items-start.gap-2
-                          div
-                            strong.sz-court-name= v.name
-                            p.sz-muted.mb-0.mt-1
-                              i.bi.bi-geo-alt
-                              |  #{place || "Chưa có địa chỉ"}
-                            if v.open_time || v.close_time
-                              p.sz-muted.mb-0
-                                i.bi.bi-clock
-                                |  #{v.open_time || "--:--"} - #{v.close_time || "--:--"}
-                          if v.status === "inactive"
-                            span.sz-badge.sz-badge-danger Ngừng hoạt động
-                          else
-                            span.sz-badge.sz-badge-ok Đang hoạt động
+                .sz-profile-venues-wrap(data-max-items="4")
+                  .sz-profile-venues
+                    each v in venueList
+                      - const place = [v.address, v.district, v.city].filter(Boolean).join(", ")
+                      .sz-profile-venue-item
+                        .sz-court-card
+                          .d-flex.justify-content-between.align-items-start.gap-2
+                            div
+                              strong.sz-court-name= v.name
+                              p.sz-muted.mb-0.mt-1
+                                i.bi.bi-geo-alt
+                                |  #{place || "Chưa có địa chỉ"}
+                              if v.open_time || v.close_time
+                                p.sz-muted.mb-0
+                                  i.bi.bi-clock
+                                  |  #{v.open_time || "--:--"} - #{v.close_time || "--:--"}
+                            if v.status === "inactive"
+                              span.sz-badge.sz-badge-danger Ngừng hoạt động
+                            else
+                              span.sz-badge.sz-badge-ok Đang hoạt động
               else
                 input.sz-input(type="text" value="Chưa quản lý cơ sở nào" readonly)
             .col-12

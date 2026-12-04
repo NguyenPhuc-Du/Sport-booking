@@ -1,8 +1,8 @@
 const mongoose = require("mongoose");
-const Booking = require("../../models/booking.model");
-const Court = require("../../models/court.model");
-const PriceRule = require("../../models/price-rule.model");
-const User = require("../../models/user.model");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const { courtRepository: Court } = require("../../repositories/facility.repository");
+const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
 const facilityService = require("../../services/owner/facility.service");
 const bookingService = require("../../services/owner/booking.service");
 const { nowInVietnam, expireStablePending, quotePrice } = require("../../services/app/slot.service");
@@ -177,58 +177,72 @@ async function prepareWalkIn(ownerId, body) {
   const dayType = dayTypeOf(input.date);
   await expireStablePending();
 
-  const prepared = [];
-  for (const slot of input.slots) {
-    const court = await Court.findOne({
-      _id: slot.courtId,
+  const uniqueCourtIds = [...new Set(input.slots.map((slot) => String(slot.courtId)))];
+  const [courts, rulesPerCourt] = await Promise.all([
+    Court.find({
+      _id: { $in: uniqueCourtIds },
       venue_id: { $in: ownedVenueIds },
       deleted: { $ne: true },
       status: "active",
-    }).lean();
+    }).lean(),
+    Promise.all(
+      uniqueCourtIds.map((courtId) =>
+        loadRules(
+          `price:${courtId}:${dayType}`,
+          dayType,
+          { court: courtId },
+          "timeStart timeEnd pricePerHour",
+        ),
+      ),
+    ),
+  ]);
+  const courtMap = new Map(courts.map((c) => [String(c._id), c]));
+  const rulesMap = new Map(uniqueCourtIds.map((id, idx) => [id, rulesPerCourt[idx]]));
+  const venueMap = new Map(venues.map((v) => [String(v._id), v]));
+
+  const overlapClauses = [];
+  const prepared = [];
+  for (const slot of input.slots) {
+    const court = courtMap.get(String(slot.courtId));
     need(court, "Sân không tồn tại hoặc đang bảo trì");
 
-    const courtPrice = quoteRange(
-      await loadRules(
-        `price:${court._id}:${dayType}`,
-        dayType,
-        { court: court._id },
-        "timeStart timeEnd pricePerHour",
-      ),
-      slot.timeStart,
-      slot.timeEnd,
-    );
+    const courtPrice = quoteRange(rulesMap.get(String(court._id)), slot.timeStart, slot.timeEnd);
     need(courtPrice != null, `Sân ${court.name} chưa có bảng giá cho khung giờ đã chọn`);
 
-    const overlap = await Booking.findOne({
-      status: { $in: ACTIVE },
-      $or: [
-        {
-          courtId: court._id,
-          date: input.date,
-          timeStart: { $lt: slot.timeEnd },
-          timeEnd: { $gt: slot.timeStart },
-        },
-        {
-          items: {
-            $elemMatch: {
-              courtId: court._id,
-              date: input.date,
-              timeStart: { $lt: slot.timeEnd },
-              timeEnd: { $gt: slot.timeStart },
-            },
-          },
-        },
-      ],
-    }).select("_id").lean();
-    need(!overlap, `Sân ${court.name} đã có người đặt trong khung giờ này`);
-
-    const venue = venues.find((item) => String(item._id) === String(court.venue_id));
+    const venue = venueMap.get(String(court.venue_id));
     const window = venueWindow(venue);
     need(
       slot.timeStart >= window.openTime && slot.timeEnd <= window.closeTime,
       `Sân ${court.name} chỉ đặt trong giờ mở cửa ${window.openTime}–${window.closeTime}`,
     );
+
+    overlapClauses.push(
+      {
+        courtId: court._id,
+        date: input.date,
+        timeStart: { $lt: slot.timeEnd },
+        timeEnd: { $gt: slot.timeStart },
+      },
+      {
+        items: {
+          $elemMatch: {
+            courtId: court._id,
+            date: input.date,
+            timeStart: { $lt: slot.timeEnd },
+            timeEnd: { $gt: slot.timeStart },
+          },
+        },
+      },
+    );
     prepared.push({ slot, court, venue, courtPrice });
+  }
+
+  if (overlapClauses.length) {
+    const overlap = await Booking.findOne({
+      status: { $in: ACTIVE },
+      $or: overlapClauses,
+    }).select("courtName").lean();
+    need(!overlap, `Sân ${overlap?.courtName || ""} đã có người đặt trong khung giờ này`.trim());
   }
 
   const contexts = prepared.map((item) => ({

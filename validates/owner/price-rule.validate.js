@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const PriceRule = require("../../models/price-rule.model");
+const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
 const facilityService = require("../../services/owner/facility.service");
 
 async function checkDuplicatedTime({

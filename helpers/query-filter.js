@@ -110,12 +110,6 @@ function applyVenueScope(find, field, ownedIds, singleRaw, orRaw) {
   return { venueId: singleOk, cs: orIds.join(",") };
 }
 
-function listDocs(Model, find, pagination) {
-  let query = Model.find(find).sort({ createdAt: -1 });
-  if (pagination) query = query.skip(pagination.skipPage).limit(pagination.limitPage);
-  return query.lean();
-}
-
 async function sumAmount(Model, find, countKey) {
   const rows = await Model.aggregate([
     { $match: find },
@@ -126,24 +120,16 @@ async function sumAmount(Model, find, countKey) {
   return { [countKey]: count, totalAmount, tongTien: totalAmount };
 }
 
-function findByVenue(Model, id, venueIds) {
-  if (!mongoose.Types.ObjectId.isValid(String(id || ""))) return null;
-  return Model.findOne({ _id: id, venueId: { $in: objectIds(venueIds) } }).lean();
-}
-
 module.exports = {
   escapeRegex,
   objectIds,
   asObjectIds: objectIds,
   facilityMatch,
-  validDate: isValidIsoDate,
   moneyAmount,
   applyRange,
   applyDateAndAmount,
   applyAmountRange,
   applyVenue,
   applyVenueScope,
-  listDocs,
   sumAmount,
-  findByVenue,
 };

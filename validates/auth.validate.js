@@ -1,4 +1,4 @@
-const User = require("../models/user.model");
+const { userRepository: User } = require("../repositories/user.repository");
 const bcrypt = require("bcrypt");
 
 module.exports.registerPost = async (req, res,next ) =>{

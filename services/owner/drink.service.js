@@ -1,4 +1,10 @@
-const Drink = require("../../models/drink.model");
+const { drinkRepository: Drink } = require("../../repositories/drink.repository");
+const {
+  venueIdOf,
+  toDrinkCatalogDto,
+  toCreateDrinkDto,
+  toUpdateDrinkDto,
+} = require("../../dtos/owner/drink.dto");
 const facilityService = require("./facility.service");
 const { rememberOwnerCache, clearOwnerCache } = require("../../helpers/owner-cache");
 
@@ -6,21 +12,8 @@ function clearDrinkCache(ownerId) {
   clearOwnerCache(ownerId ? `owner:drinks:${ownerId}` : "owner:drinks:");
 }
 
-function venueIdOf(value) {
-  return String(value && value._id ? value._id : value || "");
-}
-
 function toCatalog(drinks, withCostPrice = false) {
-  return drinks.map((item) => ({
-    id: String(item._id),
-    name: item.name,
-    price: Number(item.price) || 0,
-    ...(withCostPrice ? { costPrice: Number(item.costPrice) || 0 } : {}),
-    stock: Number(item.stock) || 0,
-    image: item.image || "",
-    venueId: venueIdOf(item.venueId),
-    status: item.status,
-  }));
+  return toDrinkCatalogDto(drinks, withCostPrice);
 }
 
 function listCachedDrinks(ownerId) {
@@ -35,16 +28,7 @@ function listCachedDrinks(ownerId) {
 }
 
 module.exports.createDrink = async (ownerId, data) => {
-  const created = await Drink.create({
-    name: data.name,
-    venueId: data.venueId,
-    image: data.image,
-    price: Number(data.price),
-    costPrice: Number(data.price) || 0,
-    stock: 0,
-    supplier: "",
-    status: data.status === "inactive" ? "inactive" : "active",
-  });
+  const created = await Drink.create(toCreateDrinkDto(data));
   clearDrinkCache(ownerId);
   return created;
 };
@@ -52,20 +36,11 @@ module.exports.createDrink = async (ownerId, data) => {
 module.exports.getDrinkWithVenueById = async (id) => {
   return await Drink.findOne({
     _id: id,
-  }).populate("venueId", "name");
+  }).populate("venueId", "name").lean();
 };
 
 module.exports.updateDrink = async (ownerId, drinkId, data) => {
-  const { name, venueId, price, status, image } = data;
-  const update = {
-    name,
-    venueId,
-    price: Number(price),
-    status,
-  };
-  if (image) update.image = image;
-
-  const updated = await Drink.updateOne({ _id: drinkId }, update);
+  const updated = await Drink.updateOne({ _id: drinkId }, toUpdateDrinkDto(data));
   clearDrinkCache(ownerId);
   return updated;
 };

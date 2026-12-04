@@ -320,12 +320,11 @@ const saveProfile = asyncHandler(async (req, res) => {
   }
 });
 
-const EXCEL_COLUMNS = [
-  { header: "Họ tên", key: "fullName", width: 28 },
-  { header: "Email", key: "email", width: 32 },
-  { header: "Số điện thoại", key: "phone", width: 18 },
-  { header: "Mật khẩu", key: "password", width: 18 },
-];
+const {
+  ACCOUNT_EXCEL_COLUMNS: EXCEL_COLUMNS,
+  toAccountExportRowDto,
+  toAccountImportRowDto: mapAccountExcelRow,
+} = require("../../dtos/admin/account.dto");
 
 const exportExcel = asyncHandler(async (req, res) => {
   const meta = accountService.resolveAccountType(req.params.accountType);
@@ -334,12 +333,7 @@ const exportExcel = asyncHandler(async (req, res) => {
     res,
     `${req.params.accountType}.xlsx`,
     EXCEL_COLUMNS.slice(0, 3).concat([{ header: "Trạng thái", key: "status", width: 16 }]),
-    rows.map((row) => ({
-      fullName: row.fullName,
-      email: row.email,
-      phone: row.phone,
-      status: row.status === "active" ? "Hoạt động" : "Đã khóa",
-    })),
+    rows.map(toAccountExportRowDto),
   );
 });
 
@@ -348,15 +342,6 @@ const downloadExcelTemplate = asyncHandler(async (req, res) => {
     { fullName: "Nguyễn Văn A", email: "a@email.com", phone: "0912345678", password: "MatKhau@1" },
   ]);
 });
-
-function mapAccountExcelRow(row, rowNumber) {
-  const fullName = String(row.getCell(1).text || "").trim();
-  const email = String(row.getCell(2).text || "").trim();
-  const phone = String(row.getCell(3).text || "").trim();
-  const password = String(row.getCell(4).text || "").trim();
-  if (!fullName && !email && !phone) return null;
-  return { fullName, email, phone, password, rowNumber };
-}
 
 const exportPdf = asyncHandler(async (req, res) => {
   const meta = accountService.resolveAccountType(req.params.accountType);

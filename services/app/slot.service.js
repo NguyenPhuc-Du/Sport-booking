@@ -1,8 +1,10 @@
-const PriceRule = require("../../models/price-rule.model");
-const Booking = require("../../models/booking.model");
-const Campaign = require("../../models/campaign.model");
-const Voucher = require("../../models/finance.model");
-const PaymentTransaction = require("../../models/payment-transaction.model");
+const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const {
+  campaignRepository: Campaign,
+  voucherRepository: Voucher,
+} = require("../../repositories/finance.repository");
+const { paymentTransactionRepository: PaymentTransaction } = require("../../repositories/ledger.repository");
 const drinkService = require("./drink.service");
 const voucherStock = require("./voucher-stock.service");
 const cache = require("../../helpers/memory-cache");
@@ -421,7 +423,7 @@ async function quotePrice(input) {
       : {}),
   }).select(
     "code quantity used_count day_type time_start time_end apply_scope redeemed_user_ids court_ids discount_type discount_value max_discount min_order_amount product_ids",
-  );
+  ).lean();
 
   const byCode = new Map(vouchers.map((v) => [v.code, v]));
   const missing = codes.filter((c) => !byCode.has(c));
@@ -539,7 +541,7 @@ async function quotePrice(input) {
   if (drinkVoucher) {
     let base = drinkEligibleTotal(drinks, drinkVoucher.product_ids);
     if (base <= 0 && (drinks || []).length > 0 && (drinkVoucher.product_ids || []).length > 0 && venueId) {
-      const Drink = require("../../models/drink.model");
+      const { drinkRepository: Drink } = require("../../repositories/drink.repository");
       const hasProductInVenue = await Drink.exists({
         _id: { $in: drinkVoucher.product_ids },
         venueId,

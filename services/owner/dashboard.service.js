@@ -1,8 +1,7 @@
-const mongoose = require("mongoose");
-const Booking = require("../../models/booking.model");
-const Sale = require("../../models/sale.model");
-const User = require("../../models/user.model");
-const Venue = require("../../models/facilities.model");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const { saleRepository: Sale } = require("../../repositories/sale.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
+const { facilityRepository: Venue } = require("../../repositories/facility.repository");
 const facilityService = require("./facility.service");
 const paginationHelper = require("../../helpers/pagination");
 const cache = require("../../helpers/memory-cache");

@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
-const PriceRule = require("../../models/price-rule.model");
-const Court = require("../../models/court.model");
+const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
+const { courtRepository: Court } = require("../../repositories/facility.repository");
 const searchHelper = require("../../helpers/search");
 const facilityService = require("./facility.service");
 const cache = require("../../helpers/memory-cache");

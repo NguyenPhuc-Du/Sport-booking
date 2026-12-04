@@ -38,16 +38,6 @@ data class Court(
     val capacity: String,
 )
 
-data class FacilityReview(
-    val id: String,
-    val author: String,
-    val rating: Int,
-    val date: String,
-    val text: String,
-    val ownerReply: String? = null,
-    val ownerReplyDate: String? = null,
-)
-
 data class FacilityDetail(
     val id: String,
     val name: String,
@@ -63,7 +53,6 @@ data class FacilityDetail(
     val image: String,
     val images: List<String>,
     val courts: List<Court>,
-    val reviewList: List<FacilityReview> = emptyList(),
 )
 
 data class TimeSlot(
@@ -196,12 +185,6 @@ data class BookingDraft(
     val items: List<BookingDraftItem> = emptyList(),
 )
 
-data class BookingReviewSummary(
-    val id: String,
-    val rating: Int,
-    val text: String,
-)
-
 data class BookingItem(
     val facilityId: String = "",
     val facilityName: String = "",
@@ -238,7 +221,6 @@ data class Booking(
     val refundAmount: Long = 0,
     val refundPercent: Int = 0,
     val refundStatus: String = "none",
-    val review: BookingReviewSummary? = null,
     val items: List<BookingItem> = emptyList(),
 ) {
     val isMulti: Boolean get() = items.size > 1
@@ -270,20 +252,7 @@ data class AppNotification(
     val date: String,
 )
 
-data class Review(
-    val id: String,
-    val facility: String,
-    val facilityId: String = "",
-    val bookingCode: String = "",
-    val rating: Int,
-    val text: String,
-    val createdAt: String = "",
-    val ownerReply: String? = null,
-    val ownerReplyAt: String? = null,
-)
-
 data class Profile(
     val user: User,
     val notifications: List<AppNotification>,
-    val reviews: List<Review>,
 )

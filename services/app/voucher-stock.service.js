@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
-const Voucher = require("../../models/finance.model");
-const Booking = require("../../models/booking.model");
+const { voucherRepository: Voucher } = require("../../repositories/finance.repository");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
 
 function httpError(status, message) {
   const err = new Error(message);

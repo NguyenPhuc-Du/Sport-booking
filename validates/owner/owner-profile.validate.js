@@ -1,4 +1,4 @@
-const User = require("../../models/user.model");
+const { userRepository: User } = require("../../repositories/user.repository");
 
 module.exports.updatePatch = async (req, res, next) => {
   const id = res.locals.user.id;

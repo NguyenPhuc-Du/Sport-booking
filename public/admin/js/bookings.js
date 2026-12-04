@@ -850,6 +850,27 @@
     else if (modal.classList.contains("is-open")) closeModal();
   });
 
+  function sizeTimelineViewport() {
+    var wrap = document.querySelector(".sz-timeline-wrap");
+    var timeline = wrap ? wrap.querySelector(".sz-timeline") : null;
+    if (!wrap || !timeline) return;
+    var rows = timeline.querySelectorAll(".sz-timeline-row");
+    if (rows.length > 6) {
+      var top = timeline.getBoundingClientRect().top;
+      var sixthBottom = rows[5].getBoundingClientRect().bottom;
+      var height = Math.ceil(sixthBottom - top + 6);
+      wrap.style.maxHeight = height + "px";
+      wrap.classList.add("is-scrollable");
+    } else {
+      wrap.style.maxHeight = "";
+      wrap.classList.remove("is-scrollable");
+    }
+  }
+
+  sizeTimelineViewport();
+  window.addEventListener("resize", sizeTimelineViewport);
+  window.addEventListener("load", sizeTimelineViewport);
+
   lockStartedSlots();
   setInterval(function () {
     lockStartedSlots();

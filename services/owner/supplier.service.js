@@ -1,4 +1,4 @@
-const Supplier = require("../../models/supplier.model");
+const { supplierRepository: Supplier } = require("../../repositories/supplier.repository");
 const { rememberOwnerCache, clearOwnerCache } = require("../../helpers/owner-cache");
 
 function normalizeStatus(status) {
