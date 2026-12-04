@@ -1,19 +1,17 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 include ../../../mixins/pagination.pug
-include ../../../mixins/owner-adv-filter.pug
 
 block head
   link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130flt1")
   link(rel="stylesheet" href="/admin/css/sale.css?v=20261130flt1")
-  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
 
 block main
   +alert-success(5000)
   +alert-error(5000)
 
   - const f = typeof filter !== "undefined" ? filter : {}
-  - const hasFilter = Boolean(f.keyword || f.status || f.from_date || f.to_date || f.t1 || f.v1)
+  - const hasFilter = Boolean(f.keyword || f.status || f.from_date || f.to_date)
   - const removeFilterUrl = (key) => { const p = Object.assign({}, f); delete p[key]; delete p.page; const q = Object.keys(p).filter(k => p[k]).map(k => k + "=" + encodeURIComponent(p[k])).join("&"); return q ? "?" + q : ""; }
 
   .vc-page
@@ -98,7 +96,6 @@ block main
           button.vc-btn-filter(type="submit")
             i.bi.bi-search
             | Lọc kết quả
-          +ownerAdvFilter('[{"key":"name","label":"Tên chương trình","type":"text"},{"key":"description","label":"Mô tả","type":"text"},{"key":"status","label":"Trạng thái","type":"text"},{"key":"start_date","label":"Ngày bắt đầu","type":"date"},{"key":"end_date","label":"Ngày kết thúc","type":"date"}]', "campaigns")
           a.vc-btn-reset(
             href=`${prefixAdmin}/finance`
             title="Xóa toàn bộ bộ lọc"
@@ -413,5 +410,3 @@ block script
       const detailCell = table.querySelector(".sl-detail-cell");
       if (detailCell) detailCell.addEventListener("click", (event) => event.stopPropagation());
     })();
-  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
-  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)
