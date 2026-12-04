@@ -6,30 +6,30 @@ block main
       h1 Thống kê kinh doanh
       p.ad-lead Bấm Xem để chạy thống kê. Kết quả giữ 2 phút. Thu là tiền khách thanh toán, chi là hoàn tiền và rút tiền.
   form.ad-filters(method="get" action="/admin/analytics")
-    input(type="hidden" name="xem" value="1")
+    input(type="hidden" name="view" value="1")
     label Từ
       input(type="date" name="from" value=from)
     label Đến
       input(type="date" name="to" value=to)
     label Năm
-      input(type="number" name="nam" min="2020" max="2030" value=nam)
-    select(name="nhom" aria-label="Cách gom")
-      option(value="thang" selected=nhom === "thang") Theo tháng
-      option(value="quy" selected=nhom !== "thang" && nhom !== "nam") Theo quý
-      option(value="nam" selected=nhom === "nam") Theo năm
+      input(type="number" name="year" min="2020" max="2030" value=year)
+    select(name="group" aria-label="Cách gom")
+      option(value="month" selected=groupMode === "month") Theo tháng
+      option(value="quarter" selected=groupMode !== "month" && groupMode !== "year") Theo quý
+      option(value="year" selected=groupMode === "year") Theo năm
     button.ad-btn(type="submit") Xem
-    if daXem
-      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&nhom=${nhom}&xem=1&lamMoi=1`) Làm mới
-      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&nhom=${nhom}&xem=1&dang=excel`) Xuất Excel
-      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&nhom=${nhom}&xem=1&dang=pdf` target="_blank") Xuất PDF
-  if daXem && luc
-    p.ad-lead Cập nhật lúc #{new Date(luc).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" })}
-  if !daXem
+    if hasViewed
+      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&group=${groupMode}&view=1&refresh=1`) Làm mới
+      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&group=${groupMode}&view=1&format=excel`) Xuất Excel
+      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&group=${groupMode}&view=1&format=pdf` target="_blank") Xuất PDF
+  if hasViewed && cachedAt
+    p.ad-lead Cập nhật lúc #{new Date(cachedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" })}
+  if !hasViewed
     .ad-empty
       strong Chưa chạy thống kê
       p Chọn khoảng ngày rồi bấm Xem. Trang không tự truy vấn khi vừa mở.
 
-  if daXem && khoang
+  if hasViewed && rangeSummary
     mixin colChart(chartTitle, categories, seriesList)
       -
         const safeCats = Array.isArray(categories) ? categories : []
@@ -166,25 +166,25 @@ block main
     .ad-stats
       article
         span Tổng thu
-        strong= khoang.thuText
+        strong= rangeSummary.revenueText
       article
         span Tổng chi
-        strong= khoang.chiText
+        strong= rangeSummary.expenseText
       article
         span Lợi nhuận
-        strong= khoang.loiText
+        strong= rangeSummary.profitText
       article
         span Số hóa đơn
-        strong= khoang.dem
+        strong= rangeSummary.count
     section.ad-sub
       h2 Biểu đồ tổng quan khoảng #{from} – #{to}
-      +colChart("Thu · Chi · Lợi nhuận", ["Tổng thu", "Tổng chi", "Lợi nhuận"], [{ name: "Số tiền", color: "#059669", values: [khoang.thu, khoang.chi, khoang.loi] }])
-      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=khoang`) Excel bảng này
-    if nhom === "thang"
-      - const thangRows = thang.filter((r) => r.nhan !== "Tổng cộng")
+      +colChart("Thu · Chi · Lợi nhuận", ["Tổng thu", "Tổng chi", "Lợi nhuận"], [{ name: "Số tiền", color: "#059669", values: [rangeSummary.revenue, rangeSummary.expense, rangeSummary.profit] }])
+      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&view=1&format=excel&table=range`) Excel bảng này
+    if groupMode === "month"
+      - const monthDataRows = monthlyRows.filter((r) => r.label !== "Tổng cộng")
       section.ad-sub
-        h2 Theo tháng, năm #{nam}
-        +colChart(`Biểu đồ Thu - Chi - Lợi nhuận theo tháng (${nam})`, thangRows.map((r) => r.nhan.replace("Tháng ", "T")), [{ name: "Tổng thu", color: "#059669", values: thangRows.map((r) => r.thu) }, { name: "Tổng chi", color: "#f43f5e", values: thangRows.map((r) => r.chi) }, { name: "Lợi nhuận", color: "#0284c7", values: thangRows.map((r) => r.loi) }])
+        h2 Theo tháng, năm #{year}
+        +colChart(`Biểu đồ Thu - Chi - Lợi nhuận theo tháng (${year})`, monthDataRows.map((r) => r.label.replace("Tháng ", "T")), [{ name: "Tổng thu", color: "#059669", values: monthDataRows.map((r) => r.revenue) }, { name: "Tổng chi", color: "#f43f5e", values: monthDataRows.map((r) => r.expense) }, { name: "Lợi nhuận", color: "#0284c7", values: monthDataRows.map((r) => r.profit) }])
         .ad-table-wrap
           table.ad-table
             thead
@@ -194,17 +194,17 @@ block main
                 th.ad-num Tổng chi
                 th.ad-num Lợi nhuận
             tbody
-              each row in thang
-                tr(class=row.nhan === "Tổng cộng" ? "is-tong" : "")
-                  td= row.nhan
-                  td.ad-num= row.thuText
-                  td.ad-num= row.chiText
-                  td.ad-num= row.loiText
-    if nhom !== "nam"
-      - const quyRows = quy.filter((r) => r.nhan !== "Tổng cộng")
+              each row in monthlyRows
+                tr(class=row.label === "Tổng cộng" ? "is-tong" : "")
+                  td= row.label
+                  td.ad-num= row.revenueText
+                  td.ad-num= row.expenseText
+                  td.ad-num= row.profitText
+    if groupMode !== "year"
+      - const quarterDataRows = quarterlyRows.filter((r) => r.label !== "Tổng cộng")
       section.ad-sub
-        h2 Theo quý, năm #{nam}
-        +colChart(`Biểu đồ Thu - Chi - Lợi nhuận theo quý (${nam})`, quyRows.map((r) => r.nhan), [{ name: "Tổng thu", color: "#059669", values: quyRows.map((r) => r.thu) }, { name: "Tổng chi", color: "#f43f5e", values: quyRows.map((r) => r.chi) }, { name: "Lợi nhuận", color: "#0284c7", values: quyRows.map((r) => r.loi) }])
+        h2 Theo quý, năm #{year}
+        +colChart(`Biểu đồ Thu - Chi - Lợi nhuận theo quý (${year})`, quarterDataRows.map((r) => r.label), [{ name: "Tổng thu", color: "#059669", values: quarterDataRows.map((r) => r.revenue) }, { name: "Tổng chi", color: "#f43f5e", values: quarterDataRows.map((r) => r.expense) }, { name: "Lợi nhuận", color: "#0284c7", values: quarterDataRows.map((r) => r.profit) }])
         .ad-table-wrap
           table.ad-table
             thead
@@ -214,16 +214,16 @@ block main
                 th.ad-num Tổng chi
                 th.ad-num Lợi nhuận
             tbody
-              each row in quy
-                tr(class=row.nhan === "Tổng cộng" ? "is-tong" : "")
-                  td= row.nhan
-                  td.ad-num= row.thuText
-                  td.ad-num= row.chiText
-                  td.ad-num= row.loiText
-        a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=quy`) Excel bảng này
+              each row in quarterlyRows
+                tr(class=row.label === "Tổng cộng" ? "is-tong" : "")
+                  td= row.label
+                  td.ad-num= row.revenueText
+                  td.ad-num= row.expenseText
+                  td.ad-num= row.profitText
+        a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&view=1&format=excel&table=quarter`) Excel bảng này
     section.ad-sub
       h2 So sánh các năm
-      +colChart("Biểu đồ so sánh các năm", cacNam.map((r) => String(r.nhan)), [{ name: "Tổng thu", color: "#059669", values: cacNam.map((r) => r.thu) }, { name: "Tổng chi", color: "#f43f5e", values: cacNam.map((r) => r.chi) }, { name: "Lợi nhuận", color: "#0284c7", values: cacNam.map((r) => r.loi) }])
+      +colChart("Biểu đồ so sánh các năm", yearlyRows.map((r) => String(r.label)), [{ name: "Tổng thu", color: "#059669", values: yearlyRows.map((r) => r.revenue) }, { name: "Tổng chi", color: "#f43f5e", values: yearlyRows.map((r) => r.expense) }, { name: "Lợi nhuận", color: "#0284c7", values: yearlyRows.map((r) => r.profit) }])
       .ad-table-wrap
         table.ad-table
           thead
@@ -233,73 +233,73 @@ block main
               th.ad-num Tổng chi
               th.ad-num Lợi nhuận
           tbody
-            each row in cacNam
+            each row in yearlyRows
               tr
-                td= row.nhan
-                td.ad-num= row.thuText
-                td.ad-num= row.chiText
-                td.ad-num= row.loiText
+                td= row.label
+                td.ad-num= row.revenueText
+                td.ad-num= row.expenseText
+                td.ad-num= row.profitText
     section.ad-sub
       h2 Theo chủ sân và năm
-      - const topChuSan = chuSan.dong.slice(0, 10)
-      +colChart("Top 10 chủ sân có tổng doanh thu cao nhất", topChuSan.map((r) => r.ten), [{ name: "Tổng doanh thu", color: "#059669", values: topChuSan.map((r) => r.tong) }])
+      - const topOwners = ownerYearTable.rows.slice(0, 10)
+      +colChart("Top 10 chủ sân có tổng doanh thu cao nhất", topOwners.map((r) => r.name), [{ name: "Tổng doanh thu", color: "#059669", values: topOwners.map((r) => r.total) }])
       .ad-table-wrap
         table.ad-table
           thead
             tr
               th Chủ sân
-              each namCot in chuSan.namCot
-                th.ad-num= namCot
+              each yearCol in ownerYearTable.yearCols
+                th.ad-num= yearCol
               th.ad-num Tổng
-          tbody.js-expandable-body(data-table="chu-san")
-            each row, idx in chuSan.dong
+          tbody.js-expandable-body(data-table="owner")
+            each row, idx in ownerYearTable.rows
               tr(class=idx >= 10 ? "js-extra-row" : "" style=idx >= 10 ? "display: none;" : null)
                 td
-                  strong= row.ten
-                each o in row.soText
-                  td.ad-num= o
-                td.ad-num= row.tongText
+                  strong= row.name
+                each valText in row.valueTexts
+                  td.ad-num= valText
+                td.ad-num= row.totalText
             tr.is-tong
-              td= chuSan.tong.ten
-              each o in chuSan.tong.soText
-                td.ad-num= o
-              td.ad-num= chuSan.tong.tongText
-      if chuSan.dong.length > 10
-        button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="chu-san" data-total=chuSan.dong.length) Xem thêm (#{chuSan.dong.length - 10} dòng)
-      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=nguoi`) Excel bảng này
+              td= ownerYearTable.total.name
+              each valText in ownerYearTable.total.valueTexts
+                td.ad-num= valText
+              td.ad-num= ownerYearTable.total.totalText
+      if ownerYearTable.rows.length > 10
+        button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="owner" data-total=ownerYearTable.rows.length) Xem thêm (#{ownerYearTable.rows.length - 10} dòng)
+      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&view=1&format=excel&table=owner`) Excel bảng này
     section.ad-sub
       h2 Theo khách hàng và năm
-      - const topKhach = khach.dong.slice(0, 10)
-      +colChart("Top 10 khách hàng chi tiêu cao nhất", topKhach.map((r) => r.ten), [{ name: "Tổng chi tiêu", color: "#0284c7", values: topKhach.map((r) => r.tong) }])
+      - const topCustomers = customerYearTable.rows.slice(0, 10)
+      +colChart("Top 10 khách hàng chi tiêu cao nhất", topCustomers.map((r) => r.name), [{ name: "Tổng chi tiêu", color: "#0284c7", values: topCustomers.map((r) => r.total) }])
       .ad-table-wrap
         table.ad-table
           thead
             tr
               th Khách hàng
-              each namCot in khach.namCot
-                th.ad-num= namCot
+              each yearCol in customerYearTable.yearCols
+                th.ad-num= yearCol
               th.ad-num Tổng
-          tbody.js-expandable-body(data-table="khach")
-            each row, idx in khach.dong
+          tbody.js-expandable-body(data-table="customer")
+            each row, idx in customerYearTable.rows
               tr(class=idx >= 10 ? "js-extra-row" : "" style=idx >= 10 ? "display: none;" : null)
                 td
-                  strong= row.ten
-                each o in row.soText
-                  td.ad-num= o
-                td.ad-num= row.tongText
+                  strong= row.name
+                each valText in row.valueTexts
+                  td.ad-num= valText
+                td.ad-num= row.totalText
             tr.is-tong
-              td= khach.tong.ten
-              each o in khach.tong.soText
-                td.ad-num= o
-              td.ad-num= khach.tong.tongText
-      if khach.dong.length > 10
-        button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="khach" data-total=khach.dong.length) Xem thêm (#{khach.dong.length - 10} dòng)
-      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=khach`) Excel bảng này
+              td= customerYearTable.total.name
+              each valText in customerYearTable.total.valueTexts
+                td.ad-num= valText
+              td.ad-num= customerYearTable.total.totalText
+      if customerYearTable.rows.length > 10
+        button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="customer" data-total=customerYearTable.rows.length) Xem thêm (#{customerYearTable.rows.length - 10} dòng)
+      a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&view=1&format=excel&table=customer`) Excel bảng này
     section.ad-sub
-      h2 Theo sân và quý năm #{nam}
-      if san.dong.length
-        - const topSan = san.dong.slice(0, 10)
-        +colChart(`Top 10 sân doanh thu cao nhất (${nam})`, topSan.map((r) => r.ten), [{ name: "Tổng doanh thu", color: "#0d9488", values: topSan.map((r) => r.tong) }])
+      h2 Theo sân và quý năm #{year}
+      if facilityQuarterTable.rows.length
+        - const topFacilities = facilityQuarterTable.rows.slice(0, 10)
+        +colChart(`Top 10 sân doanh thu cao nhất (${year})`, topFacilities.map((r) => r.name), [{ name: "Tổng doanh thu", color: "#0d9488", values: topFacilities.map((r) => r.total) }])
         h3 Sân doanh thu cao nhất
         .ad-table-wrap
           table.ad-table
@@ -311,25 +311,26 @@ block main
                 th.ad-num Quý 3
                 th.ad-num Quý 4
                 th.ad-num Tổng
-            tbody.js-expandable-body(data-table="san")
-              each row, idx in san.dong
+            tbody.js-expandable-body(data-table="facility")
+              each row, idx in facilityQuarterTable.rows
                 tr(class=idx >= 10 ? "js-extra-row" : "" style=idx >= 10 ? "display: none;" : null)
                   td
-                    strong= row.ten
-                  each o in row.soText
-                    td.ad-num= o
-                  td.ad-num= row.tongText
+                    strong= row.name
+                  each valText in row.valueTexts
+                    td.ad-num= valText
+                  td.ad-num= row.totalText
               tr.is-tong
-                td= san.tong.ten
-                each o in san.tong.soText
-                  td.ad-num= o
-                td.ad-num= san.tong.tongText
-        if san.dong.length > 10
-          button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="san" data-total=san.dong.length) Xem thêm (#{san.dong.length - 10} dòng)
-        a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&nam=${nam}&xem=1&dang=excel&bang=san`) Excel bảng này
+                td= facilityQuarterTable.total.name
+                each valText in facilityQuarterTable.total.valueTexts
+                  td.ad-num= valText
+                td.ad-num= facilityQuarterTable.total.totalText
+        if facilityQuarterTable.rows.length > 10
+          button.ad-btn.is-ghost.js-toggle-rows(type="button" data-target="facility" data-total=facilityQuarterTable.rows.length) Xem thêm (#{facilityQuarterTable.rows.length - 10} dòng)
+        a.ad-btn.is-ghost(href=`/admin/analytics?from=${from}&to=${to}&year=${year}&view=1&format=excel&table=facility`) Excel bảng này
       else
         .ad-empty
           strong Chưa có đơn đặt sân trong năm này
+
 block script
   script.
     document.querySelectorAll(".js-toggle-rows").forEach((btn) => {

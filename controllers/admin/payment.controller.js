@@ -11,9 +11,9 @@ const index = asyncHandler(async (req, res) => {
     page: req.query.page,
     pageSize: req.query.pageSize,
     owner: req.query.owner,
-    hinhThuc: req.query.hinhThuc,
-    soTu: req.query.soTu,
-    soDen: req.query.soDen,
+    channel: req.query.channel || req.query.hinhThuc,
+    minAmount: req.query.minAmount || req.query.soTu,
+    maxAmount: req.query.maxAmount || req.query.soDen,
     sort: req.query.sort,
     dir: req.query.dir,
     t1: req.query.t1,
@@ -25,15 +25,15 @@ const index = asyncHandler(async (req, res) => {
     l2: req.query.l2,
     refresh: req.query.refresh,
   });
-  let chon = String(req.query.chon || "");
-  if (!chon && data.items && data.items.length) {
-    chon = String(data.items[0].id);
+  let selectedId = String(req.query.selected || req.query.chon || "");
+  if (!selectedId && data.items && data.items.length) {
+    selectedId = String(data.items[0].id);
   }
-  const phu = chon ? await payment.getPaymentById(chon) : null;
+  const detail = selectedId ? await payment.getPaymentById(selectedId) : null;
   res.render("admin/pages/platform/payments", {
     pageTitle: "Giao dịch thanh toán",
-    phu,
-    chon: phu ? String(phu.id) : chon,
+    detail,
+    selectedId: detail ? String(detail.id) : selectedId,
     ...data,
   });
 });
@@ -70,10 +70,10 @@ const exportPdf = asyncHandler(async (req, res) => {
     info: [
       ["Mã giao dịch", tx.code],
       ["Mã đơn đặt sân", tx.booking],
-      ["Hình thức thu", tx.hinhNhan === "Nền tảng" ? "Thanh toán qua nền tảng (VNPay)" : "Thu tiền mặt tại sân"],
+      ["Hình thức thu", tx.channel === "platform" ? "Thanh toán qua nền tảng (VNPay)" : "Thu tiền mặt tại sân"],
       ["Thời gian ghi nhận", tx.when],
       ["Chủ sân thụ hưởng", tx.account],
-      ["Người thanh toán", tx.nguoi],
+      ["Người thanh toán", tx.payer],
       ["Email", tx.email],
       ["Số điện thoại", tx.phone],
       ["Nội dung", tx.note],

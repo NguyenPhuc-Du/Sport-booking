@@ -14,13 +14,13 @@ function formatError(error, fallback = "Không lưu được. Thử lại.") {
 function adminReturnUrl(req) {
   const next = String(req.body.next || "");
   if (next === "/admin/admins" || next.startsWith("/admin/admins?")) return next;
-  if (req.params.id) return `/admin/admins?chon=${req.params.id}`;
+  if (req.params.id) return `/admin/admins?selected=${req.params.id}`;
   return "/admin/admins";
 }
 
 function resolveReturnUrl(req) {
   const next = String(req.body.next || "");
-  const basePath = `/admin/accounts/${req.params.loai}`;
+  const basePath = `/admin/accounts/${req.params.accountType}`;
   if (
     next === basePath ||
     next.startsWith(`${basePath}?`) ||
@@ -50,38 +50,38 @@ function runAccountAction(work, { success, errorFallback, redirectTo, onErrorRed
   });
 }
 
-function listByAccountType(loai) {
-  const meta = accountService.resolveAccountType(loai);
-  const path = `/admin/accounts/${loai}`;
+function listByAccountType(accountType) {
+  const meta = accountService.resolveAccountType(accountType);
+  const path = `/admin/accounts/${accountType}`;
   return asyncHandler(async (req, res) => {
     const [data, stats] = await Promise.all([
       userService.list({ ...req.query, path }, meta.role),
       accountService.getAccountStats(meta.role),
     ]);
-    let phu = null;
-    let loiPhu = "";
-    let chon = String(req.query.chon || "");
-    if (!chon && data.users && data.users.length) {
-      chon = String(data.users[0]._id);
+    let detail = null;
+    let detailError = "";
+    let selectedId = String(req.query.selected || req.query.chon || "");
+    if (!selectedId && data.users && data.users.length) {
+      selectedId = String(data.users[0]._id);
     }
-    if (mongoose.isValidObjectId(chon)) {
+    if (mongoose.isValidObjectId(selectedId)) {
       try {
-        phu = await accountService.getAccountDetail(loai, chon, {});
+        detail = await accountService.getAccountDetail(accountType, selectedId, {});
       } catch (_) {
-        phu = null;
-        loiPhu = "Không mở được hồ sơ này.";
+        detail = null;
+        detailError = "Không mở được hồ sơ này.";
       }
     }
     res.render("admin/pages/platform/accounts", {
       pageTitle: meta.title,
       title: meta.title,
-      moTa: `Danh sách ${meta.title.toLowerCase()} trên sàn. Bấm một dòng để mở chi tiết bên phải.`,
+      description: `Danh sách ${meta.title.toLowerCase()} trên sàn. Bấm một dòng để mở chi tiết bên phải.`,
       basePath: path,
-      loai,
+      accountType,
       stats,
-      phu,
-      loiPhu,
-      chon,
+      detail,
+      detailError,
+      selectedId,
       ...data,
     });
   });
@@ -93,7 +93,7 @@ const customers = listByAccountType("customers");
 const detail = asyncHandler(async (req, res) => {
   try {
     const data = await accountService.getAccountDetail(
-      req.params.loai,
+      req.params.accountType,
       req.params.id,
       req.query,
     );
@@ -106,25 +106,25 @@ const detail = asyncHandler(async (req, res) => {
           : "tong-quan";
     res.render("admin/pages/platform/account-detail", {
       pageTitle: data.user.fullName,
-      loai: req.params.loai,
+      accountType: req.params.accountType,
       tab,
       ...data,
     });
   } catch (error) {
     req.flash("error", formatError(error));
-    res.redirect(`/admin/accounts/${req.params.loai}`);
+    res.redirect(`/admin/accounts/${req.params.accountType}`);
   }
 });
 
 const form = asyncHandler(async (req, res) => {
-  const meta = accountService.resolveAccountType(req.params.loai);
+  const meta = accountService.resolveAccountType(req.params.accountType);
   const editing = Boolean(req.params.id);
   const user = editing
-    ? (await accountService.getAccountDetail(req.params.loai, req.params.id, {}, false)).user
+    ? (await accountService.getAccountDetail(req.params.accountType, req.params.id, {}, false)).user
     : null;
   res.render("admin/pages/platform/account-form", {
     pageTitle: editing ? "Sửa tài khoản" : `Thêm ${meta.title.toLowerCase()}`,
-    loai: req.params.loai,
+    accountType: req.params.accountType,
     title: meta.title,
     user,
   });
@@ -132,14 +132,14 @@ const form = asyncHandler(async (req, res) => {
 
 const createAccount = runAccountAction(
   async (req) => {
-    const meta = accountService.resolveAccountType(req.params.loai);
+    const meta = accountService.resolveAccountType(req.params.accountType);
     await userService.create(req.user._id, { ...req.body, role: meta.role }, { ip: req.ip });
     return meta;
   },
   {
     success: (_, meta) => `Đã thêm ${meta.title.toLowerCase()}`,
-    redirectTo: (req) => `/admin/accounts/${req.params.loai}`,
-    onErrorRedirectTo: (req) => `/admin/accounts/${req.params.loai}/new`,
+    redirectTo: (req) => `/admin/accounts/${req.params.accountType}`,
+    onErrorRedirectTo: (req) => `/admin/accounts/${req.params.accountType}/new`,
   },
 );
 
@@ -147,14 +147,14 @@ const updateAccount = runAccountAction(
   (req) => userService.updateProfile(req.user._id, req.params.id, req.body, { ip: req.ip }),
   {
     success: "Đã lưu thông tin",
-    redirectTo: (req) => `/admin/accounts/${req.params.loai}/${req.params.id}`,
+    redirectTo: (req) => `/admin/accounts/${req.params.accountType}/${req.params.id}`,
   },
 );
 
 const resetAccountPassword = runAccountAction(
   async (req) => {
     const data = await accountService.getAccountDetail(
-      req.params.loai,
+      req.params.accountType,
       req.params.id,
       {},
       false,
@@ -183,7 +183,7 @@ const updateAccountStatus = runAccountAction(
 );
 
 const deleteAccount = runAccountAction(
-  (req) => accountService.deleteAccount(req.user._id, req.params.loai, req.params.id),
+  (req) => accountService.deleteAccount(req.user._id, req.params.accountType, req.params.id),
   {
     success: (_, message) => message,
     redirectTo: resolveReturnUrl,
@@ -196,9 +196,9 @@ const admins = asyncHandler(async (req, res) => {
     userService.rolesActorMayAssign(req.user._id),
   ]);
   const users = data.users || [];
-  let chon = String(req.query.chon || "");
-  if (!users.some((item) => String(item._id) === chon)) {
-    chon = users.length ? String(users[0]._id) : "";
+  let selectedId = String(req.query.selected || req.query.chon || "");
+  if (!users.some((item) => String(item._id) === selectedId)) {
+    selectedId = users.length ? String(users[0]._id) : "";
   }
   res.render("admin/pages/platform/accounts", {
     pageTitle: "Quản trị viên & Phân quyền",
@@ -209,7 +209,7 @@ const admins = asyncHandler(async (req, res) => {
       (item) => !["OWNER", "USER"].includes(item.code),
     ),
     ...data,
-    chon,
+    selectedId,
   });
 });
 
@@ -328,11 +328,11 @@ const EXCEL_COLUMNS = [
 ];
 
 const exportExcel = asyncHandler(async (req, res) => {
-  const meta = accountService.resolveAccountType(req.params.loai);
+  const meta = accountService.resolveAccountType(req.params.accountType);
   const rows = await userService.exportUserList(req.query, meta.role);
   await downloadExcel(
     res,
-    `${req.params.loai}.xlsx`,
+    `${req.params.accountType}.xlsx`,
     EXCEL_COLUMNS.slice(0, 3).concat([{ header: "Trạng thái", key: "status", width: 16 }]),
     rows.map((row) => ({
       fullName: row.fullName,
@@ -355,13 +355,13 @@ function mapAccountExcelRow(row, rowNumber) {
   const phone = String(row.getCell(3).text || "").trim();
   const password = String(row.getCell(4).text || "").trim();
   if (!fullName && !email && !phone) return null;
-  return { fullName, email, phone, password, so: rowNumber };
+  return { fullName, email, phone, password, rowNumber };
 }
 
 const exportPdf = asyncHandler(async (req, res) => {
-  const meta = accountService.resolveAccountType(req.params.loai);
+  const meta = accountService.resolveAccountType(req.params.accountType);
   const rows = await userService.exportUserList(req.query, meta.role);
-  exportReportPdf(res, `${req.params.loai}.pdf`, {
+  exportReportPdf(res, `${req.params.accountType}.pdf`, {
     layout: "landscape",
     title: `Danh sách ${meta.title}`,
     subtitle: `${rows.length} tài khoản theo bộ lọc hiện tại`,
@@ -390,19 +390,20 @@ const exportPdf = asyncHandler(async (req, res) => {
 });
 
 const bulkAction = asyncHandler(async (req, res) => {
-  const loai = req.params.loai;
+  const accountType = req.params.accountType;
   const returnTo = resolveReturnUrl(req);
   const permissions = (req.access && req.access.permissions) || [];
-  const action = String(req.body.viec || "");
-  if ((action === "khoa" || action === "mo") && !permissions.includes("user:lock")) {
+  const rawAction = String(req.body.action || req.body.viec || "");
+  const action = rawAction === "khoa" ? "lock" : rawAction === "mo" ? "unlock" : rawAction === "xoa" ? "delete" : rawAction;
+  if ((action === "lock" || action === "unlock") && !permissions.includes("user:lock")) {
     req.flash("error", "Bạn không có quyền khóa tài khoản");
     return res.redirect(returnTo);
   }
-  if (action === "xoa" && !permissions.includes("user:update")) {
+  if (action === "delete" && !permissions.includes("user:update")) {
     req.flash("error", "Bạn không có quyền xóa tài khoản");
     return res.redirect(returnTo);
   }
-  if (!["khoa", "mo", "xoa"].includes(action)) {
+  if (!["lock", "unlock", "delete"].includes(action)) {
     req.flash("error", "Chọn một thao tác");
     return res.redirect(returnTo);
   }
@@ -415,12 +416,12 @@ const bulkAction = asyncHandler(async (req, res) => {
   const rowErrors = [];
   for (const id of ids) {
     try {
-      if (action === "xoa") await accountService.deleteAccount(req.user._id, loai, id);
+      if (action === "delete") await accountService.deleteAccount(req.user._id, accountType, id);
       else {
         await userService.changeStatus(
           req.user._id,
           id,
-          action === "khoa" ? "inactive" : "active",
+          action === "lock" ? "inactive" : "active",
           { ip: req.ip },
         );
       }
@@ -436,9 +437,9 @@ const bulkAction = asyncHandler(async (req, res) => {
 });
 
 const importExcel = asyncHandler(async (req, res) => {
-  const meta = accountService.resolveAccountType(req.params.loai);
-  const returnTo = `/admin/accounts/${req.params.loai}`;
-  const isPreview = String(req.query.xem) === "1";
+  const meta = accountService.resolveAccountType(req.params.accountType);
+  const returnTo = `/admin/accounts/${req.params.accountType}`;
+  const isPreview = String(req.query.preview || req.query.xem) === "1";
   if (!req.file) {
     if (isPreview) return res.status(400).json({ message: "Chọn file Excel .xlsx" });
     req.flash("error", "Chọn file Excel .xlsx");
