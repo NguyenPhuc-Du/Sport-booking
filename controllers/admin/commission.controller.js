@@ -1,4 +1,4 @@
-const asyncHandler = require("../../middlewares/admin/async-handler");
+const asyncHandler = require("../../helpers/async-handler");
 const commission = require("../../services/admin/commission.service");
 const rate = require("../../services/admin/rate.service");
 const { paginateArray, attachPaginationLinks } = require("../../helpers/admin-pagination");

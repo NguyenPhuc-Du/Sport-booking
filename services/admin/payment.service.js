@@ -9,7 +9,7 @@ const { paginateModel, attachPaginationLinks } = require("../../helpers/admin-pa
 const { formatVnd, formatDateTime, formatIsoDate, shortenCode } = require("./present");
 const { parseBoundaryDate } = require("../../helpers/format");
 const { escapeRegex, applyRange } = require("../../helpers/query-filter");
-const { buildCondition, combineConditions } = require("./advanced-search");
+const { buildCondition, combineConditions } = require("../../helpers/advanced-search");
 const { remember, getCachedAt, SESSION_TTL_MS } = require("./admin-cache");
 
 const PAYMENT_FIELDS = {

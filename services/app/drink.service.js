@@ -2,15 +2,11 @@ const mongoose = require("mongoose");
 const { drinkRepository: Drink } = require("../../repositories/drink.repository");
 const { bookingRepository: Booking } = require("../../repositories/booking.repository");
 const { clearOwnerCache } = require("../../helpers/owner-cache");
+const httpError = require("../../helpers/http-error");
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 const MAX_QTY = 20;
 
-function httpError(status, message) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
 
 function importPrice(item) {
   const cost = Number(item.costPrice);

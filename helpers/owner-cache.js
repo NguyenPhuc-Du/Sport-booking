@@ -11,7 +11,6 @@ function clearOwnerCache(prefix) {
 }
 
 module.exports = {
-  FIVE_MINUTES_MS,
   rememberOwnerCache,
   clearOwnerCache,
 };

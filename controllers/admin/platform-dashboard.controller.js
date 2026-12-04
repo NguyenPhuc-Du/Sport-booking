@@ -1,4 +1,4 @@
-const asyncHandler = require("../../middlewares/admin/async-handler");
+const asyncHandler = require("../../helpers/async-handler");
 const ledger = require("../../services/admin/ledger.service");
 const { CHART_CODES } = require("../../services/admin/catalog");
 const { remember, SESSION_TTL_MS } = require("../../services/admin/admin-cache");

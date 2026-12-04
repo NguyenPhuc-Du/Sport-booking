@@ -3,12 +3,8 @@ const {
   voucherRepository: Voucher,
 } = require("../../repositories/finance.repository");
 const { parseCodes } = require("./voucher-stock.service");
+const httpError = require("../../helpers/http-error");
 
-function httpError(status, message) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
 
 function dayTypeOf(dateStr) {
   const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();

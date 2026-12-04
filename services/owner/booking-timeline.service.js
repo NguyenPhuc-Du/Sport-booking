@@ -1,8 +1,6 @@
 const { bookingRepository: Booking } = require("../../repositories/booking.repository");
-const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
 const { expireStablePending } = require("../app/slot.service");
 const { listUsableVouchers } = require("./walkin-voucher.service");
-const cache = require("../../helpers/memory-cache");
 const { formatMoney } = require("../../helpers/format");
 const {
   HOURS,
@@ -12,25 +10,10 @@ const {
   venuesOf,
   venueIds,
   courtsOf,
+  venueWindow,
+  dayTypeOf,
+  loadRules,
 } = require("./booking-shared");
-
-const PRICE_TTL = 60 * 1000;
-
-function clockText(value, fallback) {
-  const match = String(value || "").trim().match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return fallback;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return fallback;
-  return `${String(hour).padStart(2, "0")}:${match[2]}`;
-}
-
-function venueWindow(venue) {
-  return {
-    openTime: clockText(venue && venue.open_time, "06:00"),
-    closeTime: clockText(venue && venue.close_time, "22:00"),
-  };
-}
 
 function hoursCovered(timeStart, timeEnd) {
   const start = Number(String(timeStart || "").slice(0, 2));
@@ -40,23 +23,6 @@ function hoursCovered(timeStart, timeEnd) {
     return HOURS.includes(hour) ? [hour] : [];
   }
   return HOURS.filter((hour) => Number(hour) >= start && Number(hour) < end);
-}
-
-function dayTypeOf(date) {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  return day === 0 || day === 6 ? "weekend" : "weekday";
-}
-
-function loadRules(key, dayType, filter, fields) {
-  return cache.remember(key, PRICE_TTL, () =>
-    PriceRule.find({
-      ...filter,
-      status: "active",
-      dayType: { $in: [dayType, "all"] },
-    })
-      .select(fields)
-      .lean(),
-  );
 }
 
 async function getTimelineRows(ownerId, date) {

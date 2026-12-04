@@ -10,6 +10,5 @@ function toVenueOptionsDto(venues = []) {
 }
 
 module.exports = {
-  toVenueOptionDto,
   toVenueOptionsDto,
 };

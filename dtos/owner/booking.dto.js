@@ -185,6 +185,5 @@ module.exports = {
   toBookingCustomerDto,
   toBookingRowDto,
   toBookingBillDto,
-  toBill: toBookingBillDto,
   BOOKING_EXPORT_COLUMNS,
 };

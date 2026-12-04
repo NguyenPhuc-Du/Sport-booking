@@ -1,17 +1,19 @@
 const mongoose = require("mongoose");
 const { bookingRepository: Booking } = require("../../repositories/booking.repository");
 const { courtRepository: Court } = require("../../repositories/facility.repository");
-const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
 const { userRepository: User } = require("../../repositories/user.repository");
 const facilityService = require("../../services/owner/facility.service");
 const bookingService = require("../../services/owner/booking.service");
+const {
+  venueWindow,
+  dayTypeOf,
+  loadRules,
+} = require("../../services/owner/booking-shared");
 const { nowInVietnam, expireStablePending, quotePrice } = require("../../services/app/slot.service");
 const { assertVoucherScopes, pickBillVoucher } = require("../../services/owner/walkin-voucher.service");
-const cache = require("../../helpers/memory-cache");
 const systemConfig = require("../../config/system");
 const { isValidIsoDate, formatIsoDate } = require("../../helpers/format");
 
-const PRICE_TTL = 60 * 1000;
 const ACTIVE = ["pending_payment", "upcoming", "completed"];
 const CHECKIN_STATUS = ["pending_payment", "upcoming"];
 
@@ -36,30 +38,9 @@ function reject(req, res, error, fallback) {
   return back(req, res);
 }
 
-function clockText(value, fallback) {
-  const match = String(value || "").trim().match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return fallback;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return fallback;
-  return `${String(hour).padStart(2, "0")}:${match[2]}`;
-}
-
-function venueWindow(venue) {
-  return {
-    openTime: clockText(venue && venue.open_time, "06:00"),
-    closeTime: clockText(venue && venue.close_time, "22:00"),
-  };
-}
-
 function minutes(hhmm) {
   const [hour, minute] = String(hhmm || "0:0").split(":").map(Number);
   return hour * 60 + minute;
-}
-
-function dayTypeOf(date) {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  return day === 0 || day === 6 ? "weekend" : "weekday";
 }
 
 function quoteRange(rules, timeStart, timeEnd) {
@@ -73,14 +54,6 @@ function quoteRange(rules, timeStart, timeEnd) {
     total += Number(rule.pricePerHour) || 0;
   }
   return total;
-}
-
-function loadRules(key, dayType, filter, fields) {
-  return cache.remember(key, PRICE_TTL, () => PriceRule.find({
-    ...filter,
-    status: "active",
-    dayType: { $in: [dayType, "all"] },
-  }).select(fields).lean());
 }
 
 function readClock(value, kind) {

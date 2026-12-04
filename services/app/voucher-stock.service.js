@@ -1,12 +1,8 @@
 const mongoose = require("mongoose");
 const { voucherRepository: Voucher } = require("../../repositories/finance.repository");
 const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const httpError = require("../../helpers/http-error");
 
-function httpError(status, message) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
 
 function parseCodes(input) {
   if (!input) return [];

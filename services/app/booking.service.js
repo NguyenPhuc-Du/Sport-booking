@@ -4,6 +4,7 @@ const drinkService = require("./drink.service");
 const voucherStock = require("./voucher-stock.service");
 const slotService = require("./slot.service");
 const paymentService = require("./payment.service");
+const httpError = require("../../helpers/http-error");
 
 const HOLD_MS = 15 * 60 * 1000;
 const FILTERS = new Set([
@@ -14,11 +15,6 @@ const FILTERS = new Set([
   "pending_payment",
 ]);
 
-function httpError(status, message) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
 
 function mapDrinkLines(list) {
   return (list || []).map((item) => ({
