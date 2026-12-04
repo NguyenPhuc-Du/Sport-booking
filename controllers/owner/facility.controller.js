@@ -5,13 +5,14 @@ const paginationHelper = require("../../helpers/pagination");
 const PREFIX = prefixAdmin.prefixOwner;
 
 module.exports.index = async (req, res) => {
-  const userId = res.locals.user.id;
-  const VenueSelected = req.query.id;
+  const userId = res.locals.user.id; // lấy user id
+  const VenueSelected = req.query.id; //lấy id cơ sở đang được chọn
   const [venues, countCourts] = await Promise.all([
-    facilities.getAllVenueByOwnerId(userId),
-    facilities.countCourtsByOwner(userId),
+    facilities.getAllVenueByOwnerId(userId), // lấy toàn bộ cơ sở được tạo bởi owner này
+    facilities.countCourtsByOwner(userId), // đếm số sân con được tạo bởi người này
   ]);
   const countVenues = venues.length;
+  //phân trang
   const objectPagination = {
     currentPage: 1,
     limitPage: 4,
@@ -23,7 +24,7 @@ module.exports.index = async (req, res) => {
   const courts = VenueSelected
     ? await facilities.findCourtsByIdVenue(VenueSelected, pagination, userId)
     : await facilities.findCourtsByOwnerId(userId, pagination);
-
+  //end phân trang
   res.render("owner/pages/facilities/index", {
     pageTitle: "Quản lý Cơ sở & Sân",
     activeMenu: "facilities",
@@ -55,7 +56,7 @@ module.exports.edit = async (req, res) => {
   const [venues, type, courts] = await Promise.all([
     facilities.getAllVenueByOwnerId(userId),
     facilities.getAllCourtTypes(),
-    facilities.getOneCourtsById(req.params.id, userId),
+    facilities.getOneCourtsById(req.params.id, userId), // lấy sân con từ url
   ]);
   if (!courts) {
     req.flash("error", "Không tìm thấy sân con");
@@ -88,7 +89,7 @@ module.exports.detail = async (req, res) => {
     pageTitle: court.name || "Chi tiết sân con",
     activeMenu: "facilities",
     court,
-    statusLabel: statusLabel[court.status] || court.status,
+    statusLabel: statusLabel[court.status] || court.status, //gửi ý nghãi tiếng  việt dựa vào status
   });
 };
 
@@ -99,20 +100,20 @@ module.exports.createPost = async (req, res) => {
   } catch (error) {
     req.flash("error", error.message || "Thêm sân con thất bại");
   }
-  res.redirect(req.get("Referer") || `${PREFIX}/facilities`);
+  res.redirect(req.get("Referer") || `${PREFIX}/facilities`); // nếu trình duyệt k trả reffer
 };
 
 module.exports.editPost = async (req, res) => {
   const userId = res.locals.user.id;
-  const kept = [].concat(req.body.keep_image_urls || []);
-  const added = req.body.new_image_urls || [];
-  const image_urls = [...kept, ...added].slice(0, 6);
+  const kept = [].concat(req.body.keep_image_urls || []); //concat ép về kiểu mảng, lấy danh sách ảnh được giữ
+  const added = req.body.new_image_urls || []; //lấy danh sách ảnh mới
+  const image_urls = [...kept, ...added].slice(0, 6); // gộp mảng và giới hạn 6 tấm
 
   const body = {
     court_type_id: req.body.court_type_id,
     name: req.body.name,
-    surface: req.body.surface,
-    capacity: req.body.capacity,
+    surface: req.body.surface, //mặt sân
+    capacity: req.body.capacity, //số ng
     note: req.body.note,
     status: req.body.status,
     image_urls,
@@ -134,15 +135,17 @@ module.exports.indexVenues = async (req, res) => {
     facilities.countCourtsByOwner(userId),
   ]);
   const countVenues = allVenues.length;
+  //phan trang
   const pagination = paginationHelper(
     { currentPage: 1, limitPage: 4 },
     req.query,
     countVenues,
   );
+  //end
   const venues = allVenues.slice(
     pagination.skipPage,
     pagination.skipPage + pagination.limitPage,
-  );
+  ); //slice(start,end)
   res.render("owner/pages/facilities/indexVenues", {
     pageTitle: "Cơ sở",
     activeMenu: "facilities",
@@ -164,7 +167,7 @@ module.exports.createVenues = async (req, res) => {
 
 module.exports.createVenuesPost = async (req, res) => {
   try {
-    await facilities.createOwner({
+    await facilities.createVenue({
       ...req.body,
       owner_id: res.locals.user.id,
     });
@@ -172,7 +175,7 @@ module.exports.createVenuesPost = async (req, res) => {
     return res.redirect(`${PREFIX}/facilities/venues`);
   } catch (error) {
     const msg = error.message || "Thêm cơ sở thất bại";
-    const friendly = /Path `?(\w+)`? is required/i.test(msg)
+    const friendly = /Path `?(\w+)`? is required/i.test(msg) //regrex nếu khớp lỗi thì tra về tiếng việt (lỗi trường bắt buộc)
       ? "Vui lòng nhập đầy đủ tên và địa chỉ cơ sở"
       : msg;
     req.flash("error", friendly);
@@ -182,10 +185,7 @@ module.exports.createVenuesPost = async (req, res) => {
 
 module.exports.deleteVenues = async (req, res) => {
   try {
-    const ok = await facilities.deleteVenues(
-      req.params.id,
-      res.locals.user.id,
-    );
+    const ok = await facilities.deleteVenues(req.params.id, res.locals.user.id);
     if (ok) {
       req.flash("success", "Bạn đã xoá cơ sở thành công");
     } else {
@@ -229,11 +229,7 @@ module.exports.editVenuesPost = async (req, res) => {
 module.exports.changeStatus = async (req, res) => {
   const userId = res.locals.user.id;
   const status = req.params.status;
-  const ok = await facilities.updateStatusCourts(
-    req.params.id,
-    status,
-    userId,
-  );
+  const ok = await facilities.updateStatusCourts(req.params.id, status, userId);
   if (!ok) {
     req.flash("error", "Không tìm thấy sân hoặc không có quyền đổi trạng thái");
   } else if (status == "active") {

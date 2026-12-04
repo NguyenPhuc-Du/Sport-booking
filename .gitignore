@@ -28,3 +28,4 @@ user-app/local.properties
 user-app/.idea/
 *.iml
 .cxx/
+docs/

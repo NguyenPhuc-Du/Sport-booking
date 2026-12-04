@@ -2,40 +2,14 @@ const Venues = require("../../models/facilities.model");
 const Courts = require("../../models/court.model");
 const CourtsType = require("../../models/court-types.model");
 const cache = require("../../helpers/memory-cache");
-const { parseClock } = require("../app/slot.service");
 
-const TTL = 60 * 1000;
-
-/** Chuẩn hoá giờ mở/đóng về HH:00 (khung đặt sân theo giờ chẵn). */
-function normalizeVenueHours(body = {}) {
-  const next = { ...body };
-  if (Object.prototype.hasOwnProperty.call(body, "open_time")) {
-    const clock = parseClock(body.open_time);
-    if (clock) {
-      const [h] = clock.split(":").map(Number);
-      next.open_time = `${String(h).padStart(2, "0")}:00`;
-    } else {
-      next.open_time = "06:00";
-    }
-  }
-  if (Object.prototype.hasOwnProperty.call(body, "close_time")) {
-    const clock = parseClock(body.close_time);
-    if (clock) {
-      let [h, m] = clock.split(":").map(Number);
-      if (m > 0) h = Math.min(h + 1, 23);
-      next.close_time = `${String(h).padStart(2, "0")}:00`;
-    } else {
-      next.close_time = "22:00";
-    }
-  }
-  return next;
-}
+const TTL = 60 * 1000; //60 giây
 
 module.exports.getAllVenueByOwnerId = async (id) => {
   return cache.remember(`owner:venues:${id}`, TTL, () => {
     return Venues.find({ deleted: false, owner_id: id })
-      .sort({ created_at: -1 })
-      .lean();
+      .sort({ created_at: -1 }) //sắp xếp thời gian tạo giảm dần
+      .lean(); //tối ưu bộ  nhớ
   });
 };
 
@@ -52,7 +26,7 @@ function requireVenueFields(body = {}) {
   const name = String(body.name || "").trim();
   const address = String(body.address || "").trim();
   const city = String(body.city || "").trim();
-  const district = String(body.district || "").trim();
+  const district = String(body.district || "").trim(); //xoá khảong trắng
   if (!name) {
     const err = new Error("Vui lòng nhập tên cơ sở");
     err.status = 400;
@@ -76,8 +50,8 @@ function requireVenueFields(body = {}) {
   return { ...body, name, address, city, district };
 }
 
-module.exports.createOwner = async (body) => {
-  const venues = new Venues(normalizeVenueHours(requireVenueFields(body)));
+module.exports.createVenue = async (body) => {
+  const venues = new Venues(requireVenueFields(body)); //làm sạch dữ liệu
   await venues.save();
   cache.clearCatalog();
 };
@@ -102,18 +76,19 @@ module.exports.findVenuesById = async (id, ownerId) => {
 module.exports.updateOneVenues = async (id, body, ownerId) => {
   const filter = { _id: id, deleted: false };
   if (ownerId) filter.owner_id = ownerId;
-  const result = await Venues.updateOne(filter, normalizeVenueHours(body));
+  const result = await Venues.updateOne(filter, body);
   if (result.matchedCount > 0) cache.clearCatalog();
   return result.matchedCount > 0;
 };
 async function venueIdsOf(userId) {
+  //lấy tất cả cơ sở của ng dùng
   const venues = await module.exports.getAllVenueByOwnerId(userId);
-  return venues.map((venue) => venue._id);
+  return venues.map((venue) => venue._id); //chỉ lấy id
 }
 
 function activeCourtFilter(venueIds) {
   return {
-    venue_id: { $in: venueIds },
+    venue_id: { $in: venueIds }, // sân thuộc các cơ sở này
     deleted: { $ne: true },
   };
 }
@@ -144,7 +119,7 @@ module.exports.countCourtsByOwner = async (userId) => {
 };
 module.exports.countCourtsByVenue = async (venueId, userId) => {
   const venues = await module.exports.getAllVenueByOwnerId(userId);
-  const owned = venues.find((v) => String(v._id) === String(venueId));
+  const owned = venues.find((v) => String(v._id) === String(venueId)); //ép kiểu
   if (!owned) return 0;
   return Courts.countDocuments(activeCourtFilter([owned._id]));
 };
@@ -153,17 +128,18 @@ module.exports.findCourtsByIdVenue = async (venueId, pagination, userId) => {
   const owned = venues.find((v) => String(v._id) === String(venueId));
   if (!owned) return [];
   return Courts.find(activeCourtFilter([owned._id]))
-    .populate("court_type_id", "name icon_url description")
+    .populate("court_type_id", "name icon_url description") // join vs court_type chỉ lấy name,....
     .populate("venue_id", "name")
     .skip(pagination.skipPage)
     .limit(pagination.limitPage)
     .lean();
 };
 module.exports.assertCourtOwnedBy = async (courtId, ownerId) => {
+  //kiểm tra xem sân con này có thuộc owner đso  ko
   const venueIds = await venueIdsOf(ownerId);
   return Courts.findOne({
     _id: courtId,
-    venue_id: { $in: venueIds },
+    venue_id: { $in: venueIds }, //sân con này phải nằm trong danh sách cơ sở tạo bởi owner hay ko
     deleted: { $ne: true },
   });
 };
@@ -198,14 +174,14 @@ module.exports.getCourtDetailById = async (id, ownerId) => {
     .lean();
 };
 module.exports.updateOneCourts = async (id, body, ownerId) => {
-  const filter = { _id: id, deleted: { $ne: true } };
+  const filter = { _id: id, deleted: { $ne: true } }; // ne là not equal
   if (ownerId) {
-    const venueIds = await venueIdsOf(ownerId);
+    const venueIds = await venueIdsOf(ownerId); //lấy danh sách id cơ sở dc tạo bởi ng dùng
     filter.venue_id = { $in: venueIds };
   }
   const result = await Courts.updateOne(filter, body);
-  if (result.matchedCount > 0) cache.clearCatalog();
-  return result.matchedCount > 0;
+  if (result.matchedCount > 0) cache.clearCatalog(); // nếu số lượng bản ghi >0( đã tìm được thì xoá cache cũ), matched count : số bản ghi khớp tìm thấy,modifile là thay đổi
+  return result.matchedCount > 0; //trả vè true/false để biết thành công không
 };
 module.exports.createCourtsForOwner = async (body, ownerId) => {
   const venue = await Venues.findOne({
@@ -222,4 +198,4 @@ module.exports.createCourtsForOwner = async (body, ownerId) => {
   await courts.save();
   cache.clearCatalog();
   return courts;
-};
+}; //done
