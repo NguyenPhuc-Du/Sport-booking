@@ -10,7 +10,6 @@ const OTP_RESEND_MS = 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const PURPOSES = ["register", "reset_password"];
 const STAFF_ROLES = ["OWNER", "ADMIN", "SUPER_ADMIN"]; // dùng nhờ bên app
-
 const CUSTOMER = { role: { $nin: STAFF_ROLES }, deleted_at: null };
 
 function httpError(status, message) {
@@ -19,8 +18,15 @@ function httpError(status, message) {
   return err;
 }
 
-function genOtp() {
-  return String(crypto.randomInt(100000, 1000000));
+function cleanEmail(body) {
+  return (body.email || "").trim().toLowerCase();
+}
+
+function requireEmailAndCode(body) {
+  const email = cleanEmail(body);
+  const code = (body.code || "").trim();
+  if (!email || !code) throw httpError(400, "Thiếu email hoặc mã OTP");
+  return { email, code };
 }
 
 async function createAndSendOtp({ email, purpose, payload }) {
@@ -33,17 +39,14 @@ async function createAndSendOtp({ email, purpose, payload }) {
   }
 
   await Otp.deleteMany({ email, purpose });
-
-  const code = genOtp();
-  const codeHash = await bcrypt.hash(code, 10);
+  const code = String(crypto.randomInt(100000, 1000000));
   await Otp.create({
     email,
-    codeHash,
+    codeHash: await bcrypt.hash(code, 10),
     purpose,
     payload,
     expiresAt: new Date(Date.now() + OTP_TTL_MS),
   });
-
   await mailService.sendOtpMail(email, code, purpose);
 }
 
@@ -55,8 +58,7 @@ async function checkOtp(email, purpose, code) {
   if (otp.attempts >= MAX_ATTEMPTS) {
     throw httpError(400, "Nhập sai quá nhiều lần, hãy gửi lại mã");
   }
-  const ok = await bcrypt.compare(code, otp.codeHash);
-  if (!ok) {
+  if (!(await bcrypt.compare(code, otp.codeHash))) {
     otp.attempts += 1;
     await otp.save();
     throw httpError(400, "Mã OTP không chính xác");
@@ -66,7 +68,7 @@ async function checkOtp(email, purpose, code) {
 
 async function register(body) {
   const fullName = (body.fullName || "").trim();
-  const email = (body.email || "").trim().toLowerCase();
+  const email = cleanEmail(body);
   const phone = (body.phone || "").trim();
   const password = (body.password || "").trim();
 
@@ -74,17 +76,19 @@ async function register(body) {
   if (!PHONE_PATTERN.test(phone)) {
     throw httpError(400, "Số điện thoại phải gồm 10 số và bắt đầu bằng 0");
   }
-  if (!EMAIL_PATTERN.test(email))
-    throw httpError(400, "Email không đúng định dạng");
+  if (!EMAIL_PATTERN.test(email)) throw httpError(400, "Email không đúng định dạng");
   if (password.length < 6) throw httpError(400, "Mật khẩu cần ít nhất 6 ký tự");
 
   const existed = await User.findOne({ $or: [{ email }, { phone }] })
     .select("_id email phone")
     .lean();
   if (existed) {
-    if (existed.email === email)
-      throw httpError(409, "Email này đã được đăng ký");
-    throw httpError(409, "Số điện thoại này đã được đăng ký");
+    throw httpError(
+      409,
+      existed.email === email
+        ? "Email này đã được đăng ký"
+        : "Số điện thoại này đã được đăng ký",
+    );
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
@@ -97,10 +101,7 @@ async function register(body) {
 }
 
 async function registerVerify(body) {
-  const email = (body.email || "").trim().toLowerCase();
-  const code = (body.code || "").trim();
-  if (!email || !code) throw httpError(400, "Thiếu email hoặc mã OTP");
-
+  const { email, code } = requireEmailAndCode(body);
   const otp = await checkOtp(email, "register", code);
   const { fullName, phone, passwordHash } = otp.payload || {};
   if (!fullName || !phone || !passwordHash) {
@@ -119,23 +120,21 @@ async function registerVerify(body) {
 }
 
 async function resendOtp(body) {
-  const email = (body.email || "").trim().toLowerCase();
+  const email = cleanEmail(body);
   const purpose = body.purpose;
-  if (!email || !PURPOSES.includes(purpose))
+  if (!email || !PURPOSES.includes(purpose)) {
     throw httpError(400, "Yêu cầu không hợp lệ");
-
+  }
   const otp = await Otp.findOne({ email, purpose });
-  if (!otp)
-    throw httpError(400, "Phiên xác minh đã hết hạn, hãy thực hiện lại");
+  if (!otp) throw httpError(400, "Phiên xác minh đã hết hạn, hãy thực hiện lại");
 
   await createAndSendOtp({ email, purpose, payload: otp.payload });
   return "Đã gửi lại mã xác minh";
 }
 
 async function forgotPassword(body) {
-  const email = (body.email || "").trim().toLowerCase();
-  if (!EMAIL_PATTERN.test(email))
-    throw httpError(400, "Email không đúng định dạng");
+  const email = cleanEmail(body);
+  if (!EMAIL_PATTERN.test(email)) throw httpError(400, "Email không đúng định dạng");
 
   const user = await User.findOne({ email, ...CUSTOMER });
   if (!user) throw httpError(404, "Email chưa được đăng ký");
@@ -146,22 +145,15 @@ async function forgotPassword(body) {
 }
 
 async function verifyResetOtp(body) {
-  const email = (body.email || "").trim().toLowerCase();
-  const code = (body.code || "").trim();
-  if (!email || !code) throw httpError(400, "Thiếu email hoặc mã OTP");
-
+  const { email, code } = requireEmailAndCode(body);
   await checkOtp(email, "reset_password", code);
   return "Mã xác thực hợp lệ";
 }
 
 async function resetPassword(body) {
-  const email = (body.email || "").trim().toLowerCase();
-  const code = (body.code || "").trim();
+  const { email, code } = requireEmailAndCode(body);
   const newPassword = (body.newPassword || "").trim();
-
-  if (!email || !code) throw httpError(400, "Thiếu email hoặc mã OTP");
-  if (newPassword.length < 6)
-    throw httpError(400, "Mật khẩu cần ít nhất 6 ký tự");
+  if (newPassword.length < 6) throw httpError(400, "Mật khẩu cần ít nhất 6 ký tự");
 
   await checkOtp(email, "reset_password", code);
   const user = await User.findOne({ email, ...CUSTOMER });
@@ -174,10 +166,11 @@ async function resetPassword(body) {
 }
 
 async function login(body) {
-  const email = (body.email || "").trim().toLowerCase();
+  const email = cleanEmail(body);
   const password = (body.password || "").trim();
-  if (!email || !password)
+  if (!email || !password) {
     throw httpError(400, "Email và mật khẩu không được để trống");
+  }
 
   const user = await User.findOne({ email, ...CUSTOMER });
   if (!user) throw httpError(400, "Email đăng nhập không chính xác");
@@ -191,7 +184,12 @@ async function login(body) {
 
 async function me(userId) {
   const user = await User.findById(userId).select("-password_hash").lean();
-  if (!user || user.deleted_at || user.status === "inactive" || STAFF_ROLES.includes(user.role)) {
+  if (
+    !user ||
+    user.deleted_at ||
+    user.status === "inactive" ||
+    STAFF_ROLES.includes(user.role)
+  ) {
     throw httpError(401, "Phiên đăng nhập không hợp lệ");
   }
   return user;

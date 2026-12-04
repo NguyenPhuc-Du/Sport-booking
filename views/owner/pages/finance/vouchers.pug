@@ -1,17 +1,19 @@
 extends ../../layouts/default.pug
 include ../../../mixins/alert.pug
 include ../../../mixins/pagination.pug
+include ../../../mixins/owner-adv-filter.pug
 
 block head
   link(rel="stylesheet" href="/admin/css/voucher.css?v=20261130flt1")
   link(rel="stylesheet" href="/admin/css/sale.css?v=20261130flt1")
+  link(rel="stylesheet" href="/admin/css/admin.css?v=20261130flt1")
 
 block main
   +alert-success(5000)
   +alert-error(5000)
 
   - const f = typeof filter !== "undefined" ? filter : {}
-  - const hasFilter = Boolean(f.keyword || f.status || f.apply_scope || f.discount_type || f.day_type)
+  - const hasFilter = Boolean(f.keyword || f.status || f.apply_scope || f.discount_type || f.day_type || f.t1 || f.v1)
   - const removeFilterUrl = (key) => { const p = Object.assign({}, f); delete p[key]; delete p.page; const q = Object.keys(p).filter(k => p[k]).map(k => k + "=" + encodeURIComponent(p[k])).join("&"); return q ? "?" + q : ""; }
 
   .vc-page
@@ -39,17 +41,17 @@ block main
             | Đặt lại bộ lọc
 
       .vc-filter-grid
-        //- Tìm kiếm theo mã code hoặc tiêu đề (chiếm 2 cột)
+        //- Tìm kiếm theo mã voucher (chiếm 2 cột)
         .vc-filter-item.vc-filter-span-2
           label.vc-filter-label
             i.bi.bi-search
-            | Từ khóa tìm kiếm
+            | Tìm theo mã voucher
           .vc-search-wrap
             i.bi.bi-search.vc-search-icon
             input.vc-input.vc-search-input(
               type="search"
               name="keyword"
-              placeholder="Nhập mã voucher (VD: HE2026), tiêu đề..."
+              placeholder="Nhập mã voucher (VD: HE2026)..."
               value=f.keyword
               autocomplete="off"
             )
@@ -57,7 +59,7 @@ block main
               button.vc-search-clear(
                 type="button"
                 onclick="this.previousElementSibling.value=''; this.form.submit();"
-                title="Xóa từ khóa"
+                title="Xóa mã voucher"
               )
                 i.bi.bi-x
 
@@ -112,6 +114,7 @@ block main
           button.vc-btn-filter(type="submit")
             i.bi.bi-search
             | Lọc kết quả
+          +ownerAdvFilter('[{"key":"code","label":"Mã voucher","type":"text"},{"key":"name","label":"Tiêu đề","type":"text"},{"key":"apply_scope","label":"Phạm vi","type":"text"},{"key":"used_count","label":"Đã dùng","type":"number"},{"key":"quantity","label":"Tổng lượt","type":"number"},{"key":"start_date","label":"Ngày bắt đầu","type":"date"},{"key":"end_date","label":"Ngày kết thúc","type":"date"}]', "vouchers")
           a.vc-btn-reset(
             href=`${prefixAdmin}/finance/campaigns/${campaign._id}/vouchers`
             title="Xóa toàn bộ bộ lọc"
@@ -131,8 +134,8 @@ block main
         .vc-tag-list
           if f.keyword
             span.vc-tag
-              | Từ khóa: "#{f.keyword}"
-              a.vc-tag-remove(href=removeFilterUrl("keyword") title="Xóa từ khóa")
+              | Mã voucher: "#{f.keyword}"
+              a.vc-tag-remove(href=removeFilterUrl("keyword") title="Xóa mã voucher")
                 i.bi.bi-x
           if f.status
             span.vc-tag
@@ -453,3 +456,5 @@ block script
       const detailCell = table.querySelector(".sl-detail-cell");
       if (detailCell) detailCell.addEventListener("click", (event) => event.stopPropagation());
     })();
+  script(src="/owner/js/filter-logic.js?v=20261130flt1" defer)
+  script(src="/owner/js/filter-modal.js?v=20261130flt1" defer)

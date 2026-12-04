@@ -20,11 +20,6 @@ function httpError(status, message) {
   return err;
 }
 
-function toMinutes(hhmm) {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
-}
-
 function mapDrinkLines(list) {
   return (list || []).map((item) => ({
     drinkId: String(item.drinkId),
@@ -42,30 +37,30 @@ function mapVoucherDiscounts(list) {
   }));
 }
 
+function mapBookingItem(item, includeTimeBounds = false) {
+  return {
+    facilityId: String(item.facilityId),
+    facilityName: item.facilityName,
+    courtId: String(item.courtId),
+    courtName: item.courtName,
+    date: item.date,
+    time: item.time,
+    ...(includeTimeBounds
+      ? { timeStart: item.timeStart, timeEnd: item.timeEnd }
+      : {}),
+    hours: item.hours || 1,
+    courtPrice: item.courtPrice || 0,
+    discount: item.discount || 0,
+    drinks: mapDrinkLines(item.drinks),
+    drinkTotal: item.drinkTotal || 0,
+    voucherCodes: item.voucherCodes || [],
+    voucherDiscounts: mapVoucherDiscounts(item.voucherDiscounts),
+  };
+}
+
 function publicBooking(doc) {
   const b = doc.toObject ? doc.toObject() : doc;
   const expiresMs = b.expiresAt ? new Date(b.expiresAt).getTime() : 0;
-  const canRetryPayment =
-    b.status === "pending_payment" && expiresMs > Date.now();
-  const items = Array.isArray(b.items)
-    ? b.items.map((item) => ({
-        facilityId: String(item.facilityId),
-        facilityName: item.facilityName,
-        courtId: String(item.courtId),
-        courtName: item.courtName,
-        date: item.date,
-        time: item.time,
-        timeStart: item.timeStart,
-        timeEnd: item.timeEnd,
-        hours: item.hours || 1,
-        courtPrice: item.courtPrice || 0,
-        discount: item.discount || 0,
-        drinks: mapDrinkLines(item.drinks),
-        drinkTotal: item.drinkTotal || 0,
-        voucherCodes: item.voucherCodes || [],
-        voucherDiscounts: mapVoucherDiscounts(item.voucherDiscounts),
-      }))
-    : [];
   return {
     code: b.code,
     status: b.status,
@@ -83,13 +78,17 @@ function publicBooking(doc) {
     drinkTotal: b.drinkTotal || 0,
     amount: b.amount,
     voucherCode: b.voucherCode,
-    voucherCodes: b.voucherCodes || (b.voucherCode ? String(b.voucherCode).split(",").filter(Boolean) : []),
+    voucherCodes:
+      b.voucherCodes ||
+      (b.voucherCode ? String(b.voucherCode).split(",").filter(Boolean) : []),
     voucherDiscounts: mapVoucherDiscounts(b.voucherDiscounts),
-    items,
+    items: Array.isArray(b.items)
+      ? b.items.map((item) => mapBookingItem(item, true))
+      : [],
     paymentMethod: b.paymentMethod,
     bookedAt: b.bookedAt,
     expiresAt: b.expiresAt ? new Date(b.expiresAt).toISOString() : null,
-    canRetryPayment,
+    canRetryPayment: b.status === "pending_payment" && expiresMs > Date.now(),
     refundAmount: b.refundAmount || 0,
     refundPercent: b.refundPercent || 0,
     refundStatus: b.refundStatus || "none",
@@ -104,33 +103,18 @@ function hoursOf(body) {
   return hours;
 }
 
-function normalizeVoucherList(raw) {
-  if (!raw) return [];
-  const list = Array.isArray(raw) ? raw : String(raw).split(",");
-  return [
-    ...new Set(
-      list
-        .map((c) => String(c || "").trim().toUpperCase())
-        .filter(Boolean),
-    ),
-  ];
-}
-
 /**
  * Backward compatible: no items → wrap flat body as 1 item.
  * Multi: voucherCodes cấp đơn (gộp toàn bộ sân) — 1 mã/loại;
  * được stack sân (+ đồ uống) + tài khoản; hoá đơn đứng một mình.
  */
 function normalizeItems(body) {
+  const voucherCodes = voucherStock.parseCodes(body.voucherCodes || body.voucherCode);
   if (Array.isArray(body.items) && body.items.length) {
     if (body.items.length > 20) {
       throw httpError(400, "Tối đa 20 sân trong một đơn");
     }
-    return {
-      items: body.items,
-      voucherCodes: normalizeVoucherList(body.voucherCodes || body.voucherCode),
-      multi: true,
-    };
+    return { items: body.items, voucherCodes, multi: true };
   }
   return {
     items: [
@@ -145,16 +129,13 @@ function normalizeItems(body) {
         voucherCodes: body.voucherCodes,
       },
     ],
-    voucherCodes: normalizeVoucherList(body.voucherCodes || body.voucherCode),
+    voucherCodes,
     multi: false,
   };
 }
 
 async function resolveItemCore(item) {
-  const pair = await facilityService.getVenueAndCourt(
-    item.facilityId,
-    item.courtId,
-  );
+  const pair = await facilityService.getVenueAndCourt(item.facilityId, item.courtId);
   if (!pair) throw httpError(404, "Không tìm thấy cơ sở hoặc sân");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date || "")) {
     throw httpError(400, "Ngày không hợp lệ");
@@ -164,7 +145,7 @@ async function resolveItemCore(item) {
   }
 
   const hours = hoursOf(item);
-  const startMin = toMinutes(String(item.time).slice(0, 5));
+  const startMin = slotService.toMinutes(String(item.time).slice(0, 5));
   const [allSlots, drinkSnap] = await Promise.all([
     slotService.buildSlots(pair.venue, pair.court._id, item.date),
     drinkService.snapshotDrinks(pair.venue._id, item.drinks),
@@ -172,28 +153,23 @@ async function resolveItemCore(item) {
   const slotByTime = new Map(allSlots.map((s) => [s.time, s]));
   const slots = [];
   for (let i = 0; i < hours; i += 1) {
-    const time = slotService.fromMinutes(startMin + i * 60);
-    const slot = slotByTime.get(time);
-    if (!slot)
-      throw httpError(400, "Khung giờ không tồn tại hoặc chưa có bảng giá");
-    if (!slot.available)
+    const slot = slotByTime.get(slotService.fromMinutes(startMin + i * 60));
+    if (!slot) throw httpError(400, "Khung giờ không tồn tại hoặc chưa có bảng giá");
+    if (!slot.available) {
       throw httpError(409, "Một trong các khung giờ đã được đặt hoặc đã qua");
+    }
     slots.push(slot);
   }
 
-  const courtPrice = slots.reduce((sum, slot) => sum + slot.price, 0);
-  const { drinks, drinkTotal } = drinkSnap;
-  const start = slots[0].time;
-  const end = slotService.fromMinutes(startMin + hours * 60);
   return {
     venue: pair.venue,
     court: pair.court,
     slots,
-    drinks,
-    drinkTotal,
-    courtPrice,
-    start,
-    end,
+    drinks: drinkSnap.drinks,
+    drinkTotal: drinkSnap.drinkTotal,
+    courtPrice: slots.reduce((sum, slot) => sum + slot.price, 0),
+    start: slots[0].time,
+    end: slotService.fromMinutes(startMin + hours * 60),
     hours,
     date: item.date,
   };
@@ -205,13 +181,10 @@ async function resolveMultiQuote(body, userId = null) {
   const seenSlots = new Set();
   const resolved = [];
   for (const raw of rawItems) {
-    const core = await resolveItemCore({
-      ...raw,
-      drinks: multi ? raw.drinks : raw.drinks,
-    });
+    const core = await resolveItemCore(raw);
+    const startMin = slotService.toMinutes(core.start);
     for (let i = 0; i < core.hours; i += 1) {
-      const t = slotService.fromMinutes(toMinutes(core.start) + i * 60);
-      const key = `${core.court._id}|${core.date}|${t}`;
+      const key = `${core.court._id}|${core.date}|${slotService.fromMinutes(startMin + i * 60)}`;
       if (seenSlots.has(key)) {
         throw httpError(400, "Không thể đặt trùng khung giờ cùng sân trong một đơn");
       }
@@ -236,8 +209,11 @@ async function resolveMultiQuote(body, userId = null) {
 
   const codes = multi
     ? voucherCodes
-    : normalizeVoucherList(
-        rawItems[0].voucherCodes || rawItems[0].voucherCode || body.voucherCodes || body.voucherCode,
+    : voucherStock.parseCodes(
+        rawItems[0].voucherCodes ||
+          rawItems[0].voucherCode ||
+          body.voucherCodes ||
+          body.voucherCode,
       );
 
   const price = await slotService.quotePrice({
@@ -288,23 +264,19 @@ async function resolveMultiQuote(body, userId = null) {
       voucherCode: price.voucherCode,
       voucherCodes: price.voucherCodes || [],
       voucherDiscounts: price.voucherDiscounts || [],
-      items: items.map((item) => ({
-        facilityId: String(item.facilityId),
-        facilityName: item.facilityName,
-        courtId: String(item.courtId),
-        courtName: item.courtName,
-        date: item.date,
-        time: item.time,
-        hours: item.hours,
-        courtPrice: item.courtPrice,
-        discount: item.discount,
-        drinks: mapDrinkLines(item.drinks),
-        drinkTotal: item.drinkTotal,
-        voucherCodes: item.voucherCodes,
-        voucherDiscounts: mapVoucherDiscounts(item.voucherDiscounts),
-      })),
+      items: items.map((item) => mapBookingItem(item)),
     },
   };
+}
+
+async function invalidateBookingFacilities(facilityIds) {
+  try {
+    const dash = require("../owner/dashboard.service");
+    const unique = [...new Set((facilityIds || []).map(String).filter(Boolean))];
+    await Promise.all(
+      unique.map((id) => dash.invalidateByFacilityId(id).catch(() => {})),
+    );
+  } catch (_) {}
 }
 
 async function quote(body, userId = null) {
@@ -358,7 +330,9 @@ async function create({ userId, body, ipAddr }) {
   let reservedCodes = [];
   const reserveVenueIds = [
     ...new Set(
-      [first.venue._id, ...items.map((item) => item.facilityId)].map(String).filter(Boolean),
+      [first.venue._id, ...items.map((item) => item.facilityId)]
+        .map(String)
+        .filter(Boolean),
     ),
   ];
   try {
@@ -414,14 +388,14 @@ async function create({ userId, body, ipAddr }) {
     throw error;
   }
 
-  // Đơn 0đ (voucher 100%): xác nhận luôn, không qua VNPay — tránh fail ngân hàng mà vẫn giữ voucher
+  // Đơn 0đ (voucher 100%): xác nhận luôn, không qua VNPay
   if (isFree) {
     try {
       await paymentService.recordFreeBooking(booking);
     } catch (error) {
       console.error("recordFreeBooking error:", error);
     }
-    await invalidateBookingFacilities(items);
+    await invalidateBookingFacilities(items.map((i) => i.facilityId));
     return { booking: publicBooking(booking), paymentUrl: null };
   }
 
@@ -446,20 +420,8 @@ async function create({ userId, body, ipAddr }) {
     throw error;
   }
 
-  await invalidateBookingFacilities(items);
+  await invalidateBookingFacilities(items.map((i) => i.facilityId));
   return { booking: publicBooking(booking), paymentUrl };
-}
-
-async function invalidateBookingFacilities(items) {
-  try {
-    const dash = require("../owner/dashboard.service");
-    const facilityIds = [
-      ...new Set((items || []).map((i) => String(i.facilityId))),
-    ];
-    await Promise.all(
-      facilityIds.map((id) => dash.invalidateByFacilityId(id).catch(() => {})),
-    );
-  } catch (_) {}
 }
 
 async function retryPayment({ userId, code, ipAddr }) {
@@ -488,6 +450,7 @@ async function list(userId, filter = "all") {
   })
     .sort({ createdAt: -1 })
     .lean();
+
   const counts = {
     all: all.length,
     pendingPayment: 0,
@@ -495,13 +458,8 @@ async function list(userId, filter = "all") {
     completed: all.filter((b) => b.status === "completed").length,
     cancelled: all.filter((b) => b.status === "cancelled").length,
   };
-  const bookings =
-    filter === "all" ? all : all.filter((b) => b.status === filter);
-  return {
-    filter,
-    counts,
-    bookings: bookings.map((b) => publicBooking(b)),
-  };
+  const bookings = filter === "all" ? all : all.filter((b) => b.status === filter);
+  return { filter, counts, bookings: bookings.map(publicBooking) };
 }
 
 async function cancel(userId, code, ipAddr = "127.0.0.1") {
@@ -514,7 +472,6 @@ async function cancel(userId, code, ipAddr = "127.0.0.1") {
   if (!previous) throw httpError(400, "Không thể hủy đơn này");
 
   await drinkService.releaseDrinks(previous._id);
-  // Chỉ hoàn voucher khi chưa thanh toán thành công (đang giữ chỗ)
   if (previous.status === "pending_payment") {
     await voucherStock.releaseVouchers(previous._id);
   }
@@ -524,25 +481,20 @@ async function cancel(userId, code, ipAddr = "127.0.0.1") {
     ipAddr,
   });
 
-  try {
-    const dash = require("../owner/dashboard.service");
-    const facilityIds = new Set([String(previous.facilityId)]);
-    (previous.items || []).forEach((i) => facilityIds.add(String(i.facilityId)));
-    await Promise.all(
-      [...facilityIds].map((id) => dash.invalidateByFacilityId(id).catch(() => {})),
-    );
-  } catch (_) {}
+  await invalidateBookingFacilities([
+    previous.facilityId,
+    ...(previous.items || []).map((i) => i.facilityId),
+  ]);
 
-  const updated = {
-    ...previous,
-    status: "cancelled",
-    statusLabel: "ĐÃ HỦY",
-    refundAmount: refund.amount,
-    refundPercent: refund.percent,
-    refundStatus: refund.status,
-  };
   return {
-    booking: publicBooking(updated),
+    booking: publicBooking({
+      ...previous,
+      status: "cancelled",
+      statusLabel: "ĐÃ HỦY",
+      refundAmount: refund.amount,
+      refundPercent: refund.percent,
+      refundStatus: refund.status,
+    }),
     refund,
   };
 }

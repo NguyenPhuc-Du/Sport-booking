@@ -17,6 +17,47 @@ async function ownerIdOfFacility(facilityId) {
   return venue ? venue.owner_id : null;
 }
 
+function gatewaySourcePatch(source, raw) {
+  return source === "ipn"
+    ? { ipnReceivedAt: new Date(), rawIpn: raw || null }
+    : { rawCallback: raw || null };
+}
+
+async function invalidateFacility(facilityId) {
+  try {
+    const dash = require("../owner/dashboard.service");
+    await dash.invalidateByFacilityId(facilityId);
+  } catch (_) {}
+}
+
+async function notifyBookingPaid(booking, vnpTransactionNo, label = "") {
+  const user = booking.userId
+    ? await User.findById(booking.userId).select("fullName email").lean()
+    : null;
+  if (!user?.email) return;
+  try {
+    await mailService.sendBookingMail(user.email, {
+      code: booking.code,
+      customerName: user.fullName || booking.guestName || "Quý khách",
+      vnpTransactionNo,
+      facilityName: booking.facilityName,
+      courtName: booking.courtName,
+      date: booking.date,
+      time: booking.time,
+      courtPrice: booking.courtPrice,
+      discount: booking.discount,
+      subtotal: booking.subtotal,
+      voucherCode: booking.voucherCode,
+      drinks: booking.drinks,
+      drinkTotal: booking.drinkTotal,
+      amount: booking.amount,
+      items: booking.items || [],
+    });
+  } catch (error) {
+    console.error(`sendBookingMail${label} error:`, error);
+  }
+}
+
 async function createAttempt({ booking, ipAddr }) {
   const attempt = (Number(booking.paymentAttempts) || 0) + 1;
   const txnRef = attempt === 1 ? booking.code : `${booking.code}_R${attempt}`;
@@ -30,7 +71,6 @@ async function createAttempt({ booking, ipAddr }) {
     expireAt: booking.expiresAt,
   });
 
-  // Mark any older pending attempts for this booking as expired
   await PaymentTransaction.updateMany(
     { bookingId: booking._id, status: "pending" },
     { $set: { status: "expired" } },
@@ -66,18 +106,13 @@ async function createAttempt({ booking, ipAddr }) {
 async function findBookingByTxnRef(txnRef) {
   if (!txnRef) return { booking: null, tx: null };
   const tx = await PaymentTransaction.findOne({ txnRef });
-  if (tx) {
-    const booking = await Booking.findById(tx.bookingId);
-    return { booking, tx };
-  }
-  const booking = await Booking.findOne({ code: txnRef });
-  return { booking, tx: null };
+  if (tx) return { booking: await Booking.findById(tx.bookingId), tx };
+  return { booking: await Booking.findOne({ code: txnRef }), tx: null };
 }
 
 async function finalizePaidBooking({
   booking,
   tx,
-  txnRef,
   transactionNo,
   payDate,
   bankCode,
@@ -100,31 +135,27 @@ async function finalizePaidBooking({
   );
 
   if (tx) {
-    const updateTx = {
-      status: "succeeded",
-      vnpResponseCode: "00",
-      vnpTransactionNo: transactionNo || tx.vnpTransactionNo,
-      vnpPayDate: payDate || tx.vnpPayDate,
-      vnpBankCode: bankCode || tx.vnpBankCode,
-      paidAt: new Date(),
-    };
-    if (source === "ipn") {
-      updateTx.ipnReceivedAt = new Date();
-      updateTx.rawIpn = raw || null;
-    } else {
-      updateTx.rawCallback = raw || null;
-    }
-    await PaymentTransaction.updateOne({ _id: tx._id }, { $set: updateTx });
+    await PaymentTransaction.updateOne(
+      { _id: tx._id },
+      {
+        $set: {
+          status: "succeeded",
+          vnpResponseCode: "00",
+          vnpTransactionNo: transactionNo || tx.vnpTransactionNo,
+          vnpPayDate: payDate || tx.vnpPayDate,
+          vnpBankCode: bankCode || tx.vnpBankCode,
+          paidAt: new Date(),
+          ...gatewaySourcePatch(source, raw),
+        },
+      },
+    );
     await PaymentTransaction.updateMany(
       { bookingId: booking._id, _id: { $ne: tx._id }, status: "pending" },
       { $set: { status: "expired" } },
     );
   }
 
-  if (!updated) {
-    // Already transitioned earlier (idempotent)
-    return { alreadyPaid: true, booking };
-  }
+  if (!updated) return { alreadyPaid: true, booking };
 
   // Backward compat: only increment voucher used_count if not atomically reserved on create
   if (updated.voucherCode && !updated.voucherReserved) {
@@ -143,38 +174,8 @@ async function finalizePaidBooking({
     console.error("ledger.recordPaidBooking error:", error);
   }
 
-  const user = updated.userId
-    ? await User.findById(updated.userId).select("fullName email").lean()
-    : null;
-  if (user?.email) {
-    try {
-      await mailService.sendBookingMail(user.email, {
-        code: updated.code,
-        customerName: user.fullName || updated.guestName || "Quý khách",
-        vnpTransactionNo: updated.vnpTransactionNo,
-        facilityName: updated.facilityName,
-        courtName: updated.courtName,
-        date: updated.date,
-        time: updated.time,
-        courtPrice: updated.courtPrice,
-        discount: updated.discount,
-        subtotal: updated.subtotal,
-        voucherCode: updated.voucherCode,
-        drinks: updated.drinks,
-        drinkTotal: updated.drinkTotal,
-        amount: updated.amount,
-        items: updated.items || [],
-      });
-    } catch (error) {
-      console.error("sendBookingMail error:", error);
-    }
-  }
-
-  try {
-    const dash = require("../owner/dashboard.service");
-    await dash.invalidateByFacilityId(updated.facilityId);
-  } catch (_) {}
-
+  await notifyBookingPaid(updated, updated.vnpTransactionNo);
+  await invalidateFacility(updated.facilityId);
   return { alreadyPaid: false, booking: updated };
 }
 
@@ -186,32 +187,7 @@ async function recordFreeBooking(booking) {
   } catch (error) {
     console.error("ledger.recordPaidBooking (free) error:", error);
   }
-  const user = booking.userId
-    ? await User.findById(booking.userId).select("fullName email").lean()
-    : null;
-  if (user?.email) {
-    try {
-      await mailService.sendBookingMail(user.email, {
-        code: booking.code,
-        customerName: user.fullName || booking.guestName || "Quý khách",
-        vnpTransactionNo: null,
-        facilityName: booking.facilityName,
-        courtName: booking.courtName,
-        date: booking.date,
-        time: booking.time,
-        courtPrice: booking.courtPrice,
-        discount: booking.discount,
-        subtotal: booking.subtotal,
-        voucherCode: booking.voucherCode,
-        drinks: booking.drinks,
-        drinkTotal: booking.drinkTotal,
-        amount: booking.amount,
-        items: booking.items || [],
-      });
-    } catch (error) {
-      console.error("sendBookingMail (free) error:", error);
-    }
-  }
+  await notifyBookingPaid(booking, null, " (free)");
   clearCache();
   return booking;
 }
@@ -238,13 +214,8 @@ async function recordLatePayment({
     refundAmount: amount,
     refundStatus: "pending",
     refundReason: "Thanh toán trễ sau khi đơn đã hết hạn giữ chỗ / bị hủy",
+    ...gatewaySourcePatch(source, raw),
   };
-  if (source === "ipn") {
-    patch.ipnReceivedAt = new Date();
-    patch.rawIpn = raw || null;
-  } else {
-    patch.rawCallback = raw || null;
-  }
 
   if (tx) {
     await PaymentTransaction.updateOne({ _id: tx._id }, { $set: patch });
@@ -266,19 +237,15 @@ async function recordLatePayment({
 
 async function markAttemptFailed({ booking, tx, responseCode, raw, source }) {
   if (tx) {
-    const patch = {
-      status: "failed",
-      vnpResponseCode: responseCode || "99",
-    };
-    if (source === "ipn") {
-      patch.ipnReceivedAt = new Date();
-      patch.rawIpn = raw || null;
-    } else {
-      patch.rawCallback = raw || null;
-    }
     await PaymentTransaction.updateOne(
       { _id: tx._id, status: "pending" },
-      { $set: patch },
+      {
+        $set: {
+          status: "failed",
+          vnpResponseCode: responseCode || "99",
+          ...gatewaySourcePatch(source, raw),
+        },
+      },
     );
   }
 
@@ -299,10 +266,7 @@ async function markAttemptFailed({ booking, tx, responseCode, raw, source }) {
     if (cancelled) {
       await drinkService.releaseDrinks(cancelled._id);
       await voucherStock.releaseVouchers(cancelled._id);
-      try {
-        const dash = require("../owner/dashboard.service");
-        await dash.invalidateByFacilityId(cancelled.facilityId);
-      } catch (_) {}
+      await invalidateFacility(cancelled.facilityId);
     }
   }
 }
@@ -333,12 +297,11 @@ async function processGatewayResult({
     };
   }
 
-  // Already paid previously (idempotent handling)
   if (booking.status === "upcoming" || booking.status === "completed") {
     if (tx && source === "ipn" && !tx.ipnReceivedAt) {
       await PaymentTransaction.updateOne(
         { _id: tx._id },
-        { $set: { ipnReceivedAt: new Date(), rawIpn: raw || null } },
+        { $set: gatewaySourcePatch("ipn", raw) },
       );
     }
     return {
@@ -348,7 +311,6 @@ async function processGatewayResult({
     };
   }
 
-  // Booking already cancelled (e.g. 15-min hold expired before payment finished)
   if (booking.status === "cancelled") {
     if (responseCode === "00") {
       await recordLatePayment({
@@ -370,12 +332,10 @@ async function processGatewayResult({
     };
   }
 
-  // Booking is pending_payment
   if (responseCode === "00") {
     await finalizePaidBooking({
       booking,
       tx,
-      txnRef,
       transactionNo,
       payDate,
       bankCode,
@@ -398,29 +358,11 @@ async function processGatewayResult({
 }
 
 async function handleReturn(verified) {
-  return processGatewayResult({
-    source: "return",
-    txnRef: verified.txnRef,
-    amount: verified.amount,
-    responseCode: verified.responseCode,
-    transactionNo: verified.transactionNo,
-    payDate: verified.payDate,
-    bankCode: verified.bankCode,
-    raw: verified.raw,
-  });
+  return processGatewayResult({ ...verified, source: "return" });
 }
 
 async function handleIpn(verified) {
-  const result = await processGatewayResult({
-    source: "ipn",
-    txnRef: verified.txnRef,
-    amount: verified.amount,
-    responseCode: verified.responseCode,
-    transactionNo: verified.transactionNo,
-    payDate: verified.payDate,
-    bankCode: verified.bankCode,
-    raw: verified.raw,
-  });
+  const result = await processGatewayResult({ ...verified, source: "ipn" });
   return result.ipn;
 }
 
@@ -443,7 +385,6 @@ async function reconcileBeforeExpire(booking) {
     await finalizePaidBooking({
       booking,
       tx,
-      txnRef,
       transactionNo: check.transactionNo,
       payDate: txDate,
       bankCode: null,
@@ -458,9 +399,15 @@ async function reconcileBeforeExpire(booking) {
 /**
  * Unified refund workflow for both user-initiated and owner-initiated cancellations.
  */
-async function processRefund({ booking, cancelledBy = "user", reason = "", ipAddr = "127.0.0.1" }) {
+async function processRefund({
+  booking,
+  cancelledBy = "user",
+  reason = "",
+  ipAddr = "127.0.0.1",
+}) {
   const policy = refundPolicy.calculateRefund(booking, cancelledBy);
   let refundStatus = policy.status;
+  const finalReason = reason || policy.reason;
 
   if (policy.eligible && policy.amount > 0) {
     const succeededTx = await PaymentTransaction.findOne({
@@ -468,7 +415,6 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
       status: "succeeded",
     }).sort({ createdAt: -1 });
 
-    // Try VNPay Refund API if configured
     if (succeededTx && vnpay.hasGatewayApi()) {
       const gw = await vnpay.requestRefund({
         txnRef: succeededTx.txnRef,
@@ -479,9 +425,7 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
         createBy: cancelledBy,
         ipAddr,
       });
-      if (!gw.skipped && gw.ok) {
-        refundStatus = "completed";
-      }
+      if (!gw.skipped && gw.ok) refundStatus = "completed";
     }
 
     if (succeededTx) {
@@ -492,7 +436,7 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
             status: refundStatus === "completed" ? "refunded" : "refund_pending",
             refundAmount: policy.amount,
             refundStatus: refundStatus === "completed" ? "succeeded" : "pending",
-            refundReason: reason || policy.reason,
+            refundReason: finalReason,
             refundedAt: refundStatus === "completed" ? new Date() : null,
           },
         },
@@ -502,13 +446,14 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
     try {
       await ledger.recordRefund(booking, {
         refundAmount: policy.amount,
-        reason: reason || policy.reason,
+        reason: finalReason,
       });
     } catch (error) {
       console.error("ledger.recordRefund error:", error);
     }
   }
 
+  const cancelledAt = new Date();
   await Booking.updateOne(
     { _id: booking._id },
     {
@@ -516,22 +461,17 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
         refundAmount: policy.amount,
         refundPercent: policy.percent,
         refundStatus,
-        cancelledAt: new Date(),
+        cancelledAt,
         cancelledBy,
-        cancelReason: reason || policy.reason,
+        cancelReason: finalReason,
       },
     },
   );
 
-  // Release voucher if booking was unpaid or refunded 100%
   if (booking.status === "pending_payment" || policy.percent === 100) {
     await voucherStock.releaseVouchers(booking._id);
   }
 
-  const cancelledAt = new Date();
-  const finalReason = reason || policy.reason;
-
-  // Notify customer by email whenever Owner cancels a booking, or when a paid booking is cancelled
   if (
     cancelledBy === "owner" ||
     policy.eligible ||
@@ -561,7 +501,9 @@ async function processRefund({ booking, cancelledBy = "user", reason = "", ipAdd
           facilityName: booking.facilityName,
           courtName: booking.courtName,
           date: booking.date,
-          time: booking.time || `${booking.timeStart || ""} - ${booking.timeEnd || ""}`.trim(),
+          time:
+            booking.time ||
+            `${booking.timeStart || ""} - ${booking.timeEnd || ""}`.trim(),
           amount: booking.amount,
           refundAmount: policy.amount,
           refundPercent: policy.percent,

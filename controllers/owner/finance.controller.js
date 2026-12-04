@@ -8,7 +8,7 @@ const systemConfig = require("../../config/system");
 const { VIETNAM_BANKS, findBank } = require("../../helpers/vietnam-banks");
 
 const PREFIX = systemConfig.prefixOwner;
-
+//của Phúc
 module.exports.payouts = async (req, res) => {
   const userId = res.locals.user.id;
   try {
@@ -84,6 +84,16 @@ module.exports.bankAccountPost = async (req, res) => {
   }
   res.redirect(`${PREFIX}/finance/bank-account`);
 };
+// hàm tôi viết
+function getErrorMessage(error, fallbackMsg, duplicateMsg) {
+  if (
+    error.code === 11000 ||
+    (error.message && error.message.includes("E11000"))
+  ) {
+    return duplicateMsg;
+  }
+  return error.message || fallbackMsg;
+}
 
 module.exports.index = async (req, res) => {
   const userId = res.locals.user.id;
@@ -110,8 +120,7 @@ module.exports.index = async (req, res) => {
 };
 
 module.exports.createCampaign = async (req, res) => {
-  const userId = res.locals.user.id;
-  const venues = await facilities.getAllVenueByOwnerId(userId);
+  const venues = await facilities.getAllVenueByOwnerId(res.locals.user.id);
   res.render("owner/pages/finance/campaign-create", {
     pageTitle: "Tạo chương trình",
     activeMenu: "finance",
@@ -125,11 +134,15 @@ module.exports.createCampaignPost = async (req, res) => {
     req.flash("success", "Tạo chương trình khuyến mãi thành công");
     res.redirect(`${PREFIX}/finance`);
   } catch (error) {
-    let msg = error.message || "Tạo chương trình khuyến mãi thất bại";
-    if (error.code === 11000 || (error.message && error.message.includes("E11000"))) {
-      msg = `Tên chương trình "${(req.body.name || "").trim()}" đã tồn tại trong hệ thống, vui lòng đặt tên khác!`;
-    }
-    req.flash("error", msg);
+    const name = (req.body.name || "").trim();
+    req.flash(
+      "error",
+      getErrorMessage(
+        error,
+        "Tạo chương trình khuyến mãi thất bại",
+        `Tên chương trình "${name}" đã tồn tại trong hệ thống, vui lòng đặt tên khác!`,
+      ),
+    );
     res.redirect(req.get("Referer") || `${PREFIX}/finance`);
   }
 };
@@ -166,11 +179,15 @@ module.exports.editCampaignPatch = async (req, res) => {
     req.flash("success", "Cập nhật chương trình khuyến mãi thành công");
     res.redirect(`${PREFIX}/finance`);
   } catch (error) {
-    let msg = error.message || "Cập nhật chương trình thất bại";
-    if (error.code === 11000 || (error.message && error.message.includes("E11000"))) {
-      msg = `Tên chương trình "${(req.body.name || "").trim()}" đã tồn tại trong hệ thống, vui lòng đặt tên khác!`;
-    }
-    req.flash("error", msg);
+    const name = (req.body.name || "").trim();
+    req.flash(
+      "error",
+      getErrorMessage(
+        error,
+        "Cập nhật chương trình thất bại",
+        `Tên chương trình "${name}" đã tồn tại trong hệ thống, vui lòng đặt tên khác!`,
+      ),
+    );
     res.redirect(req.get("Referer") || `${PREFIX}/finance`);
   }
 };
@@ -179,7 +196,10 @@ module.exports.deleteCampaign = async (req, res) => {
   try {
     const ok = await finance.deleteCampaign(req.params.id, res.locals.user.id);
     if (ok) {
-      req.flash("success", "Đã xoá chương trình khuyến mãi và các voucher liên quan");
+      req.flash(
+        "success",
+        "Đã xoá chương trình khuyến mãi và các voucher liên quan",
+      );
     } else {
       req.flash("error", "Không tìm thấy chương trình để xoá");
     }
@@ -231,8 +251,7 @@ module.exports.vouchersIndex = async (req, res) => {
 
 module.exports.create = async (req, res) => {
   const userId = res.locals.user.id;
-  const campaignId = req.params.id || req.query.campaign_id;
-  const campaign = await finance.findCampaignById(campaignId, userId);
+  const campaign = await finance.findCampaignById(req.params.id, userId);
   if (!campaign) {
     req.flash("error", "Vui lòng chọn chương trình trước khi tạo voucher");
     return res.redirect(`${PREFIX}/finance`);
@@ -248,25 +267,27 @@ module.exports.create = async (req, res) => {
 };
 
 module.exports.createPost = async (req, res) => {
-  const userId = res.locals.user.id;
   try {
-    const voucher = await finance.createVoucher(
-      { ...req.body, campaign_id: req.body.campaign_id },
-      userId,
-    );
+    const voucher = await finance.createVoucher(req.body, res.locals.user.id);
     req.flash(
       "success",
       voucher.apply_scope === "account"
         ? `Tạo voucher thành công. Mã tự động: ${voucher.code}`
         : "Tạo voucher thành công",
     );
-    res.redirect(`${PREFIX}/finance/campaigns/${req.body.campaign_id}/vouchers`);
+    res.redirect(
+      `${PREFIX}/finance/campaigns/${req.body.campaign_id}/vouchers`,
+    );
   } catch (error) {
-    let msg = error.message || "Tạo voucher thất bại";
-    if (error.code === 11000 || (error.message && error.message.includes("E11000"))) {
-      msg = `Mã khuyến mãi "${(req.body.code || "").trim().toUpperCase()}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`;
-    }
-    req.flash("error", msg);
+    const code = (req.body.code || "").trim().toUpperCase();
+    req.flash(
+      "error",
+      getErrorMessage(
+        error,
+        "Tạo voucher thất bại",
+        `Mã khuyến mãi "${code}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`,
+      ),
+    );
     res.redirect(req.get("Referer") || `${PREFIX}/finance`);
   }
 };
@@ -274,11 +295,10 @@ module.exports.createPost = async (req, res) => {
 module.exports.delete = async (req, res) => {
   try {
     const ok = await finance.deleteVoucher(req.params.id, res.locals.user.id);
-    if (ok) {
-      req.flash("success", "Xoá voucher thành công");
-    } else {
-      req.flash("error", "Không tìm thấy voucher để xoá");
-    }
+    req.flash(
+      ok ? "success" : "error",
+      ok ? "Xoá voucher thành công" : "Không tìm thấy voucher để xoá",
+    );
   } catch (error) {
     req.flash("error", error.message || "Xoá voucher thất bại");
   }
@@ -306,11 +326,10 @@ module.exports.edit = async (req, res) => {
 };
 
 module.exports.editPatch = async (req, res) => {
-  const userId = res.locals.user.id;
   try {
     const updated = await finance.updateOneVoucher(
       req.params.id,
-      userId,
+      res.locals.user.id,
       req.body,
     );
     if (!updated) {
@@ -318,15 +337,17 @@ module.exports.editPatch = async (req, res) => {
       return res.redirect(`${PREFIX}/finance`);
     }
     req.flash("success", "Cập nhật voucher thành công");
-    res.redirect(
-      `${PREFIX}/finance/campaigns/${updated.campaign_id}/vouchers`,
-    );
+    res.redirect(`${PREFIX}/finance/campaigns/${updated.campaign_id}/vouchers`);
   } catch (error) {
-    let msg = error.message || "Sửa đổi voucher thất bại";
-    if (error.code === 11000 || (error.message && error.message.includes("E11000"))) {
-      msg = `Mã khuyến mãi "${(req.body.code || "").trim().toUpperCase()}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`;
-    }
-    req.flash("error", msg);
+    const code = (req.body.code || "").trim().toUpperCase();
+    req.flash(
+      "error",
+      getErrorMessage(
+        error,
+        "Sửa đổi voucher thất bại",
+        `Mã khuyến mãi "${code}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`,
+      ),
+    );
     res.redirect(req.get("Referer") || `${PREFIX}/finance`);
   }
 };
