@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const User = require("../../models/user.model");
+const { userRepository: User } = require("../../repositories/user.repository");
 const { remember } = require("../../services/admin/admin-cache");
 
 // [LOGIC] Cookie chỉ tồn tại cho path /admin. Khu owner dùng cookie khác.

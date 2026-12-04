@@ -1,9 +1,11 @@
 const mongoose = require("mongoose");
-const User = require("../../models/user.model");
-const Booking = require("../../models/booking.model");
-const Ledger = require("../../models/ledger-entry.model");
-const Payout = require("../../models/payout.model");
-const PaymentTransaction = require("../../models/payment-transaction.model");
+const { userRepository: User } = require("../../repositories/user.repository");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const {
+  ledgerRepository: Ledger,
+  payoutRepository: Payout,
+  paymentTransactionRepository: PaymentTransaction,
+} = require("../../repositories/ledger.repository");
 const { ServiceError } = require("./auth.service");
 const ledger = require("./ledger.service");
 const rate = require("./rate.service");

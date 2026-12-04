@@ -1,6 +1,6 @@
 const tokenService = require("../../services/app/token.service");
 const authService = require("../../services/app/auth.service");
-const { toUser } = require("./user.mapper");
+const { toUserDto, toAuthSessionDto } = require("../../dtos/api/user.dto");
 
 function fail(res, status, message) {
   return res.status(status).json({ message });
@@ -15,7 +15,7 @@ function handle(res, error, fallback) {
 
 function issueSession(res, user, statusCode) {
   const token = tokenService.sign(user._id);
-  return res.status(statusCode).json({ token, user: toUser(user) });
+  return res.status(statusCode).json(toAuthSessionDto(token, user));
 }
 
 module.exports.register = async (req, res) => {
@@ -76,7 +76,7 @@ module.exports.login = async (req, res) => {
 
 module.exports.me = async (req, res) => {
   try {
-    return res.json({ user: toUser(await authService.me(req.auth.userId)) });
+    return res.json({ user: toUserDto(await authService.me(req.auth.userId)) });
   } catch (error) {
     return handle(res, error, "Không tải được tài khoản");
   }

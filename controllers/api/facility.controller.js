@@ -1,5 +1,10 @@
 const facilityService = require("../../services/app/facility.service");
 const slotService = require("../../services/app/slot.service");
+const {
+  toFacilityHomeDto,
+  toFacilityDetailDto,
+  toFacilitySlotsDto,
+} = require("../../dtos/api/facility.dto");
 
 module.exports.home = async (req, res) => {
   try {
@@ -10,7 +15,7 @@ module.exports.home = async (req, res) => {
         q: req.query.q || "",
       }),
     ]);
-    res.json({ sports, facilities });
+    res.json(toFacilityHomeDto(sports, facilities));
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Không tải được danh sách sân" });
@@ -21,7 +26,7 @@ module.exports.detail = async (req, res) => {
   try {
     const facility = await facilityService.getDetail(req.params.id);
     if (!facility) return res.status(404).json({ message: "Không tìm thấy cơ sở" });
-    res.json({ facility });
+    res.json(toFacilityDetailDto(facility));
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Không tải được chi tiết sân" });
@@ -46,12 +51,7 @@ module.exports.slots = async (req, res) => {
     }
 
     const slots = await slotService.buildSlots(venue, court._id, date);
-    return res.json({
-      facilityId: String(venue._id),
-      courtId: String(court._id),
-      date,
-      slots,
-    });
+    return res.json(toFacilitySlotsDto(venue, court, date, slots));
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Không tải được giờ sân" });

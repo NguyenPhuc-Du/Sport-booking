@@ -1,8 +1,10 @@
 const { remember } = require("./admin-cache");
-const Role = require("../../models/role.model");
-const Permission = require("../../models/permission.model");
-const RolePermission = require("../../models/role-permission.model");
-const UserRole = require("../../models/user-role.model");
+const {
+  roleRepository: Role,
+  permissionRepository: Permission,
+  rolePermissionRepository: RolePermission,
+  userRoleRepository: UserRole,
+} = require("../../repositories/rbac.repository");
 
 /**
  * [DB] Ghép một vai trò với danh sách mã quyền.

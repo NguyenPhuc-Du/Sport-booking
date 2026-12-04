@@ -1,6 +1,5 @@
 const profileService = require("../../services/app/profile.service");
-const reviewService = require("../../services/app/review.service");
-const { toUser } = require("./user.mapper");
+const { toUserDto, toProfileResponseDto } = require("../../dtos/api/user.dto");
 
 function fail(res, error, fallback) {
   if (error.status) return res.status(error.status).json({ message: error.message });
@@ -10,25 +9,8 @@ function fail(res, error, fallback) {
 
 module.exports.index = async (req, res) => {
   try {
-    const [user, mine] = await Promise.all([
-      profileService.getProfile(req.auth.userId),
-      reviewService.listMine(req.auth.userId),
-    ]);
-    return res.json({
-      user: toUser(user),
-      notifications: [],
-      reviews: mine.map((r) => ({
-        id: r.id,
-        facility: r.facilityName,
-        facilityId: r.facilityId,
-        bookingCode: r.bookingCode,
-        rating: r.rating,
-        text: r.text,
-        createdAt: r.createdAt,
-        ownerReply: r.ownerReply || null,
-        ownerReplyAt: r.ownerReplyAt || null,
-      })),
-    });
+    const user = await profileService.getProfile(req.auth.userId);
+    return res.json(toProfileResponseDto(user, []));
   } catch (error) {
     return fail(res, error, "Không tải được hồ sơ");
   }
@@ -37,7 +19,7 @@ module.exports.index = async (req, res) => {
 module.exports.update = async (req, res) => {
   try {
     const user = await profileService.updateProfile(req.auth.userId, req.body);
-    return res.json({ user: toUser(user) });
+    return res.json({ user: toUserDto(user) });
   } catch (error) {
     return fail(res, error, "Cập nhật hồ sơ thất bại");
   }
@@ -46,7 +28,7 @@ module.exports.update = async (req, res) => {
 module.exports.avatar = async (req, res) => {
   try {
     const user = await profileService.updateAvatar(req.auth.userId, req.body.avatar);
-    return res.json({ user: toUser(user) });
+    return res.json({ user: toUserDto(user) });
   } catch (error) {
     return fail(res, error, "Cập nhật ảnh đại diện thất bại");
   }

@@ -1,12 +1,12 @@
-const Ledger = require("../../models/ledger-entry.model");
-const Booking = require("../../models/booking.model");
-const User = require("../../models/user.model");
+const { ledgerRepository } = require("./ledger.repository");
+const { bookingRepository } = require("./booking.repository");
+const { userRepository } = require("./user.repository");
+const { TZ } = require("./base.repository");
 
-const TZ = "Asia/Ho_Chi_Minh";
 const CASHFLOW_TYPES = ["payment", "refund", "withdrawal"];
 
 function aggregateByMonth(fromDate, toDate) {
-  return Ledger.aggregate([
+  return ledgerRepository.aggregate([
     {
       $match: {
         type: { $in: CASHFLOW_TYPES },
@@ -27,7 +27,7 @@ function aggregateByMonth(fromDate, toDate) {
 }
 
 function aggregateByUser(fromDate, toDate) {
-  return Ledger.aggregate([
+  return ledgerRepository.aggregate([
     { $match: { type: "payment", created_at: { $gte: fromDate, $lte: toDate } } },
     {
       $group: {
@@ -43,7 +43,7 @@ function aggregateByUser(fromDate, toDate) {
 }
 
 function aggregateByFacility(fromDate, toDate) {
-  return Booking.aggregate([
+  return bookingRepository.aggregate([
     {
       $match: {
         status: { $in: ["upcoming", "completed"] },
@@ -54,7 +54,7 @@ function aggregateByFacility(fromDate, toDate) {
       $group: {
         _id: {
           id: "$facilityId",
-          name: { $ifNull: ["$facilityName", "Chưa rõ sân"] },
+          ten: { $ifNull: ["$facilityName", "Chưa rõ sân"] },
           m: { $month: { date: "$createdAt", timezone: TZ } },
         },
         total: { $sum: "$amount" },
@@ -64,22 +64,23 @@ function aggregateByFacility(fromDate, toDate) {
 }
 
 function aggregateByRange(fromDate, toDate) {
-  return Ledger.aggregate([
+  return ledgerRepository.aggregate([
     {
       $match: {
         type: { $in: CASHFLOW_TYPES },
         created_at: { $gte: fromDate, $lte: toDate },
       },
     },
-    { $group: { _id: "$type", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    { $group: { _id: "$type", total: { $sum: "$amount" }, dem: { $sum: 1 } } },
   ]);
 }
 
 function findUsersByIds(ids) {
-  return User.find({ _id: { $in: ids } }).select("fullName email").lean();
+  return userRepository.find({ _id: { $in: ids } }).select("fullName email").lean();
 }
 
 module.exports = {
+  CASHFLOW_TYPES,
   aggregateByMonth,
   aggregateByUser,
   aggregateByFacility,

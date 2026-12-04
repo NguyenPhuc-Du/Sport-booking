@@ -1,26 +1,30 @@
-const path = require("path");
-const mongoose = require("mongoose");
-const ExcelJS = require("exceljs");
 const PDFDocument = require("pdfkit");
-const Booking = require("../../models/booking.model");
-const Sale = require("../../models/sale.model");
-const StockReceipt = require("../../models/stock-receipt.model");
-const User = require("../../models/user.model");
-const Voucher = require("../../models/finance.model");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
+const { saleRepository: Sale } = require("../../repositories/sale.repository");
+const { stockReceiptRepository: StockReceipt } = require("../../repositories/stock-receipt.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
+const { voucherRepository: Voucher } = require("../../repositories/finance.repository");
+const { toReportMoneyRowDto } = require("../../dtos/owner/report.dto");
 const facilityService = require("./facility.service");
 const cache = require("../../helpers/memory-cache");
-
-const PDF_FONT = path.join(__dirname, "../../public/fonts/NotoSans-Regular.ttf");
-const THEME = {
-  teal: "0F766E",
-  tealSoft: "ECFDF5",
-  ink: "0F172A",
-  muted: "64748B",
-  line: "E2E8F0",
-  soft: "F8FAFC",
-  white: "FFFFFF",
-  profit: "047857",
-};
+const { formatMoney, parseUtcDateInput: parseDateInput } = require("../../helpers/format");
+const { asObjectIds, facilityMatch } = require("../../helpers/query-filter");
+const {
+  ExcelJS,
+  EXCEL_THEME: THEME,
+  paintExcelHeader,
+  paintExcelMoney,
+  paintExcelStripe,
+  paintExcelTotal,
+  autoWidth,
+  writeExcelBanner,
+} = require("../../helpers/excel-export");
+const {
+  FONT: PDF_FONT,
+  pdfEnsureSpace,
+  pdfSectionTitle,
+  pdfTable,
+} = require("../../helpers/pdf-receipt");
 
 const VOUCHER_SCOPE_LABEL = {
   court: "Tiền sân",
@@ -31,42 +35,8 @@ const VOUCHER_SCOPE_LABEL = {
 const CACHE_TTL = 7 * 60 * 1000; // 7 phút
 const PAID_BOOKING = ["upcoming", "completed"];
 
-function asObjectIds(ids) {
-  return [...new Set((ids || []).map((id) => String(id || "")).filter((id) => mongoose.Types.ObjectId.isValid(id)))].map(
-    (id) => new mongoose.Types.ObjectId(id),
-  );
-}
-
-function facilityMatch(venueIds) {
-  const objectIds = asObjectIds(venueIds);
-  return { $in: [...objectIds, ...objectIds.map(String)] };
-}
-
-function formatMoney(amount) {
-  return `${Number(amount || 0).toLocaleString("vi-VN")}đ`;
-}
-
 function moneyRow(label, thu, chi) {
-  const revenue = Number(thu || 0);
-  const expense = Number(chi || 0);
-  const profit = revenue - expense;
-  return {
-    label,
-    thu: revenue,
-    chi: expense,
-    loi: profit,
-    thuText: formatMoney(revenue),
-    chiText: formatMoney(expense),
-    loiText: formatMoney(profit),
-  };
-}
-
-function parseDateInput(value, endOfDay = false) {
-  const raw = String(value || "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-  const [y, m, d] = raw.split("-").map(Number);
-  if (endOfDay) return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
-  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
+  return toReportMoneyRowDto(label, thu, chi);
 }
 
 function defaultRange() {
@@ -390,14 +360,14 @@ async function loadExpense(venueIds, filter) {
   const from = parseDateInput(filter.dateFrom, false);
   const to = parseDateInput(filter.dateTo, true);
   const find = {
-    venueId: { $in: venueIds },
+    venueId: { $in: asObjectIds(venueIds) },
     status: "received",
   };
   if (from && to) find.receivedAt = { $gte: from, $lte: to };
-  const rows = await StockReceipt.find(find).select("amount receivedAt").lean();
+  const agg = await StockReceipt.aggregateTotalAndCount(find, "amount");
   return {
-    total: rows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
-    receiptCount: rows.length,
+    total: agg.totalAmount,
+    receiptCount: agg.count,
   };
 }
 
@@ -656,19 +626,30 @@ function buildFocusedMatrix(filter, invoices, expenseTotal, receiptCount = 0) {
 }
 
 async function expensesByQuarter(venueIds, year) {
+  if (!venueIds.length) return { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: 0 };
   const from = new Date(Date.UTC(Number(year), 0, 1));
   const to = new Date(Date.UTC(Number(year), 11, 31, 23, 59, 59, 999));
-  const rows = await StockReceipt.find({
-    venueId: { $in: venueIds },
-    status: "received",
-    receivedAt: { $gte: from, $lte: to },
-  })
-    .select("amount receivedAt")
-    .lean();
-  const map = { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: rows.length };
+  const rows = await StockReceipt.aggregate([
+    {
+      $match: {
+        venueId: { $in: asObjectIds(venueIds) },
+        status: "received",
+        receivedAt: { $gte: from, $lte: to },
+      },
+    },
+    {
+      $group: {
+        _id: { $ceil: { $divide: [{ $month: { date: "$receivedAt", timezone: "UTC" } }, 3] } },
+        total: { $sum: { $ifNull: ["$amount", 0] } },
+        count: { $sum: 1 },
+      },
+    },
+  ]);
+  const map = { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: 0 };
   rows.forEach((row) => {
-    const d = new Date(row.receivedAt);
-    map[quarterOf(d)] += Number(row.amount || 0);
+    const q = Number(row._id);
+    if (q >= 1 && q <= 4) map[q] += Number(row.total || 0);
+    map.receiptCount += Number(row.count || 0);
   });
   return map;
 }
@@ -1095,89 +1076,6 @@ function amountRangeLabel(filter) {
   return `Đến ${formatMoney(filter.amountMax)}`;
 }
 
-function paintExcelHeader(row, cols) {
-  for (let i = 1; i <= cols; i += 1) {
-    const cell = row.getCell(i);
-    cell.font = { bold: true, color: { argb: `FF${THEME.white}` }, size: 11 };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${THEME.teal}` } };
-    cell.alignment = { vertical: "middle", horizontal: i === 1 ? "left" : "right" };
-    cell.border = {
-      top: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      bottom: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      left: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-      right: { style: "thin", color: { argb: `FF${THEME.teal}` } },
-    };
-  }
-  row.height = 22;
-}
-
-function paintExcelMoney(cell, value, { bold = false, profit = false } = {}) {
-  cell.value = Number(value || 0);
-  cell.numFmt = '#,##0"đ"';
-  cell.font = {
-    bold,
-    color: { argb: `FF${profit ? THEME.profit : THEME.ink}` },
-    size: 11,
-  };
-  cell.alignment = { horizontal: "right", vertical: "middle" };
-}
-
-function paintExcelStripe(row, cols, index) {
-  if (index % 2 !== 1) return;
-  for (let i = 1; i <= cols; i += 1) {
-    row.getCell(i).fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: `FF${THEME.soft}` },
-    };
-  }
-}
-
-function paintExcelTotal(row, cols) {
-  for (let i = 1; i <= cols; i += 1) {
-    const cell = row.getCell(i);
-    cell.font = { ...(cell.font || {}), bold: true, color: { argb: `FF${THEME.teal}` } };
-    cell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: `FF${THEME.tealSoft}` },
-    };
-  }
-}
-
-function autoWidth(sheet, widths) {
-  widths.forEach((w, i) => {
-    sheet.getColumn(i + 1).width = w;
-  });
-}
-
-function writeExcelBanner(sheet, title, metaRows, colCount) {
-  sheet.mergeCells(1, 1, 1, colCount);
-  const brand = sheet.getCell(1, 1);
-  brand.value = "SPORTZONE";
-  brand.font = { bold: true, size: 12, color: { argb: `FF${THEME.white}` } };
-  brand.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${THEME.teal}` } };
-  brand.alignment = { vertical: "middle", horizontal: "left" };
-  sheet.getRow(1).height = 24;
-
-  sheet.mergeCells(2, 1, 2, colCount);
-  const heading = sheet.getCell(2, 1);
-  heading.value = title;
-  heading.font = { bold: true, size: 16, color: { argb: `FF${THEME.ink}` } };
-  heading.alignment = { vertical: "middle", horizontal: "left" };
-  sheet.getRow(2).height = 28;
-
-  metaRows.forEach((pair, idx) => {
-    const r = 3 + idx;
-    sheet.getCell(r, 1).value = pair[0];
-    sheet.getCell(r, 1).font = { bold: true, color: { argb: `FF${THEME.muted}` }, size: 10 };
-    sheet.mergeCells(r, 2, r, colCount);
-    sheet.getCell(r, 2).value = pair[1];
-    sheet.getCell(r, 2).font = { color: { argb: `FF${THEME.ink}` }, size: 11 };
-  });
-  return 3 + metaRows.length;
-}
-
 function appendFinanceTable(sheet, startRow, title, headers, rows) {
   let rowIdx = startRow;
   sheet.mergeCells(rowIdx, 1, rowIdx, 4);
@@ -1476,89 +1374,6 @@ async function exportExcel(ownerId, query) {
     buffer: Buffer.from(buffer),
     contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   };
-}
-
-function pdfEnsureSpace(doc, need = 80) {
-  const bottom = doc.page.height - doc.page.margins.bottom;
-  if (doc.y + need <= bottom) return;
-  doc.addPage();
-  doc.y = doc.page.margins.top;
-}
-
-function pdfSectionTitle(doc, left, width, title) {
-  pdfEnsureSpace(doc, 36);
-  doc.fillColor(`#${THEME.teal}`).fontSize(12).text(title, left, doc.y, { width });
-  const y = doc.y + 4;
-  doc
-    .moveTo(left, y)
-    .lineTo(left + 48, y)
-    .lineWidth(2)
-    .strokeColor(`#${THEME.teal}`)
-    .stroke();
-  doc.y = y + 10;
-}
-
-function pdfTable(doc, left, width, headers, rows, aligns) {
-  const colW = headers.map((_, i) => {
-    if (headers.length === 2) return i === 0 ? width * 0.62 : width * 0.38;
-    if (headers.length === 3) return i === 0 ? width * 0.46 : width * 0.27;
-    if (headers.length === 6) return i === 0 ? width * 0.28 : width * 0.144;
-    return width / headers.length;
-  });
-
-  const drawHeader = () => {
-    const y = doc.y;
-    doc.roundedRect(left, y, width, 22, 4).fill(`#${THEME.teal}`);
-    doc.fillColor(`#${THEME.white}`).fontSize(9);
-    let x = left;
-    headers.forEach((h, i) => {
-      doc.text(h, x + 6, y + 6, {
-        width: colW[i] - 12,
-        align: aligns[i] || "left",
-        lineBreak: false,
-      });
-      x += colW[i];
-    });
-    doc.y = y + 22;
-  };
-
-  pdfEnsureSpace(doc, 48);
-  drawHeader();
-
-  rows.forEach((cells, index) => {
-    const heights = cells.map((c, i) =>
-      Math.max(18, doc.heightOfString(String(c ?? ""), { width: colW[i] - 12 }) + 8),
-    );
-    const h = Math.max(...heights, 22);
-    pdfEnsureSpace(doc, h + 4);
-    if (doc.y === doc.page.margins.top) drawHeader();
-
-    const y = doc.y;
-    const isTotal = index === rows.length - 1;
-    if (isTotal) doc.rect(left, y, width, h).fill(`#${THEME.tealSoft}`);
-    else if (index % 2 === 1) doc.rect(left, y, width, h).fill(`#${THEME.soft}`);
-
-    let x = left;
-    cells.forEach((c, i) => {
-      doc
-        .fillColor(isTotal ? `#${THEME.teal}` : `#${THEME.ink}`)
-        .fontSize(isTotal ? 10 : 9)
-        .text(String(c ?? ""), x + 6, y + 5, {
-          width: colW[i] - 12,
-          align: aligns[i] || "left",
-        });
-      x += colW[i];
-    });
-    doc.y = y + h;
-  });
-
-  doc
-    .moveTo(left, doc.y)
-    .lineTo(left + width, doc.y)
-    .lineWidth(0.6)
-    .strokeColor(`#${THEME.line}`)
-    .stroke();
-  doc.y += 14;
 }
 
 async function exportPdf(ownerId, query) {

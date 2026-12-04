@@ -1,8 +1,10 @@
-const Role = require("../../models/role.model");
-const Permission = require("../../models/permission.model");
-const RolePermission = require("../../models/role-permission.model");
-const UserRole = require("../../models/user-role.model");
-const User = require("../../models/user.model");
+const {
+  roleRepository: Role,
+  permissionRepository: Permission,
+  rolePermissionRepository: RolePermission,
+  userRoleRepository: UserRole,
+} = require("../../repositories/rbac.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
 const { ServiceError } = require("./auth.service");
 const {
   ADMIN_PERMISSION_CODES,

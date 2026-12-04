@@ -1,4 +1,5 @@
-const repo = require("./analytics-repo");
+const repo = require("../../repositories/analytics.repository");
+const { toCashflowRowDto } = require("../../dtos/admin/analytics.dto");
 const { remember, getCachedAt } = require("./admin-cache");
 const {
   isValidIsoDate,
@@ -125,15 +126,7 @@ function accumulateCashflow(bucket, type, amount) {
 }
 
 function buildCashflowRow(label, revenue, expense) {
-  return {
-    label,
-    revenue,
-    expense,
-    profit: revenue - expense,
-    revenueText: formatVnd(revenue),
-    expenseText: formatVnd(expense),
-    profitText: formatVnd(revenue - expense),
-  };
+  return toCashflowRowDto(label, revenue, expense);
 }
 
 function appendTotalRow(rows) {

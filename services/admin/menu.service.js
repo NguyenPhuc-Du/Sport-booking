@@ -1,4 +1,4 @@
-const MenuItem = require("../../models/menu-item.model");
+const { menuItemRepository: MenuItem } = require("../../repositories/rbac.repository");
 const { remember, SESSION_TTL_MS } = require("./admin-cache");
 
 /**

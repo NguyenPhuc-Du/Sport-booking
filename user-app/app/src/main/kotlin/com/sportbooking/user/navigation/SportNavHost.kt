@@ -52,7 +52,6 @@ import com.sportbooking.user.ui.components.defaultBottomNavTabs
 import com.sportbooking.user.ui.facility.FacilityDetailScreen
 import com.sportbooking.user.ui.home.HomeScreen
 import com.sportbooking.user.ui.payment.PaymentResultScreen
-import com.sportbooking.user.ui.profile.MyReviewsScreen
 import com.sportbooking.user.ui.profile.ProfileScreen
 import com.sportbooking.user.ui.session.SessionUiState
 import com.sportbooking.user.ui.session.SessionViewModel
@@ -248,20 +247,7 @@ private fun MainNavHost(
                 ProfileScreen(
                     onUserUpdated = onUserUpdated,
                     onLogout = onLogout,
-                    onOpenReviews = {
-                        if (isGuest) {
-                            loginGate = LoginGate(
-                                returnRoute = "my_reviews",
-                                messageRes = R.string.guest_login_required_profile,
-                            )
-                        } else {
-                            navController.navigateOnce("my_reviews")
-                        }
-                    },
                 )
-            }
-            composable("my_reviews") {
-                MyReviewsScreen(onBack = { navController.popOnce() })
             }
             composable("login") {
                 LoginScreen(
@@ -475,7 +461,7 @@ private fun NavHostController.restoreAfterLogin(pending: String?) {
                 ?.startsWith("checkout") == true
             if (!onCheckout) navigate(pending)
         }
-        pending in AUTH_REQUIRED_TABS || pending == "my_reviews" -> {
+        pending in AUTH_REQUIRED_TABS -> {
             navigate(pending) {
                 popUpTo(graph.findStartDestination().id) {
                     saveState = true

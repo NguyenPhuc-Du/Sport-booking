@@ -1,5 +1,5 @@
-const Sale = require("../../models/sale.model");
-const Drink = require("../../models/drink.model");
+const { saleRepository: Sale } = require("../../repositories/sale.repository");
+const { drinkRepository: Drink } = require("../../repositories/drink.repository");
 const drinkService = require("./drink.service");
 const {
   listUsableVouchers,
@@ -7,7 +7,7 @@ const {
   releaseVoucherUses,
 } = require("./walkin-voucher.service");
 const searchHelper = require("../../helpers/search");
-const { applyDateAndAmount, applyVenueScope, sumAmount } = require("../../helpers/query-filter");
+const { applyDateAndAmount, applyVenueScope } = require("../../helpers/query-filter");
 const { pickSort } = require("../../helpers/owner-advanced-filter");
 
 const SALE_SORT = {
@@ -129,4 +129,4 @@ module.exports.buildSaleFilter = (query, venueIds) => {
 };
 
 module.exports.listSales = (find, pagination, query) => listSalesDocs(find, pagination, query);
-module.exports.totalsForFilter = (find) => sumAmount(Sale, find, "soPhieu");
+module.exports.totalsForFilter = (find) => Sale.totalsForFilter(find, "soPhieu");

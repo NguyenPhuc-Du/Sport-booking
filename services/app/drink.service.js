@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
-const Drink = require("../../models/drink.model");
-const Booking = require("../../models/booking.model");
+const { drinkRepository: Drink } = require("../../repositories/drink.repository");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
 const { clearOwnerCache } = require("../../helpers/owner-cache");
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;

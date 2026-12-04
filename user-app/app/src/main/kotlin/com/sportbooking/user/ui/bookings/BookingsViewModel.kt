@@ -6,10 +6,8 @@ import com.sportbooking.domain.common.DomainResult
 import com.sportbooking.domain.model.Booking
 import com.sportbooking.domain.model.BookingCounts
 import com.sportbooking.domain.usecase.CancelBookingUseCase
-import com.sportbooking.domain.usecase.CreateReviewUseCase
 import com.sportbooking.domain.usecase.GetBookingsUseCase
 import com.sportbooking.domain.usecase.RetryPaymentUseCase
-import com.sportbooking.domain.usecase.UpdateReviewUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,7 +25,6 @@ data class BookingsUiState(
     val error: String? = null,
     val workingCode: String? = null,
     val payingCode: String? = null,
-    val reviewingCode: String? = null,
 )
 
 @HiltViewModel
@@ -35,8 +32,6 @@ class BookingsViewModel @Inject constructor(
     private val getBookings: GetBookingsUseCase,
     private val cancelBooking: CancelBookingUseCase,
     private val retryPaymentUseCase: RetryPaymentUseCase,
-    private val createReview: CreateReviewUseCase,
-    private val updateReview: UpdateReviewUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(BookingsUiState())
     val state = _state.asStateFlow()
@@ -83,26 +78,6 @@ class BookingsViewModel @Inject constructor(
         }
     }
 
-    fun submitReview(code: String, rating: Int, text: String) {
-        if (_state.value.reviewingCode != null) return
-        val booking = _state.value.bookings.firstOrNull { it.code == code } ?: return
-        val existing = booking.review
-        _state.update { it.copy(reviewingCode = code, error = null) }
-        viewModelScope.launch {
-            val result = if (existing != null) {
-                updateReview(existing.id, rating, text)
-            } else {
-                createReview(code, rating, text)
-            }
-            when (result) {
-                is DomainResult.Success -> load(_state.value.filter)
-                is DomainResult.Failure -> _state.update {
-                    it.copy(reviewingCode = null, error = result.message)
-                }
-            }
-        }
-    }
-
     private fun load(filter: String) {
         viewModelScope.launch {
             _state.update {
@@ -124,7 +99,6 @@ class BookingsViewModel @Inject constructor(
                         loading = false,
                         workingCode = null,
                         payingCode = null,
-                        reviewingCode = null,
                         counts = counts.copy(all = adjustedAll, pendingPayment = 0),
                         bookings = visibleBookings,
                     )
@@ -134,7 +108,6 @@ class BookingsViewModel @Inject constructor(
                         loading = false,
                         workingCode = null,
                         payingCode = null,
-                        reviewingCode = null,
                         error = result.message,
                     )
                 }

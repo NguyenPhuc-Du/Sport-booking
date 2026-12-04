@@ -9,7 +9,6 @@ function resolveActiveMenu(path) {
   if (path.startsWith("/bookings/list")) return "booking-list";
   if (path.startsWith("/bookings")) return "bookings";
   if (path.startsWith("/drinks")) return "drinks";
-  if (path.startsWith("/reviews")) return "reviews";
   if (path.startsWith("/profile")) return "profile";
   if (path.startsWith("/dashboard/reports")) return "reports";
   if (path.startsWith("/dashboard") || path === "/" || path === "") {

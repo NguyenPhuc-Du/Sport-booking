@@ -1,9 +1,8 @@
-const Booking = require("../../models/booking.model");
+const { bookingRepository: Booking } = require("../../repositories/booking.repository");
 const facilityService = require("./facility.service");
 const drinkService = require("./drink.service");
 const voucherStock = require("./voucher-stock.service");
 const slotService = require("./slot.service");
-const reviewService = require("./review.service");
 const paymentService = require("./payment.service");
 
 const HOLD_MS = 15 * 60 * 1000;
@@ -43,7 +42,7 @@ function mapVoucherDiscounts(list) {
   }));
 }
 
-function publicBooking(doc, review = null) {
+function publicBooking(doc) {
   const b = doc.toObject ? doc.toObject() : doc;
   const expiresMs = b.expiresAt ? new Date(b.expiresAt).getTime() : 0;
   const canRetryPayment =
@@ -94,9 +93,6 @@ function publicBooking(doc, review = null) {
     refundAmount: b.refundAmount || 0,
     refundPercent: b.refundPercent || 0,
     refundStatus: b.refundStatus || "none",
-    review: review
-      ? { id: review.id, rating: review.rating, text: review.text }
-      : null,
   };
 }
 
@@ -501,15 +497,10 @@ async function list(userId, filter = "all") {
   };
   const bookings =
     filter === "all" ? all : all.filter((b) => b.status === filter);
-  const reviewMap = await reviewService.mapByBookingCodes(
-    bookings.map((b) => b.code),
-  );
   return {
     filter,
     counts,
-    bookings: bookings.map((b) =>
-      publicBooking(b, reviewMap.get(b.code) || null),
-    ),
+    bookings: bookings.map((b) => publicBooking(b)),
   };
 }
 

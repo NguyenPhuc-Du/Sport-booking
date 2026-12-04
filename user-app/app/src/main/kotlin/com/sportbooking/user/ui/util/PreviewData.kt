@@ -10,7 +10,6 @@ import com.sportbooking.domain.model.DrinkLine
 import com.sportbooking.domain.model.FacilityDetail
 import com.sportbooking.domain.model.FacilitySummary
 import com.sportbooking.domain.model.PaymentMethod
-import com.sportbooking.domain.model.Review
 import com.sportbooking.domain.model.Sport
 import com.sportbooking.domain.model.TimeSlot
 import com.sportbooking.domain.model.User
@@ -258,58 +257,6 @@ object PreviewData {
             title = "Tặng bạn voucher giảm 30K",
             text = "Áp dụng cho mọi sân cầu lông trong tuần này. Nhập mã SPORT30K ngay!",
             date = "14/10/2026",
-        ),
-    )
-
-    val reviews = listOf(
-        Review(
-            id = "r1",
-            facility = "CLB Thể Thao Kỳ Hòa",
-            facilityId = "fac_1",
-            bookingCode = "SPZ1793326392540",
-            rating = 5,
-            text = "Sân thảm mới, đèn sáng không chói mắt, nhân viên nhiệt tình hỗ trợ nước uống và vợt tập.",
-            createdAt = "01/11/2026",
-            ownerReply = "Cảm ơn bạn đã ủng hộ CLB Thể Thao Kỳ Hòa! Rất mong được đón tiếp bạn ở các trận đấu tiếp theo.",
-            ownerReplyAt = "02/11/2026",
-        ),
-        Review(
-            id = "r2",
-            facility = "Sân Bóng Đá Chảo Lửa",
-            facilityId = "fac_2",
-            bookingCode = "SPZ1793326392811",
-            rating = 4,
-            text = "Mặt cỏ êm, thoát nước tốt ngay cả khi trời mưa.",
-            createdAt = "02/11/2026",
-            ownerReply = "Cảm ơn góp ý của bạn, bên mình đã nâng cấp thêm hệ thống đèn chiếu sáng cho sân 5B.",
-            ownerReplyAt = "03/11/2026",
-        ),
-        Review(
-            id = "r3",
-            facility = "Sân Tennis Quận 7",
-            facilityId = "fac_3",
-            bookingCode = "BK003",
-            rating = 3,
-            text = "Sân ổn nhưng phòng thay đồ hơi chật, cần cải thiện thêm.",
-            createdAt = "03/11/2026",
-        ),
-        Review(
-            id = "r4",
-            facility = "Pickleball City Sports",
-            facilityId = "fac_4",
-            bookingCode = "BK004",
-            rating = 5,
-            text = "Không gian rộng, đặt lịch nhanh, sẽ quay lại.",
-            createdAt = "04/11/2026",
-        ),
-        Review(
-            id = "r5",
-            facility = "Sân Cầu Lông Hòa Bình",
-            facilityId = "fac_5",
-            bookingCode = "BK005",
-            rating = 2,
-            text = "Đèn hơi tối ở góc sân, mặt sàn còn trơn khi đổ mồ hôi.",
-            createdAt = "05/11/2026",
         ),
     )
 }

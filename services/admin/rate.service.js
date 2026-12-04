@@ -1,9 +1,11 @@
 const mongoose = require("mongoose");
-const Setting = require("../../models/commission-setting.model");
-const Log = require("../../models/commission-setting-log.model");
-const User = require("../../models/user.model");
-const Venue = require("../../models/facilities.model");
-const Ledger = require("../../models/ledger-entry.model");
+const {
+  commissionSettingRepository: Setting,
+  commissionSettingLogRepository: Log,
+} = require("../../repositories/commission.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
+const { facilityRepository: Venue } = require("../../repositories/facility.repository");
+const { ledgerRepository: Ledger } = require("../../repositories/ledger.repository");
 const { clearCache, remember, SESSION_TTL_MS } = require("./admin-cache");
 const { percentLabel } = require("./present");
 const { paginateArray, attachPaginationLinks } = require("../../helpers/admin-pagination");

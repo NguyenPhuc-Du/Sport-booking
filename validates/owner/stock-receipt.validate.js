@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
-const Drink = require("../../models/drink.model");
-const Supplier = require("../../models/supplier.model");
-const StockReceipt = require("../../models/stock-receipt.model");
+const { drinkRepository: Drink } = require("../../repositories/drink.repository");
+const { supplierRepository: Supplier } = require("../../repositories/supplier.repository");
+const { stockReceiptRepository: StockReceipt } = require("../../repositories/stock-receipt.repository");
 const facilityService = require("../../services/owner/facility.service");
 const systemConfig = require("../../config/system");
 
@@ -131,15 +131,20 @@ module.exports.cancel = async (req, res, next) => {
     return receiptsBack(req, res);
   }
 
-  for (const item of receipt.items || []) {
-    const drink = await Drink.findOne({
-      _id: item.drinkId,
+  const receiptItems = receipt.items || [];
+  if (receiptItems.length) {
+    const drinkIds = [...new Set(receiptItems.map((item) => item.drinkId).filter(Boolean))];
+    const drinks = await Drink.find({
+      _id: { $in: drinkIds },
       venueId: { $in: venueIds },
-      stock: { $gte: item.qty },
-    }).select("_id").lean();
-    if (!drink) {
-      req.flash("error", `${item.name} không còn đủ tồn để hủy phiếu nhập`);
-      return receiptsBack(req, res);
+    }).select("_id stock").lean();
+    const stockById = new Map(drinks.map((d) => [String(d._id), Number(d.stock) || 0]));
+    for (const item of receiptItems) {
+      const currentStock = stockById.get(String(item.drinkId));
+      if (currentStock === undefined || currentStock < Number(item.qty || 0)) {
+        req.flash("error", `${item.name} không còn đủ tồn để hủy phiếu nhập`);
+        return receiptsBack(req, res);
+      }
     }
   }
 

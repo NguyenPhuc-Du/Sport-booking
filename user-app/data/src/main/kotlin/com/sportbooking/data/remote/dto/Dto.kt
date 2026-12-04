@@ -45,8 +45,8 @@ data class FacilitySummaryDto(
     val id: String,
     val name: String,
     val location: String,
-    val rating: Double,
-    val reviews: Int,
+    val rating: Double = 0.0,
+    val reviews: Int = 0,
     val badge: String?,
     val sports: List<String>,
     val sportIds: List<String>,
@@ -65,24 +65,14 @@ data class CourtDto(
     val capacity: String,
 )
 
-data class FacilityReviewDto(
-    val id: String,
-    val author: String,
-    val rating: Int,
-    val date: String,
-    val text: String,
-    val ownerReply: String? = null,
-    val ownerReplyDate: String? = null,
-)
-
 data class FacilityDetailDto(
     val id: String,
     val name: String,
     val location: String,
     val hours: String,
     val phone: String,
-    val rating: Double,
-    val reviews: Int,
+    val rating: Double = 0.0,
+    val reviews: Int = 0,
     val badge: String?,
     val description: String,
     val sports: List<String>,
@@ -90,7 +80,6 @@ data class FacilityDetailDto(
     val image: String,
     val images: List<String>,
     val courts: List<CourtDto>,
-    val reviewList: List<FacilityReviewDto>? = null,
 )
 
 data class FacilityEnvelope(
@@ -222,12 +211,6 @@ data class BookingQuoteDto(
     val items: List<BookingQuoteItemDto>? = null,
 )
 
-data class BookingReviewSummaryDto(
-    val id: String,
-    val rating: Int,
-    val text: String,
-)
-
 data class BookingItemDto(
     val facilityId: String? = null,
     val facilityName: String? = null,
@@ -264,7 +247,6 @@ data class BookingDto(
     val refundAmount: Long? = null,
     val refundPercent: Int? = null,
     val refundStatus: String? = null,
-    val review: BookingReviewSummaryDto? = null,
     val items: List<BookingItemDto>? = null,
 )
 
@@ -294,49 +276,9 @@ data class NotificationDto(
     val date: String,
 )
 
-data class ReviewDto(
-    val id: String? = null,
-    val facility: String,
-    val facilityId: String? = null,
-    val bookingCode: String? = null,
-    val rating: Int,
-    val text: String,
-    val createdAt: String? = null,
-    val ownerReply: String? = null,
-    val ownerReplyAt: String? = null,
-)
-
-data class UpsertReviewRequest(
-    val bookingCode: String? = null,
-    val rating: Int,
-    val text: String,
-)
-
-data class ReviewEnvelope(
-    val review: ReviewDetailDto,
-)
-
-data class ReviewDetailDto(
-    val id: String,
-    val bookingCode: String,
-    val facilityId: String,
-    val facilityName: String,
-    val rating: Int,
-    val text: String,
-    val createdAt: String? = null,
-    val author: String? = null,
-    val ownerReply: String? = null,
-    val ownerReplyAt: String? = null,
-)
-
-data class ReviewListDto(
-    val reviews: List<ReviewDetailDto>,
-)
-
 data class ProfileDto(
     val user: UserDto,
     val notifications: List<NotificationDto>,
-    val reviews: List<ReviewDto>,
 )
 
 data class MessageDto(

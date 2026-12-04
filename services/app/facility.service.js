@@ -1,11 +1,14 @@
 const mongoose = require("mongoose");
-const Venue = require("../../models/facilities.model");
-const Court = require("../../models/court.model");
-const CourtType = require("../../models/court-types.model");
-const Campaign = require("../../models/campaign.model");
-const Voucher = require("../../models/finance.model");
+const {
+  facilityRepository: Venue,
+  courtRepository: Court,
+  courtTypeRepository: CourtType,
+} = require("../../repositories/facility.repository");
+const {
+  campaignRepository: Campaign,
+  voucherRepository: Voucher,
+} = require("../../repositories/finance.repository");
 const drinkService = require("./drink.service");
-const reviewService = require("./review.service");
 const cache = require("../../helpers/memory-cache");
 
 const TTL = 60 * 1000;
@@ -65,7 +68,7 @@ async function loadHome({ sport = "all", q = "" } = {}) {
     .sort({ created_at: -1 })
     .lean();
   const venueIds = venues.map((v) => v._id);
-  const [courts, typeNames, stats] = await Promise.all([
+  const [courts, typeNames] = await Promise.all([
     venueIds.length
       ? Court.find({
           ...ACTIVE_COURT,
@@ -75,7 +78,6 @@ async function loadHome({ sport = "all", q = "" } = {}) {
           .lean()
       : [],
     courtTypeMap(),
-    reviewService.aggregatesForFacilities(venueIds),
   ]);
 
   const byVenue = new Map();
@@ -87,13 +89,10 @@ async function loadHome({ sport = "all", q = "" } = {}) {
 
   let facilities = venues.map((v) => {
     const { sports, sportIds } = sportsOf(byVenue.get(String(v._id)) || [], typeNames);
-    const agg = stats.get(String(v._id)) || { count: 0, avg: 0 };
     return {
       id: String(v._id),
       name: v.name,
       location: locationOf(v),
-      rating: agg.avg,
-      reviews: agg.count,
       badge: null,
       sports,
       sportIds,
@@ -116,22 +115,13 @@ async function loadDetail(id) {
   const v = await Venue.findOne({ _id: id, ...ACTIVE_VENUE }).lean();
   if (!v) return null;
 
-  const [courts, typeNames, reviewList] = await Promise.all([
+  const [courts, typeNames] = await Promise.all([
     Court.find({ ...ACTIVE_COURT, venue_id: v._id })
       .select("name surface capacity court_type_id")
       .lean(),
     courtTypeMap(),
-    reviewService.listForFacility(v._id),
   ]);
   const { sports, sportIds } = sportsOf(courts, typeNames);
-  const reviewCount = reviewList.length;
-  const ratingAvg = reviewCount
-    ? Math.round(
-        (reviewList.reduce((sum, r) => sum + Number(r.rating || 0), 0) /
-          reviewCount) *
-          10,
-      ) / 10
-    : 0;
 
   return {
     id: String(v._id),
@@ -139,8 +129,6 @@ async function loadDetail(id) {
     location: locationOf(v),
     hours: hoursOf(v),
     phone: v.phone || "",
-    rating: ratingAvg,
-    reviews: reviewCount,
     badge: null,
     description: v.description || "",
     sports,
@@ -152,15 +140,6 @@ async function loadDetail(id) {
       name: c.name,
       surface: c.surface || "",
       capacity: c.capacity || "",
-    })),
-    reviewList: reviewList.map((r) => ({
-      id: r.id,
-      author: r.author,
-      rating: r.rating,
-      date: r.createdAt,
-      text: r.text,
-      ownerReply: r.ownerReply,
-      ownerReplyDate: r.ownerReplyAt,
     })),
   };
 }

@@ -1,6 +1,8 @@
-const Venues = require("../../models/facilities.model");
-const Courts = require("../../models/court.model");
-const CourtsType = require("../../models/court-types.model");
+const {
+  facilityRepository: Venues,
+  courtRepository: Courts,
+  courtTypeRepository: CourtsType,
+} = require("../../repositories/facility.repository");
 const cache = require("../../helpers/memory-cache");
 
 const TTL = 60 * 1000; //60 giây

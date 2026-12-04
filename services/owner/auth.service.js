@@ -1,6 +1,6 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const User = require("../../models/user.model");
+const { userRepository: User } = require("../../repositories/user.repository");
 
 module.exports.login = async (email, preloadedUser = null) => {
   const user =

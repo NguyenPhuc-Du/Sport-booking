@@ -1,6 +1,8 @@
 const { randomInt } = require("crypto");
-const Voucher = require("../../models/finance.model");
-const Campaign = require("../../models/campaign.model");
+const {
+  voucherRepository: Voucher,
+  campaignRepository: Campaign,
+} = require("../../repositories/finance.repository");
 const facilityService = require("./facility.service");
 const {
   formatShortDateTime: formatDate,
@@ -560,7 +562,7 @@ module.exports.createCampaign = async (body, ownerId) => {
 
   const start = new Date(body.start_date);
   const end = new Date(body.end_date);
-  const campaign = new Campaign({
+  const campaign = Campaign.build({
     owner_id: ownerId,
     venue_id: primaryVenueId,
     venue_ids: selectedVenueIds,
@@ -819,7 +821,7 @@ module.exports.createVoucher = async (body, ownerId) => {
     ? campaign.venue_id
     : selectedVenueIds[0];
 
-  const voucher = new Voucher({
+  const voucher = Voucher.build({
     campaign_id: campaign._id,
     code: cleanCode,
     name: cleanName,

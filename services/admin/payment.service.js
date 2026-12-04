@@ -1,6 +1,10 @@
 const mongoose = require("mongoose");
-const Ledger = require("../../models/ledger-entry.model");
-const User = require("../../models/user.model");
+const { ledgerRepository: Ledger } = require("../../repositories/ledger.repository");
+const { userRepository: User } = require("../../repositories/user.repository");
+const {
+  toPaymentChannelDto: resolvePaymentChannel,
+  normalizeChannelParam,
+} = require("../../dtos/admin/payment.dto");
 const { paginateModel, attachPaginationLinks } = require("../../helpers/admin-pagination");
 const { formatVnd, formatDateTime, formatIsoDate, shortenCode } = require("./present");
 const { parseBoundaryDate } = require("../../helpers/format");
@@ -40,17 +44,6 @@ function normalizeAdvancedQuery(query) {
   return adv;
 }
 
-function resolvePaymentChannel(effect) {
-  return Number(effect) > 0
-    ? { code: "platform", label: "Nền tảng" }
-    : { code: "cash", label: "Tiền mặt" };
-}
-
-function normalizeChannelParam(raw) {
-  if (raw === "cash" || raw === "tien-mat") return "cash";
-  if (raw === "platform" || raw === "nen-tang") return "platform";
-  return "";
-}
 
 function filterOf(query, userIds) {
   const filter = { type: "payment" };

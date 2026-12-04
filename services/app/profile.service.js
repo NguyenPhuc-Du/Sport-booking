@@ -1,4 +1,4 @@
-const User = require("../../models/user.model");
+const { userRepository: User } = require("../../repositories/user.repository");
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const PHONE_PATTERN = /^0\d{9}$/;
@@ -30,7 +30,9 @@ async function updateProfile(userId, body) {
   const existed = await User.findOne({
     _id: { $ne: user._id },
     $or: [{ email }, { phone }],
-  });
+  })
+    .select("_id email phone")
+    .lean();
   if (existed) {
     if (existed.email === email) throw httpError(409, "Email này đã được đăng ký");
     throw httpError(409, "Số điện thoại này đã được đăng ký");

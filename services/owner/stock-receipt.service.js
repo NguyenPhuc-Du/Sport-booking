@@ -1,10 +1,10 @@
-const StockReceipt = require("../../models/stock-receipt.model");
-const Drink = require("../../models/drink.model");
+const { stockReceiptRepository: StockReceipt } = require("../../repositories/stock-receipt.repository");
+const { drinkRepository: Drink } = require("../../repositories/drink.repository");
 const facilityService = require("./facility.service");
 const drinkService = require("./drink.service");
 const supplierService = require("./supplier.service");
 const searchHelper = require("../../helpers/search");
-const { applyDateAndAmount, applyVenueScope, sumAmount } = require("../../helpers/query-filter");
+const { applyDateAndAmount, applyVenueScope } = require("../../helpers/query-filter");
 const { pickSort } = require("../../helpers/owner-advanced-filter");
 
 const RECEIPT_SORT = {
@@ -111,7 +111,7 @@ module.exports.buildReceiptFilter = (query, venueIds) => {
 };
 
 module.exports.listReceipts = (find, pagination, query) => listReceiptDocs(find, pagination, query);
-module.exports.totalsForFilter = (find) => sumAmount(StockReceipt, find, "soPhieu");
+module.exports.totalsForFilter = (find) => StockReceipt.totalsForFilter(find, "soPhieu");
 
 module.exports.cancelReceipt = async (ownerId, receiptId) => {
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);
