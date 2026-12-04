@@ -2,6 +2,7 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const { userRepository: User, otpRepository: Otp } = require("../../repositories/user.repository");
 const mailService = require("./mail.service");
+const httpError = require("../../helpers/http-error");
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const PHONE_PATTERN = /^0\d{9}$/;
@@ -12,11 +13,6 @@ const PURPOSES = ["register", "reset_password"];
 const STAFF_ROLES = ["OWNER", "ADMIN", "SUPER_ADMIN"]; // dùng nhờ bên app
 const CUSTOMER = { role: { $nin: STAFF_ROLES }, deleted_at: null };
 
-function httpError(status, message) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
 
 function cleanEmail(body) {
   return (body.email || "").trim().toLowerCase();

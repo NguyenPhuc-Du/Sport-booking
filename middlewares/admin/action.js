@@ -1,4 +1,4 @@
-const asyncHandler = require("./async-handler");
+const asyncHandler = require("../../helpers/async-handler");
 const { ServiceError } = require("../../services/admin/auth.service");
 
 /**

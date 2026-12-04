@@ -80,7 +80,6 @@ function findUsersByIds(ids) {
 }
 
 module.exports = {
-  CASHFLOW_TYPES,
   aggregateByMonth,
   aggregateByUser,
   aggregateByFacility,

@@ -1,13 +1,9 @@
 const { userRepository: User } = require("../../repositories/user.repository");
+const httpError = require("../../helpers/http-error");
 
 const EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const PHONE_PATTERN = /^0\d{9}$/;
 
-function httpError(status, message) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
 
 async function getProfile(userId) {
   const user = await User.findById(userId);

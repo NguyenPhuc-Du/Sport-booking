@@ -1,4 +1,4 @@
-const asyncHandler = require("../../middlewares/admin/async-handler");
+const asyncHandler = require("../../helpers/async-handler");
 const { action } = require("../../middlewares/admin/action");
 const userService = require("../../services/admin/user.service");
 const roleService = require("../../services/admin/role.service");

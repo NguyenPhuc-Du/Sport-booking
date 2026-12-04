@@ -1,9 +1,5 @@
-/**
- * Owner advanced search — same operators as admin (%N% contains / starts / ends / eq…).
- * Kept under services/owner so owner list services do not depend on admin modules.
- */
-const { escapeRegex } = require("../../helpers/query-filter");
-const { parseBoundaryDate } = require("../../helpers/format");
+const { escapeRegex } = require("./query-filter");
+const { parseBoundaryDate } = require("./format");
 
 const ALLOWED_OPERATORS = [
   "eq",

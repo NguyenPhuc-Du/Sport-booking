@@ -1,4 +1,4 @@
-const { buildCondition, combineConditions } = require("../services/owner/advanced-search");
+const { buildCondition, combineConditions } = require("./advanced-search");
 
 function readAdvQuery(query = {}) {
   return {
@@ -50,7 +50,6 @@ function advFilterFields(query) {
 }
 
 module.exports = {
-  readAdvQuery,
   mergeAdvanced,
   pickSort,
   advFilterFields,

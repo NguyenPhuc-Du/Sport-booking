@@ -21,8 +21,6 @@ function getStatusLabel(code) {
 }
 
 module.exports = {
-  ROLE_LABELS,
-  STATUS_LABELS,
   getRoleLabel,
   getStatusLabel,
 };

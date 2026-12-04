@@ -25,7 +25,6 @@ function toProfileResponseDto(user, notifications = []) {
 }
 
 module.exports = {
-  toUser: toUserDto,
   toUserDto,
   toAuthSessionDto,
   toProfileResponseDto,

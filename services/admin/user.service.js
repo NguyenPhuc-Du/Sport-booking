@@ -14,7 +14,7 @@ const policy = require("./rbac-policy");
 const rbac = require("./rbac.service");
 const { facilityRepository: Venue } = require("../../repositories/facility.repository");
 const { bookingRepository: Booking } = require("../../repositories/booking.repository");
-const { buildCondition, combineConditions } = require("./advanced-search");
+const { buildCondition, combineConditions } = require("../../helpers/advanced-search");
 const { clearCache, remember, SESSION_TTL_MS } = require("./admin-cache");
 const { escapeRegex } = require("../../helpers/query-filter");
 

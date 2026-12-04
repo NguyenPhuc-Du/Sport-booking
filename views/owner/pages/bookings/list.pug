@@ -142,80 +142,22 @@ block script
   -
     const bookingsPayload = JSON.stringify(typeof bookings !== "undefined" ? bookings : []).replace(/</g, "\\u003c")
   script#bk-list-data(type="application/json")!= bookingsPayload
+  script(src="/admin/js/split-bill-panel.js?v=20261204a")
   script.
-    (function () {
-      const table = document.getElementById("bk-list-table");
-      const dataNode = document.getElementById("bk-list-data");
-      if (!table || !dataNode) return;
-
-      const bookings = JSON.parse(dataNode.textContent || "[]");
-      const rows = Array.from(table.querySelectorAll(".bk-row"));
-      const pdfBase = table.getAttribute("data-pdf-base") || "";
-      const BILL_ROWS = 8;
-      let openCode = null;
-
-      function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) node.className = className;
-        if (text != null) node.textContent = text;
-        return node;
-      }
-
-      function meta(parent, label, value) {
-        const row = el("div", "bk-meta-row");
-        row.append(el("span", null, label), el("strong", null, value || "—"));
-        parent.appendChild(row);
-      }
-
-      function clearBills() {
-        table.querySelectorAll(".bk-bill-slot").forEach((slot) => slot.replaceChildren());
-      }
-
-      function sizeBill() {
-        const row = table.querySelector(".bk-row");
-        const slot = table.querySelector(".bk-bill-slot");
-        const wrap = table.closest(".bk-day-wrap");
-        if (!row || !slot || !wrap) return;
-        const rowH = row.getBoundingClientRect().height;
-        const bodyH = table.tBodies[0].getBoundingClientRect().height;
-        const billH = rowH * BILL_ROWS;
-        slot.style.height = billH + "px";
-        const extra = Math.max(0, billH - bodyH);
-        wrap.style.paddingBottom = extra ? extra + "px" : "";
-      }
-
-      function resetBillSize() {
-        const slot = table.querySelector(".bk-bill-slot");
-        const wrap = table.closest(".bk-day-wrap");
-        if (slot) slot.style.height = "";
-        if (wrap) wrap.style.paddingBottom = "";
-      }
-
-      function closePanel() {
-        openCode = null;
-        table.classList.remove("is-open");
-        clearBills();
-        resetBillSize();
-      }
-
-      function renderLines(root, booking) {
-        const lines = Array.isArray(booking.lines) ? booking.lines : [];
-        if (!lines.length) return;
-        const box = el("div", "bk-side-lines");
-        lines.forEach((line) => {
-          const item = el("div", "bk-side-line");
-          const main = el("div");
-          main.append(
-            el("div", "bk-side-line-name", line.court || "Sân"),
-            el("div", "bk-side-line-meta", [line.venue, line.time, line.date].filter(Boolean).join(" · ") || "—")
-          );
-          item.append(main, el("strong", "bk-side-line-price", line.courtPrice || "—"));
-          box.appendChild(item);
-        });
-        root.appendChild(box);
-      }
-
-      function render(booking) {
+    window.initSplitBillPanel({
+      tableId: "bk-list-table",
+      dataId: "bk-list-data",
+      rowSelector: ".bk-row",
+      slotSelector: ".bk-bill-slot",
+      wrapSelector: ".bk-day-wrap",
+      detailCellSelector: ".bk-detail-cell",
+      metaRowClass: "bk-meta-row",
+      datasetKey: "code",
+      matchItem: function (item, code) { return item.code === code; },
+      renderItem: function (booking, ctx) {
+        const el = ctx.el;
+        const meta = ctx.meta;
+        const pdfBase = ctx.table.getAttribute("data-pdf-base") || "";
         const root = el("div", "bk-side-bill");
         const head = el("div", "bk-side-head");
         const total = el("div", "bk-side-total");
@@ -226,11 +168,26 @@ block script
         close.innerHTML = '<i class="bi bi-x-lg"></i>';
         close.addEventListener("click", function (event) {
           event.stopPropagation();
-          closePanel();
+          ctx.closePanel();
         });
         head.append(total, close);
         root.appendChild(head);
-        renderLines(root, booking);
+
+        const lines = Array.isArray(booking.lines) ? booking.lines : [];
+        if (lines.length) {
+          const box = el("div", "bk-side-lines");
+          lines.forEach(function (line) {
+            const item = el("div", "bk-side-line");
+            const main = el("div");
+            main.append(
+              el("div", "bk-side-line-name", line.court || "Sân"),
+              el("div", "bk-side-line-meta", [line.venue, line.time, line.date].filter(Boolean).join(" · ") || "—")
+            );
+            item.append(main, el("strong", "bk-side-line-price", line.courtPrice || "—"));
+            box.appendChild(item);
+          });
+          root.appendChild(box);
+        }
 
         meta(root, "Mã bill", booking.code);
         meta(root, "Thời gian", [booking.date, booking.time].filter(Boolean).join(" · "));
@@ -252,39 +209,4 @@ block script
         root.appendChild(pdf);
         return root;
       }
-
-      function openPanel(code) {
-        const booking = bookings.find((item) => item.code === code);
-        const slot = table.querySelector(".bk-bill-slot");
-        if (!booking || !slot) return;
-        openCode = code;
-        table.classList.add("is-open");
-        clearBills();
-        slot.appendChild(render(booking));
-        sizeBill();
-      }
-
-      rows.forEach((row) => {
-        row.addEventListener("click", function () {
-          if (openCode === row.dataset.code) closePanel();
-          else openPanel(row.dataset.code);
-        });
-        row.addEventListener("keydown", function (event) {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          if (openCode === row.dataset.code) closePanel();
-          else openPanel(row.dataset.code);
-        });
-      });
-
-      const detailCell = table.querySelector(".bk-detail-cell");
-      if (detailCell) {
-        detailCell.addEventListener("click", function (event) {
-          event.stopPropagation();
-        });
-      }
-
-      document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape") closePanel();
-      });
-    })();
+    });

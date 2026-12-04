@@ -1,3 +1,5 @@
+const { priceRuleRepository: PriceRule } = require("../../repositories/price-rule.repository");
+const cache = require("../../helpers/memory-cache");
 const {
   bookingLinesForDate,
   toBookingCustomerDto,
@@ -114,6 +116,41 @@ function walkInLimits(date) {
   };
 }
 
+const PRICE_TTL = 60 * 1000;
+
+function clockText(value, fallback) {
+  const match = String(value || "").trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return fallback;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return fallback;
+  return `${String(hour).padStart(2, "0")}:${match[2]}`;
+}
+
+function venueWindow(venue) {
+  return {
+    openTime: clockText(venue && venue.open_time, "06:00"),
+    closeTime: clockText(venue && venue.close_time, "22:00"),
+  };
+}
+
+function dayTypeOf(date) {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6 ? "weekend" : "weekday";
+}
+
+function loadRules(key, dayType, filter, fields) {
+  return cache.remember(key, PRICE_TTL, () =>
+    PriceRule.find({
+      ...filter,
+      status: "active",
+      dayType: { $in: [dayType, "all"] },
+    })
+      .select(fields)
+      .lean(),
+  );
+}
+
 function invalidateCaches(ownerId, clearAdmin = false) {
   try {
     require("./dashboard.service").invalidateOwnerDashboard(ownerId);
@@ -137,5 +174,9 @@ module.exports = {
   courtsOf,
   resolveDate,
   walkInLimits,
+  clockText,
+  venueWindow,
+  dayTypeOf,
+  loadRules,
   invalidateCaches,
 };
