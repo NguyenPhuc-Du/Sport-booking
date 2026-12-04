@@ -10,7 +10,6 @@ const {
   formatVnd,
 } = require("../../helpers/format");
 const { escapeRegex } = require("../../helpers/query-filter");
-const { mergeAdvanced, advFilterFields } = require("../../helpers/owner-advanced-filter");
 
 const SCOPE_LABEL = {
   court: "Tiền sân",
@@ -251,27 +250,6 @@ async function getOwnedCampaign(campaignId, ownerId) {
   });
 }
 
-const VOUCHER_ADV_TYPES = {
-  code: "chu",
-  name: "chu",
-  apply_scope: "chu",
-  used_count: "so",
-  quantity: "so",
-  discount_value: "so",
-  start_date: "ngay",
-  end_date: "ngay",
-  createdAt: "ngay",
-};
-
-const CAMPAIGN_ADV_TYPES = {
-  name: "chu",
-  description: "chu",
-  status: "chu",
-  start_date: "ngay",
-  end_date: "ngay",
-  createdAt: "ngay",
-};
-
 function buildVoucherFilter(query = {}) {
   const find = { deleted: false };
   const filter = {
@@ -280,7 +258,6 @@ function buildVoucherFilter(query = {}) {
     apply_scope: String(query.apply_scope || "").trim(),
     discount_type: String(query.discount_type || "").trim(),
     day_type: String(query.day_type || "").trim(),
-    ...advFilterFields(query),
   };
 
   if (filter.keyword) {
@@ -329,7 +306,7 @@ function buildVoucherFilter(query = {}) {
     filter.day_type = "";
   }
 
-  return { find: mergeAdvanced(find, query, VOUCHER_ADV_TYPES), filter };
+  return { find, filter };
 }
 
 module.exports.buildVoucherFilter = buildVoucherFilter;
@@ -341,7 +318,6 @@ function buildCampaignFilter(query = {}) {
     status: String(query.status || "").trim(),
     from_date: String(query.from_date || "").trim(),
     to_date: String(query.to_date || "").trim(),
-    ...advFilterFields(query),
   };
 
   const andConditions = [];
@@ -386,7 +362,7 @@ function buildCampaignFilter(query = {}) {
     find.$and = andConditions;
   }
 
-  return { find: mergeAdvanced(find, query, CAMPAIGN_ADV_TYPES), filter };
+  return { find, filter };
 }
 
 async function autoSyncExpiredStatus(ownerId) {
