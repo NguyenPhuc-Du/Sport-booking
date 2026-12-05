@@ -71,7 +71,7 @@ function aggregateByRange(fromDate, toDate) {
         created_at: { $gte: fromDate, $lte: toDate },
       },
     },
-    { $group: { _id: "$type", total: { $sum: "$amount" }, dem: { $sum: 1 } } },
+    { $group: { _id: "$type", total: { $sum: "$amount" }, count: { $sum: 1 } } },
   ]);
 }
 

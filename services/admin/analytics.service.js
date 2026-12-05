@@ -165,7 +165,7 @@ function summarizeRange(rows) {
   rows.forEach((row) => {
     if (row._id === "payment") {
       revenue += row.total;
-      count += row.count;
+      count += Number(row.count || 0);
     } else {
       expense += row.total;
     }
