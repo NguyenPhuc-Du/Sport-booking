@@ -372,7 +372,7 @@ block main
               tbody
                 each row in rows
                   - const isSelected = curRow && String(row.ownerId) === String(curRow.ownerId)
-                  tr(data-href=buildSelectUrl(row.ownerId) class=isSelected ? "is-selectedOwnerId" : "")
+                  tr(data-href=buildSelectUrl(row.ownerId) class=isSelected ? "is-chon" : "")
                     td(data-nhan="Chủ sân")
                       .hh-person
                         span.hh-avatar(aria-hidden="true")= getInitial(row.ownerName)

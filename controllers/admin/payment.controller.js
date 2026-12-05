@@ -25,7 +25,7 @@ const index = asyncHandler(async (req, res) => {
     l2: req.query.l2,
     refresh: req.query.refresh,
   });
-  let selectedId = String(req.query.selected || req.query.chon || "");
+  let selectedId = String(req.query.selected || req.query.selectedId || req.query.chon || "");
   if (!selectedId && data.items && data.items.length) {
     selectedId = String(data.items[0].id);
   }

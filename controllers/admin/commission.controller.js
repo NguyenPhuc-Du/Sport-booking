@@ -70,7 +70,7 @@ const index = asyncHandler(async (req, res) => {
     },
   );
   const filteredConfig = rateConfig ? rate.filterRateConfigTable(rateConfig, req.query) : null;
-  const selectedParam = String(req.query.selected || req.query.chon || "");
+  const selectedParam = String(req.query.selectedOwnerId || req.query.selected || req.query.chon || "");
   const selectedRow =
     pagination.items.find((item) => String(item.ownerId) === selectedParam) ||
     pagination.items[0] ||
