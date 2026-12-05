@@ -178,7 +178,7 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
   const campaignIds = await Campaign.find({
     deleted: false,
     status: "active",
-    $or: [{ venue_ids: facilityId }, { venue_id: facilityId }],
+    venue_ids: facilityId,
   }).distinct("_id");
   const [vouchers, drinks] = await Promise.all([
     Voucher.find({
@@ -187,7 +187,6 @@ async function listCheckoutOptions(facilityId, courtId = null, userId = null) {
       status: { $ne: "inactive" },
       $or: [
         { venue_ids: facilityId },
-        { venue_id: facilityId },
         ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
       ],
       start_date: { $lte: now },

@@ -29,10 +29,7 @@ function normalizeVenueIds(venueIds) {
 function withVenueScope(filter, venueIds) {
   const ids = normalizeVenueIds(venueIds);
   if (!ids.length) return filter;
-  return {
-    ...filter,
-    $or: [{ venue_ids: { $in: ids } }, { venue_id: { $in: ids } }],
-  };
+  return { ...filter, venue_ids: { $in: ids } };
 }
 
 async function restoreCodes(codes, userId = null, venueIds = null) {

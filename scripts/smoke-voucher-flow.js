@@ -38,11 +38,11 @@ function assert(cond, msg) {
 async function ensureTestVouchers(venueId, ownerId) {
   const now = new Date();
   const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-  let campaign = await Campaign.findOne({ venue_id: venueId }).lean();
+  let campaign = await Campaign.findOne({ venue_ids: venueId }).lean();
   if (!campaign) {
     campaign = await Campaign.create({
       name: "Smoke voucher campaign",
-      venue_id: venueId,
+      venue_ids: [venueId],
       owner_id: ownerId,
       status: "active",
       start_date: now,
@@ -85,7 +85,7 @@ async function ensureTestVouchers(venueId, ownerId) {
         $set: {
           campaign_id: campaign._id,
           owner_id: ownerId,
-          venue_id: venueId,
+          venue_ids: [venueId],
           name: spec.name,
           apply_scope: spec.apply_scope,
           day_type: "all",
@@ -268,7 +268,7 @@ async function main() {
       $set: {
         campaign_id: (await Voucher.findOne({ code: "SMOKECOURT" }).lean()).campaign_id,
         owner_id: ownerId,
-        venue_id: VENUE_ID,
+        venue_ids: [VENUE_ID],
         name: "Smoke court 2",
         apply_scope: "court",
         day_type: "all",

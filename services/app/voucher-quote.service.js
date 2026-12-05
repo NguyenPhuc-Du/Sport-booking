@@ -147,10 +147,7 @@ function createQuotePrice(toMinutes) {
       ? await Campaign.find({
           deleted: false,
           status: "active",
-          $or: [
-            { venue_ids: { $in: venueIds } },
-            { venue_id: { $in: venueIds } },
-          ],
+          venue_ids: { $in: venueIds },
         }).distinct("_id")
       : [];
 
@@ -165,7 +162,6 @@ function createQuotePrice(toMinutes) {
         ? {
             $or: [
               { venue_ids: { $in: venueIds } },
-              { venue_id: { $in: venueIds } },
               ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
             ],
           }

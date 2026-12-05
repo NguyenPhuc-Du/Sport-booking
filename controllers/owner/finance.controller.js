@@ -94,10 +94,10 @@ function getErrorMessage(error, fallbackMsg, duplicateMsg) {
   }
   return error.message || fallbackMsg;
 }
-
+//voucher
 module.exports.index = async (req, res) => {
   const userId = res.locals.user.id;
-  const { filter } = finance.buildCampaignFilter(req.query);
+  const { filter } = finance.buildCampaignFilter(req.query); //lọc
   const countCampaign = await finance.countCampaignByOwnerId(userId, req.query);
   const pagination = paginationHelper(
     { currentPage: 1, limitPage: 4 },

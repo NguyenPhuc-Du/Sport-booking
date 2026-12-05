@@ -51,12 +51,19 @@ block main
               placeholder="VD: Thảm, cỏ nhân tạo, gỗ..."
             )
           .fv-field
-            label.fv-label(for="courtCapacity") Sức chứa
+            label.fv-label(for="courtCapacity")
+              | Sức chứa
+              span.fv-req *
+            - const capMatch = String(courts.capacity || "").match(/\d+/)
             input#courtCapacity.fv-input(
-              type="text"
+              type="number"
               name="capacity"
-              value=courts.capacity
-              placeholder="VD: 4 người / đội"
+              min="1"
+              step="1"
+              inputmode="numeric"
+              value=(capMatch ? capMatch[0] : "")
+              required
+              placeholder="VD: 4"
             )
 
         .fv-field

@@ -8,17 +8,16 @@ const campaignSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    venue_id: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Venue",
+    venue_ids: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Venue",
+        },
+      ],
       required: true,
+      default: [],
     },
-    venue_ids: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Venue",
-      },
-    ],
     name: {
       type: String,
       required: true,
@@ -53,7 +52,6 @@ const campaignSchema = new mongoose.Schema(
 );
 
 campaignSchema.index({ owner_id: 1, deleted: 1, createdAt: -1 });
-campaignSchema.index({ venue_id: 1, deleted: 1 });
 campaignSchema.index({ venue_ids: 1, deleted: 1 });
 
 module.exports = mongoose.model("Campaign", campaignSchema, "campaigns");

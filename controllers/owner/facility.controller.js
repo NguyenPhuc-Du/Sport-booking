@@ -119,13 +119,18 @@ module.exports.editPost = async (req, res) => {
     image_urls,
   };
 
-  const ok = await facilities.updateOneCourts(req.params.id, body, userId);
-  if (!ok) {
-    req.flash("error", "Không tìm thấy sân con hoặc không có quyền sửa");
-    return res.redirect(`${PREFIX}/facilities`);
+  try {
+    const ok = await facilities.updateOneCourts(req.params.id, body, userId);
+    if (!ok) {
+      req.flash("error", "Không tìm thấy sân con hoặc không có quyền sửa");
+      return res.redirect(`${PREFIX}/facilities`);
+    }
+    req.flash("success", "Cập nhật sân con thành công");
+    res.redirect(`${PREFIX}/facilities`);
+  } catch (error) {
+    req.flash("error", error.message || "Cập nhật sân con thất bại");
+    res.redirect(req.get("Referer") || `${PREFIX}/facilities`);
   }
-  req.flash("success", "Cập nhật sân con thành công");
-  res.redirect(`${PREFIX}/facilities`);
 };
 
 module.exports.indexVenues = async (req, res) => {
@@ -213,15 +218,19 @@ module.exports.editVenues = async (req, res) => {
 };
 
 module.exports.editVenuesPost = async (req, res) => {
-  const ok = await facilities.updateOneVenues(
-    req.params.id,
-    req.body,
-    res.locals.user.id,
-  );
-  if (!ok) {
-    req.flash("error", "Không tìm thấy cơ sở hoặc không có quyền sửa");
-  } else {
-    req.flash("success", "Thay đổi dữ liệu cơ sở thành công");
+  try {
+    const ok = await facilities.updateOneVenues(
+      req.params.id,
+      req.body,
+      res.locals.user.id,
+    );
+    if (!ok) {
+      req.flash("error", "Không tìm thấy cơ sở hoặc không có quyền sửa");
+    } else {
+      req.flash("success", "Thay đổi dữ liệu cơ sở thành công");
+    }
+  } catch (error) {
+    req.flash("error", error.message || "Thay đổi dữ liệu cơ sở thất bại");
   }
   res.redirect(req.get("Referer") || `${PREFIX}/facilities/venues`);
 };
