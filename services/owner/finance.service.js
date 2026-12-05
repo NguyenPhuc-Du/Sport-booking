@@ -424,7 +424,7 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
     body.court_ids,
   );
 
-  const scope = parseScopeFields(body);
+  const scope = parseScopeFields(body); //dùng để check dữ lieu cũ
   // Không cho phép đổi loại voucher (apply_scope) khi chỉnh sửa
   if (existing) {
     scope.apply_scope = existing.apply_scope || "court";
@@ -441,8 +441,9 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
       .toUpperCase();
 
     const codeQuery = { code: cleanCode, owner_id: ownerId, deleted: false };
-    if (existing) codeQuery._id = { $ne: existing._id };
+    if (existing) codeQuery._id = { $ne: existing._id }; //trường hợp chỉnh sửa
     if (await Voucher.findOne(codeQuery)) {
+      //néu có
       throw badRequest(
         `Mã khuyến mãi "${cleanCode}" đã tồn tại trên tài khoản của bạn, vui lòng nhập mã khác!`,
       );

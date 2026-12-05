@@ -24,59 +24,8 @@ module.exports.getActiveVenuesByOwnerId = async (id) => {
     }).lean();
   });
 };
-function requireVenueHours(body = {}) {
-  const open_time = String(body.open_time || "").trim().slice(0, 5);
-  const close_time = String(body.close_time || "").trim().slice(0, 5);
-  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
-  if (!open_time || !hhmm.test(open_time)) {
-    const err = new Error("Vui lòng chọn giờ mở cửa hợp lệ");
-    err.status = 400;
-    throw err;
-  }
-  if (!close_time || !hhmm.test(close_time)) {
-    const err = new Error("Vui lòng chọn giờ đóng cửa hợp lệ");
-    err.status = 400;
-    throw err;
-  }
-  if (close_time <= open_time) {
-    const err = new Error("Giờ đóng cửa phải sau giờ mở cửa");
-    err.status = 400;
-    throw err;
-  }
-  return { open_time, close_time };
-}
-
-function requireVenueFields(body = {}) {
-  const name = String(body.name || "").trim();
-  const address = String(body.address || "").trim();
-  const city = String(body.city || "").trim();
-  const district = String(body.district || "").trim(); //xoá khảong trắng
-  if (!name) {
-    const err = new Error("Vui lòng nhập tên cơ sở");
-    err.status = 400;
-    throw err;
-  }
-  if (!address) {
-    const err = new Error("Vui lòng nhập địa chỉ cơ sở");
-    err.status = 400;
-    throw err;
-  }
-  if (!city) {
-    const err = new Error("Vui lòng chọn tỉnh / thành phố");
-    err.status = 400;
-    throw err;
-  }
-  if (!district) {
-    const err = new Error("Vui lòng chọn phường / xã");
-    err.status = 400;
-    throw err;
-  }
-  const { open_time, close_time } = requireVenueHours(body);
-  return { ...body, name, address, city, district, open_time, close_time };
-}
-
 module.exports.createVenue = async (body) => {
-  const venues = Venues.build(requireVenueFields(body)); //làm sạch dữ liệu
+  const venues = Venues.build(body);
   await venues.save();
   cache.clearCatalog();
 };
@@ -99,10 +48,9 @@ module.exports.findVenuesById = async (id, ownerId) => {
   return Venues.findOne(filter);
 };
 module.exports.updateOneVenues = async (id, body, ownerId) => {
-  const { open_time, close_time } = requireVenueHours(body);
   const filter = { _id: id, deleted: false };
   if (ownerId) filter.owner_id = ownerId;
-  const result = await Venues.updateOne(filter, { ...body, open_time, close_time });
+  const result = await Venues.updateOne(filter, body);
   if (result.matchedCount > 0) cache.clearCatalog();
   return result.matchedCount > 0;
 };
@@ -199,34 +147,17 @@ module.exports.getCourtDetailById = async (id, ownerId) => {
     )
     .lean();
 };
-function requireCourtCapacity(body = {}) {
-  const raw = String(body.capacity ?? "").trim();
-  if (!raw) {
-    const err = new Error("Vui lòng nhập sức chứa sân con");
-    err.status = 400;
-    throw err;
-  }
-  if (!/^\d+$/.test(raw) || Number(raw) < 1) {
-    const err = new Error("Sức chứa phải là số nguyên dương (không chứa chữ)");
-    err.status = 400;
-    throw err;
-  }
-  return String(Number(raw));
-}
-
 module.exports.updateOneCourts = async (id, body, ownerId) => {
-  const capacity = requireCourtCapacity(body);
   const filter = { _id: id, deleted: { $ne: true } }; // ne là not equal
   if (ownerId) {
     const venueIds = await venueIdsOf(ownerId); //lấy danh sách id cơ sở dc tạo bởi ng dùng
     filter.venue_id = { $in: venueIds };
   }
-  const result = await Courts.updateOne(filter, { ...body, capacity });
+  const result = await Courts.updateOne(filter, body);
   if (result.matchedCount > 0) cache.clearCatalog(); // nếu số lượng bản ghi >0( đã tìm được thì xoá cache cũ), matched count : số bản ghi khớp tìm thấy,modifile là thay đổi
   return result.matchedCount > 0; //trả vè true/false để biết thành công không
 };
 module.exports.createCourtsForOwner = async (body, ownerId) => {
-  const capacity = requireCourtCapacity(body);
   const venue = await Venues.findOne({
     _id: body.venue_id,
     owner_id: ownerId,
@@ -237,7 +168,7 @@ module.exports.createCourtsForOwner = async (body, ownerId) => {
     err.status = 400;
     throw err;
   }
-  const courts = Courts.build({ ...body, capacity });
+  const courts = Courts.build(body);
   await courts.save();
   cache.clearCatalog();
   return courts;

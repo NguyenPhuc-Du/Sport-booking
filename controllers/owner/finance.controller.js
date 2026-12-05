@@ -290,7 +290,7 @@ module.exports.createPost = async (req, res) => {
     );
     res.redirect(req.get("Referer") || `${PREFIX}/finance`);
   }
-};
+}; //hc xog
 
 module.exports.delete = async (req, res) => {
   try {

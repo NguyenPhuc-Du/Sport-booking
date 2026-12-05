@@ -15,7 +15,8 @@ const ALLOWED_OPERATORS = [
 ];
 
 function buildCondition(field, operator, value, fieldType) {
-  if (!fieldType || !ALLOWED_OPERATORS.includes(operator) || !value) return null;
+  if (!fieldType || !ALLOWED_OPERATORS.includes(operator) || !value)
+    return null;
   if (fieldType === "so" || fieldType === "number") {
     return compareNumber(field, operator, value);
   }
@@ -35,13 +36,15 @@ function combineConditions(first, second, logicOp) {
 }
 
 function compareString(field, operator, value) {
-  const escaped = escapeRegex(value);
+  const escaped = escapeRegex(value); //bién kí tự db thành vb
   if (operator === "contains") return { [field]: new RegExp(escaped, "i") };
   if (operator === "starts") return { [field]: new RegExp(`^${escaped}`, "i") };
   if (operator === "ends") return { [field]: new RegExp(`${escaped}$`, "i") };
   if (operator === "eq") return { [field]: new RegExp(`^${escaped}$`, "i") };
-  if (operator === "ncontains") return { [field]: { $not: new RegExp(escaped, "i") } };
-  if (operator === "ne") return { [field]: { $not: new RegExp(`^${escaped}$`, "i") } };
+  if (operator === "ncontains")
+    return { [field]: { $not: new RegExp(escaped, "i") } };
+  if (operator === "ne")
+    return { [field]: { $not: new RegExp(`^${escaped}$`, "i") } };
   const op = { gt: "$gt", gte: "$gte", lt: "$lt", lte: "$lte" }[operator];
   return op ? { [field]: { [op]: value } } : null;
 }
@@ -58,14 +61,16 @@ function compareNumber(field, operator, value) {
 }
 
 function compareDate(field, operator, value) {
-  const startOfDay = parseBoundaryDate(value, false);
+  const startOfDay = parseBoundaryDate(value, false); //format ngày giờ
   if (!startOfDay || Number.isNaN(startOfDay.getTime())) return null;
   const nextDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
   if (operator === "eq" || operator === "contains") {
     return { [field]: { $gte: startOfDay, $lt: nextDay } };
   }
   if (operator === "ne") {
-    return { $or: [{ [field]: { $lt: startOfDay } }, { [field]: { $gte: nextDay } }] };
+    return {
+      $or: [{ [field]: { $lt: startOfDay } }, { [field]: { $gte: nextDay } }],
+    };
   }
   if (operator === "gt") return { [field]: { $gte: nextDay } };
   if (operator === "gte") return { [field]: { $gte: startOfDay } };
