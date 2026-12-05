@@ -54,7 +54,7 @@ function aggregateByFacility(fromDate, toDate) {
       $group: {
         _id: {
           id: "$facilityId",
-          ten: { $ifNull: ["$facilityName", "Chưa rõ sân"] },
+          name: { $ifNull: ["$facilityName", "Chưa rõ sân"] },
           m: { $month: { date: "$createdAt", timezone: TZ } },
         },
         total: { $sum: "$amount" },

@@ -185,7 +185,7 @@ block main
                   - const chu = item.fullName ? item.fullName.trim().charAt(0).toUpperCase() : "?"
                   - const isSelected = String(item._id) === String(selectedId)
                   - const selectHref = buildFilterUrl({ selectedId: String(item._id) })
-                  tr(data-href=selectHref class=isSelected ? "is-selectedId" : "")
+                  tr(data-href=selectHref class=isSelected ? "is-chon" : "")
                     td.ad-check-col
                       input.ad-check(type="checkbox" value=item._id aria-label=`Chọn ${item.fullName}`)
                     td
@@ -349,7 +349,7 @@ block main
     form.ad-bulk#hang-loat(method="post" action=`${basePath}/hang-loat` data-confirm="Áp dụng thao tác cho các dòng đã chọn?")
       input(type="hidden" name="next" value=returnUrl)
       p Đã chọn
-        strong(data-so-selectedId) 0
+        strong(data-so-chon) 0
       if can("user:lock")
         button.ad-btn.is-ghost(type="submit" name="action" value="lock") Khóa
         button.ad-btn.is-ghost(type="submit" name="action" value="unlock") Mở khóa
@@ -468,7 +468,7 @@ block main
                   - const roleBadgeBg = item.roleCode === "SUPER_ADMIN" ? "#fef3c7" : (item.roleCode === "COMMISSION_ADMIN" ? "#e0f2fe" : (item.roleCode === "ACCOUNT_ADMIN" ? "#ede9fe" : "#ecfdf5"))
                   - const roleBadgeColor = item.roleCode === "SUPER_ADMIN" ? "#b45309" : (item.roleCode === "COMMISSION_ADMIN" ? "#0369a1" : (item.roleCode === "ACCOUNT_ADMIN" ? "#6d28d9" : "#047857"))
                   - const rowHref = adminUrl({ selectedId: String(item._id) })
-                  tr(data-href=rowHref class=String(item._id) === String(current._id) ? "is-selectedId" : "")
+                  tr(data-href=rowHref class=String(item._id) === String(current._id) ? "is-chon" : "")
                     td
                       .ad-person
                         span.ad-avatar(style=`background:${mauAdmin(item.fullName)};color:#fff;`)= chu
