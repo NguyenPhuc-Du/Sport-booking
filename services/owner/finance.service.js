@@ -15,11 +15,6 @@ const {
   advFilterFields,
 } = require("../../helpers/owner-advanced-filter");
 
-const SCOPE_LABEL = {
-  court: "Tiền sân",
-  order: "Hoá đơn",
-  account: "1 lần / tài khoản",
-};
 const DAY_LABEL = {
   all: "Mọi ngày",
   weekday: "T2–T6",
@@ -98,12 +93,7 @@ async function resolveOwnerVenueIds(ownerId, rawVenueIds) {
 
 async function resolveCampaignCourtIds(campaignVenueIds, rawCourtIds) {
   const venueIds = (campaignVenueIds || []).map(String).filter(Boolean);
-  if (!venueIds.length) throw badRequest("Chương trình chưa có cơ sở áp dụng");
-
   const requested = normalizeIdList(rawCourtIds);
-  if (!requested.length) {
-    throw badRequest("Vui lòng chọn ít nhất 1 sân con áp dụng voucher");
-  }
 
   const courts = await facilityService.getCourtsByVenueIds(venueIds);
   const allowed = new Map(
@@ -131,40 +121,21 @@ async function resolveCampaignCourtIds(campaignVenueIds, rawCourtIds) {
   };
 }
 
-function extractCourtMeta(item) {
-  const courtIds = [];
-  const courtNames = [];
-  (Array.isArray(item.court_ids) ? item.court_ids : []).forEach((court) => {
-    if (!court) return;
-    const idStr = String(court._id || court);
-    if (!courtIds.includes(idStr)) {
-      courtIds.push(idStr);
-      if (typeof court === "object" && court.name) courtNames.push(court.name);
+function extractRefMeta(list) {
+  const ids = [];
+  const names = [];
+  (Array.isArray(list) ? list : []).forEach((ref) => {
+    if (!ref) return;
+    const idStr = String(ref._id || ref);
+    if (!ids.includes(idStr)) {
+      ids.push(idStr);
+      if (typeof ref === "object" && ref.name) names.push(ref.name);
     }
   });
   return {
-    court_ids: courtIds,
-    court_names: courtNames,
-    court_names_label: courtNames.length ? courtNames.join(", ") : "—",
-  };
-}
-
-function extractVenueMeta(item) {
-  const rawVenues = Array.isArray(item.venue_ids) ? item.venue_ids : [];
-  const venueIds = [];
-  const venueNames = [];
-  rawVenues.forEach((v) => {
-    if (!v) return;
-    const idStr = String(v._id || v);
-    if (!venueIds.includes(idStr)) {
-      venueIds.push(idStr);
-      if (typeof v === "object" && v.name) venueNames.push(v.name);
-    }
-  });
-  return {
-    venue_ids: venueIds,
-    venue_names: venueNames,
-    venue_name: venueNames.length ? venueNames.join(", ") : "—",
+    ids,
+    names,
+    label: names.length ? names.join(", ") : "—",
   };
 }
 
@@ -178,7 +149,6 @@ function parseScopeFields(body) {
       : "all",
     time_start: (body.time_start || "").trim(),
     time_end: (body.time_end || "").trim(),
-    product_ids: [],
   };
 }
 
@@ -194,14 +164,14 @@ function mapCampaignDisplay(item, voucherCodes = null) {
     status_label = "tạm ngưng";
   }
 
-  const venueMeta = extractVenueMeta(item);
+  const venueMeta = extractRefMeta(item.venue_ids);
   const mapped = {
     ...item,
     status,
     status_label,
-    venue_ids: venueMeta.venue_ids,
-    venue_names: venueMeta.venue_names,
-    venue_name: venueMeta.venue_name,
+    venue_ids: venueMeta.ids,
+    venue_names: venueMeta.names,
+    venue_name: venueMeta.label,
     start_date_display: formatDate(item.start_date),
     end_date_display: formatDate(item.end_date),
     start_date_formatted: formatDateTimeLocal(item.start_date),
@@ -210,7 +180,6 @@ function mapCampaignDisplay(item, voucherCodes = null) {
   if (voucherCodes !== null) {
     mapped.voucher_count = voucherCodes.length;
     mapped.voucher_codes = voucherCodes;
-    mapped.voucher_names = voucherCodes;
   }
   return mapped;
 }
@@ -242,30 +211,25 @@ function mapVoucherDisplay(item) {
       : item.quantity > 0
         ? (item.used_count / item.quantity) * 100
         : 0;
-  item.start_date_display = formatDate(item.start_date);
-  item.end_date_display = formatDate(item.end_date);
   item.apply_scope = item.apply_scope || "court";
   item.day_type = item.day_type || "all";
-  item.scope_label = SCOPE_LABEL[item.apply_scope] || item.apply_scope;
   const dayPart = DAY_LABEL[item.day_type] || item.day_type;
   item.time_label =
     item.time_start && item.time_end
       ? `${dayPart} · ${item.time_start}-${item.time_end}`
       : dayPart;
-  item.product_ids = (item.product_ids || []).map(String);
-  item.redeemed_count = Array.isArray(item.redeemed_user_ids)
+  item.redeemed_count = Array.isArray(item.redeemed_user_ids) //đếm stk đã sd
     ? item.redeemed_user_ids.length
     : 0;
 
-  const venueMeta = extractVenueMeta(item);
-  item.venue_ids = venueMeta.venue_ids;
-  item.venue_names = venueMeta.venue_names;
-  item.venue_names_label = venueMeta.venue_name;
+  const venueMeta = extractRefMeta(item.venue_ids);
+  item.venue_ids = venueMeta.ids;
+  item.venue_names = venueMeta.names;
 
-  const courtMeta = extractCourtMeta(item);
-  item.court_ids = courtMeta.court_ids;
-  item.court_names = courtMeta.court_names;
-  item.court_names_label = courtMeta.court_names_label;
+  const courtMeta = extractRefMeta(item.court_ids);
+  item.court_ids = courtMeta.ids;
+  item.court_names = courtMeta.names;
+  item.court_names_label = courtMeta.label;
   return item;
 }
 
@@ -313,7 +277,7 @@ function buildVoucherFilter(query = {}) {
   if (filter.keyword) {
     find.code = new RegExp(escapeRegex(filter.keyword), "i");
   }
-
+  //lọc
   const now = new Date();
   if (filter.status === "active") {
     find.status = "active";
@@ -347,9 +311,7 @@ function buildVoucherFilter(query = {}) {
     filter.discount_type = "";
   }
 
-  if (filter.day_type === "all") {
-    find.day_type = { $in: ["all", null] };
-  } else if (["weekday", "weekend"].includes(filter.day_type)) {
+  if (["weekday", "weekend"].includes(filter.day_type)) {
     find.day_type = filter.day_type;
   } else {
     filter.day_type = "";
@@ -461,17 +423,11 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
     campaignVenueIds,
     body.court_ids,
   );
-  const selectedVenueIds = venueIdsFromCourts.length
-    ? venueIdsFromCourts
-    : campaignVenueIds;
 
   const scope = parseScopeFields(body);
   // Không cho phép đổi loại voucher (apply_scope) khi chỉnh sửa
   if (existing) {
-    scope.apply_scope =
-      existing.apply_scope === "drink"
-        ? "court"
-        : existing.apply_scope || "court";
+    scope.apply_scope = existing.apply_scope || "court";
   }
   let cleanCode;
   if (scope.apply_scope === "account") {
@@ -483,7 +439,6 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
     cleanCode = (body.code || (existing ? existing.code : ""))
       .trim()
       .toUpperCase();
-    if (!cleanCode) throw badRequest("Vui lòng nhập mã khuyến mãi (Code)");
 
     const codeQuery = { code: cleanCode, owner_id: ownerId, deleted: false };
     if (existing) codeQuery._id = { $ne: existing._id };
@@ -495,8 +450,6 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
   }
 
   const cleanName = (body.name || (existing ? existing.name : "")).trim();
-  if (!cleanName) throw badRequest("Vui lòng nhập tiêu đề voucher");
-
   const nameQuery = {
     campaign_id: campaign._id,
     name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, "i") },
@@ -510,20 +463,6 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
   }
 
   const discountVal = parseInt(body.discount_value, 10) || 0;
-  if (discountVal <= 0) throw badRequest("Giá trị giảm giá phải lớn hơn 0");
-  if (body.discount_type === "percent" && discountVal > 100) {
-    throw badRequest("Tỷ lệ giảm giá theo phần trăm không được vượt quá 100%");
-  }
-  if (
-    scope.time_start &&
-    scope.time_end &&
-    scope.time_end <= scope.time_start
-  ) {
-    throw badRequest(
-      "Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)",
-    );
-  }
-
   const maxDiscount =
     body.discount_type === "fixed" ? 0 : parseInt(body.max_discount, 10) || 0;
   const quantity =
@@ -537,7 +476,7 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
     code: cleanCode,
     name: cleanName,
     owner_id: ownerId,
-    venue_ids: selectedVenueIds,
+    venue_ids: venueIdsFromCourts,
     court_ids: courtIds,
     ...scope,
     discount_type: body.discount_type,
@@ -633,7 +572,10 @@ module.exports.updateCampaign = async (id, ownerId, body) => {
 
   const cleanName = (body.name || "").trim();
   // Cơ sở đã chọn lúc tạo là bất biến — tránh làm lệch sân con của voucher.
-  const lockedVenueIds = await resolveOwnerVenueIds(ownerId, campaign.venue_ids);
+  const lockedVenueIds = await resolveOwnerVenueIds(
+    ownerId,
+    campaign.venue_ids,
+  );
   await ensureUniqueCampaignName(ownerId, cleanName, lockedVenueIds, id);
 
   const start = new Date(body.start_date);
@@ -656,11 +598,11 @@ module.exports.updateCampaign = async (id, ownerId, body) => {
         status: { $ne: "inactive" },
         $expr: { $lt: ["$used_count", "$quantity"] },
       },
-      { $set: { ...voucherSet, status: "active" } },
+      { $set: { ...voucherSet, status: "active" } }, //cập nhật lại tt
     );
     await Voucher.updateMany(
       { campaign_id: campaign._id, deleted: false, status: "inactive" },
-      { $set: voucherSet },
+      { $set: voucherSet }, //chỉ cập nhật mấy thứ khác
     );
   } else {
     await Voucher.updateMany(
@@ -712,7 +654,6 @@ module.exports.getVouchersByCampaignId = async (
 
 module.exports.listCourtsForCampaign = async (campaign, ownerId) => {
   const venueIds = await resolveOwnerVenueIds(ownerId, campaign.venue_ids);
-  if (!venueIds.length) return [];
 
   const [venues, courts] = await Promise.all([
     facilityService.getAllVenueByOwnerId(ownerId),
