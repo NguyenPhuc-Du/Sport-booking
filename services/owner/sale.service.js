@@ -1,11 +1,6 @@
 const { saleRepository: Sale } = require("../../repositories/sale.repository");
 const { drinkRepository: Drink } = require("../../repositories/drink.repository");
 const drinkService = require("./drink.service");
-const {
-  listUsableVouchers,
-  consumeVoucherUses,
-  releaseVoucherUses,
-} = require("./walkin-voucher.service");
 const searchHelper = require("../../helpers/search");
 const { applyDateAndAmount, applyVenueScope } = require("../../helpers/query-filter");
 const { pickSort } = require("../../helpers/owner-advanced-filter");
@@ -27,13 +22,11 @@ function listSalesDocs(find, pagination, query = {}) {
 
 module.exports.getSaleCatalog = async (ownerId) => {
   const { venues, drinks } = await drinkService.listCachedDrinks(ownerId);
-  const vouchers = await listUsableVouchers(venues.map((venue) => venue._id));
-  return { venues, catalog: drinkService.toCatalog(drinks), vouchers };
+  return { venues, catalog: drinkService.toCatalog(drinks) };
 };
 
 module.exports.createWalkInSale = async (ownerId, body) => {
   const decremented = [];
-  let consumedVouchers = [];
   try {
     for (const item of body.items) {
       const updated = await Drink.findOneAndUpdate(
@@ -45,18 +38,6 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       decremented.push(item);
     }
 
-    const voucherCodes = String(body.voucherCode || "")
-      .split(",")
-      .map((code) => code.trim().toUpperCase())
-      .filter(Boolean);
-    if (voucherCodes.length) {
-      consumedVouchers = await consumeVoucherUses(
-        voucherCodes,
-        null,
-        body.venueId ? [body.venueId] : null,
-      );
-    }
-
     const sale = await Sale.create({
       code: `SLZ${Date.now()}`,
       venueId: body.venueId,
@@ -64,9 +45,9 @@ module.exports.createWalkInSale = async (ownerId, body) => {
       guestName: body.guestName,
       guestPhone: body.guestPhone,
       items: body.items,
-      subtotal: Number(body.subtotal) || Number(body.amount) || 0,
-      discount: Number(body.discount) || 0,
-      voucherCode: body.voucherCode || "",
+      subtotal: Number(body.amount) || 0,
+      discount: 0,
+      voucherCode: "",
       amount: body.amount,
       paymentMethod: body.paymentMethod,
       status: "paid",
@@ -93,12 +74,6 @@ module.exports.createWalkInSale = async (ownerId, body) => {
             update: { $inc: { stock: item.qty } },
           },
         })),
-      );
-    }
-    if (consumedVouchers.length) {
-      await releaseVoucherUses(
-        consumedVouchers,
-        body.venueId ? [body.venueId] : null,
       );
     }
     throw error;

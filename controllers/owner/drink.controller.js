@@ -123,14 +123,13 @@ module.exports.sales = async (req, res) => {
 
 //[GET] /owner/drinks/sales/create
 module.exports.createSale = async (req, res) => {
-    const { venues, catalog, vouchers } = await saleService.getSaleCatalog(res.locals.user.id);
+    const { venues, catalog } = await saleService.getSaleCatalog(res.locals.user.id);
 
     res.render("owner/pages/drinks/create-sale", {
         pageTitle: "Tạo phiếu bán",
         activeMenu: "drinks",
         venues,
         catalog,
-        vouchers,
     });
 };
 
@@ -138,13 +137,7 @@ module.exports.createSale = async (req, res) => {
 module.exports.createSalePost = async (req, res) => {
     try {
         const sale = await saleService.createWalkInSale(res.locals.user.id, req.body);
-        const saved = Number(sale.discount) || 0;
-        req.flash(
-            "success",
-            saved
-                ? `Đã tạo phiếu ${sale.code}, đã giảm ${saved.toLocaleString("vi-VN")}đ`
-                : `Đã tạo phiếu ${sale.code}`,
-        );
+        req.flash("success", `Đã tạo phiếu ${sale.code}`);
         return res.redirect(salesPath());
     } catch (error) {
         req.flash("error", error.message || "Tạo phiếu bán thất bại");
