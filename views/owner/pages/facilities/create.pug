@@ -61,11 +61,17 @@ block main
               placeholder="VD: Thảm, cỏ nhân tạo, gỗ..."
             )
           .fv-field
-            label.fv-label(for="courtCapacity") Sức chứa
+            label.fv-label(for="courtCapacity")
+              | Sức chứa
+              span.fv-req *
             input#courtCapacity.fv-input(
-              type="text"
+              type="number"
               name="capacity"
-              placeholder="VD: 4 người / đội"
+              min="1"
+              step="1"
+              inputmode="numeric"
+              required
+              placeholder="VD: 4"
             )
 
         .fv-field

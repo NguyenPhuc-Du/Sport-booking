@@ -35,24 +35,15 @@ async function listUsableVouchers(venueIds) {
   const campaigns = await Campaign.find({
     deleted: false,
     status: "active",
-    $or: [{ venue_ids: { $in: ids } }, { venue_id: { $in: ids } }],
+    venue_ids: { $in: ids },
   })
-    .select("_id venue_id venue_ids")
+    .select("_id venue_ids")
     .lean();
   const campaignIds = campaigns.map((c) => c._id);
   const campaignVenuesMap = new Map(
     campaigns.map((c) => [
       String(c._id),
-      [
-        ...new Set(
-          (Array.isArray(c.venue_ids) && c.venue_ids.length
-            ? c.venue_ids
-            : [c.venue_id]
-          )
-            .filter(Boolean)
-            .map(String),
-        ),
-      ],
+      [...new Set((c.venue_ids || []).filter(Boolean).map(String))],
     ]),
   );
   const rows = await Voucher.find({
@@ -60,7 +51,6 @@ async function listUsableVouchers(venueIds) {
     status: { $ne: "inactive" },
     $or: [
       { venue_ids: { $in: ids } },
-      { venue_id: { $in: ids } },
       ...(campaignIds.length ? [{ campaign_id: { $in: campaignIds } }] : []),
     ],
     start_date: { $lte: now },
@@ -68,7 +58,7 @@ async function listUsableVouchers(venueIds) {
     $expr: { $lt: ["$used_count", "$quantity"] },
   })
     .select(
-      "code name campaign_id venue_id venue_ids court_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount quantity used_count",
+      "code name campaign_id venue_ids court_ids apply_scope day_type time_start time_end product_ids discount_type discount_value max_discount min_order_amount quantity used_count",
     )
     .sort({ code: 1 })
     .lean();
@@ -80,12 +70,7 @@ async function listUsableVouchers(venueIds) {
       const fromCampaign = campaignVenuesMap.get(String(voucher.campaign_id)) || [];
       const vIds = [
         ...new Set(
-          [
-            ...fromCampaign,
-            ...(Array.isArray(voucher.venue_ids) && voucher.venue_ids.length
-              ? voucher.venue_ids
-              : [voucher.venue_id]),
-          ]
+          [...fromCampaign, ...(voucher.venue_ids || [])]
             .filter(Boolean)
             .map(String),
         ),
@@ -93,7 +78,7 @@ async function listUsableVouchers(venueIds) {
       return {
         code: voucher.code,
         name: voucher.name,
-        venueId: String(voucher.venue_id || vIds[0] || ""),
+        venueId: String(vIds[0] || ""),
         venueIds: vIds,
         courtIds: (voucher.court_ids || []).map(String),
         applyScope: voucher.apply_scope || "court",
@@ -175,10 +160,7 @@ async function pickBillVoucher(codes, slots) {
 function withVenueScope(filter, venueIds) {
   const ids = [...new Set((venueIds || []).map((id) => String(id || "").trim()).filter(Boolean))];
   if (!ids.length) return filter;
-  return {
-    ...filter,
-    $or: [{ venue_ids: { $in: ids } }, { venue_id: { $in: ids } }],
-  };
+  return { ...filter, venue_ids: { $in: ids } };
 }
 
 async function assertVoucherScopes(codes, allowed, message, venueIds = null) {

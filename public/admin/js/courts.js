@@ -158,3 +158,17 @@ if (wrap) {
   syncDrop();
 }
 //end preview many image
+
+// Chặn nhập chữ / ký tự không phải số ở ô Sức chứa
+const capacityInput = document.getElementById("courtCapacity");
+if (capacityInput) {
+  capacityInput.addEventListener("keydown", (e) => {
+    if (["e", "E", "+", "-", ".", ","].includes(e.key)) {
+      e.preventDefault();
+    }
+  });
+  capacityInput.addEventListener("input", () => {
+    const cleaned = capacityInput.value.replace(/\D+/g, "");
+    if (capacityInput.value !== cleaned) capacityInput.value = cleaned;
+  });
+}

@@ -25,17 +25,16 @@ const voucherSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    venue_id: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Venue",
+    venue_ids: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Venue",
+        },
+      ],
       required: true,
+      default: [],
     },
-    venue_ids: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Venue",
-      },
-    ],
     court_ids: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -139,7 +138,6 @@ const voucherSchema = new mongoose.Schema(
   },
 );
 
-voucherSchema.index({ venue_id: 1, status: 1, deleted: 1 });
 voucherSchema.index({ venue_ids: 1, status: 1, deleted: 1 });
 voucherSchema.index({ court_ids: 1, status: 1, deleted: 1 });
 voucherSchema.index({ owner_id: 1, deleted: 1 });

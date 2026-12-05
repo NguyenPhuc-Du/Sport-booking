@@ -11,7 +11,7 @@ function fail(req, res, message) {
 
 function validateCampaign(req, res, next, { requireVenues = true } = {}) {
   const { name, start_date, end_date } = req.body;
-  const venueIds = normalizeList(req.body.venue_ids || req.body.venue_id);
+  const venueIds = normalizeList(req.body.venue_ids);
 
   if (!name || !name.trim()) {
     return fail(req, res, "Vui lòng nhập tên chương trình khuyến mãi");

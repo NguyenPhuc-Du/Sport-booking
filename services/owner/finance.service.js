@@ -1,4 +1,4 @@
-const { randomInt } = require("crypto");
+const { randomInt } = require("crypto"); //tạo chuỗi ngẫu nhiên
 const {
   voucherRepository: Voucher,
   campaignRepository: Campaign,
@@ -59,16 +59,11 @@ function badRequest(message) {
 function normalizeIdList(raw) {
   if (!raw) return [];
   const list = Array.isArray(raw) ? raw : [raw];
-  return [...new Set(list.map((v) => String(v || "").trim()).filter(Boolean))];
-}
-
-function normalizeVenueIds(raw, fallbackVenueId) {
-  const cleaned = normalizeIdList(raw);
-  if (cleaned.length) return cleaned;
-  const fallback = fallbackVenueId
-    ? String(fallbackVenueId._id || fallbackVenueId).trim()
-    : "";
-  return fallback ? [fallback] : [];
+  return [
+    ...new Set(
+      list.map((v) => String((v && v._id) || v || "").trim()).filter(Boolean),
+    ),
+  ];
 }
 
 function randomAccountCode() {
@@ -90,18 +85,14 @@ async function generateAccountVoucherCode(ownerId, exceptId) {
   throw badRequest("Không tạo được mã voucher không trùng. Vui lòng thử lại.");
 }
 
-async function resolveOwnerVenueIds(ownerId, rawVenueIds, fallbackVenueId) {
+async function resolveOwnerVenueIds(ownerId, rawVenueIds) {
+  //kt quyền  sở hữu
   const ownedVenues = await facilityService.getAllVenueByOwnerId(ownerId);
   const ownedSet = new Set(ownedVenues.map((v) => String(v._id)));
-  const valid = normalizeVenueIds(rawVenueIds, fallbackVenueId).filter((id) =>
+  const valid = normalizeIdList(rawVenueIds).filter((id) =>
     ownedSet.has(String(id)),
   );
   if (valid.length) return valid;
-
-  const fallback = fallbackVenueId
-    ? String(fallbackVenueId._id || fallbackVenueId)
-    : "";
-  if (fallback && ownedSet.has(fallback)) return [fallback];
   throw badRequest("Vui lòng chọn ít nhất 1 cơ sở hợp lệ để áp dụng voucher");
 }
 
@@ -127,7 +118,9 @@ async function resolveCampaignCourtIds(campaignVenueIds, rawCourtIds) {
   );
   const valid = requested.filter((id) => allowed.has(id));
   if (!valid.length) {
-    throw badRequest("Sân con đã chọn không thuộc các cơ sở của chương trình này");
+    throw badRequest(
+      "Sân con đã chọn không thuộc các cơ sở của chương trình này",
+    );
   }
 
   return {
@@ -157,12 +150,7 @@ function extractCourtMeta(item) {
 }
 
 function extractVenueMeta(item) {
-  const rawVenues =
-    Array.isArray(item.venue_ids) && item.venue_ids.length
-      ? item.venue_ids
-      : item.venue_id
-        ? [item.venue_id]
-        : [];
+  const rawVenues = Array.isArray(item.venue_ids) ? item.venue_ids : [];
   const venueIds = [];
   const venueNames = [];
   rawVenues.forEach((v) => {
@@ -173,14 +161,6 @@ function extractVenueMeta(item) {
       if (typeof v === "object" && v.name) venueNames.push(v.name);
     }
   });
-  if (
-    !venueNames.length &&
-    item.venue_id &&
-    typeof item.venue_id === "object" &&
-    item.venue_id.name
-  ) {
-    venueNames.push(item.venue_id.name);
-  }
   return {
     venue_ids: venueIds,
     venue_names: venueNames,
@@ -297,12 +277,17 @@ async function getOwnedCampaign(campaignId, ownerId) {
   });
 }
 
-async function ensureUniqueCampaignName(ownerId, cleanName, venueIds, excludeId) {
+async function ensureUniqueCampaignName(
+  ownerId,
+  cleanName,
+  venueIds,
+  excludeId,
+) {
   const query = {
     owner_id: ownerId,
     name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, "i") },
     deleted: false,
-    $or: [{ venue_ids: { $in: venueIds } }, { venue_id: { $in: venueIds } }],
+    venue_ids: { $in: venueIds },
   };
   if (excludeId) query._id = { $ne: excludeId };
 
@@ -374,28 +359,29 @@ function buildVoucherFilter(query = {}) {
 }
 
 function buildCampaignFilter(query = {}) {
+  //lọc
   const find = { deleted: false };
   const filter = {
     keyword: String(query.keyword || "").trim(),
     status: String(query.status || "").trim(),
     from_date: String(query.from_date || "").trim(),
     to_date: String(query.to_date || "").trim(),
-    ...advFilterFields(query),
+    ...advFilterFields(query), //lọc nâng cao mấy cái khác
   };
 
   const andConditions = [];
   if (filter.keyword) {
-    andConditions.push({ name: new RegExp(escapeRegex(filter.keyword), "i") });
+    andConditions.push({ name: new RegExp(escapeRegex(filter.keyword), "i") }); //tìm gần đúng
   }
 
   const now = new Date();
   if (filter.status === "active") {
-    andConditions.push({ status: "active", end_date: { $gte: now } });
+    andConditions.push({ status: "active", end_date: { $gte: now } }); //gte(>=)
   } else if (filter.status === "inactive") {
     andConditions.push({ status: "inactive", end_date: { $gte: now } });
   } else if (filter.status === "expired") {
     andConditions.push({
-      $or: [{ status: "expired" }, { end_date: { $lt: now } }],
+      $or: [{ status: "expired" }, { end_date: { $lt: now } }], //<=
     });
   } else {
     filter.status = "";
@@ -403,13 +389,15 @@ function buildCampaignFilter(query = {}) {
 
   if (filter.from_date) {
     const fDate = new Date(filter.from_date);
-    if (!isNaN(fDate.getTime())) andConditions.push({ start_date: { $gte: fDate } });
+    if (!isNaN(fDate.getTime()))
+      andConditions.push({ start_date: { $gte: fDate } });
     else filter.from_date = "";
   }
 
   if (filter.to_date) {
     const tDate = new Date(filter.to_date);
-    if (!isNaN(tDate.getTime())) andConditions.push({ start_date: { $lte: tDate } });
+    if (!isNaN(tDate.getTime()))
+      andConditions.push({ start_date: { $lte: tDate } });
     else filter.to_date = "";
   }
 
@@ -468,7 +456,6 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
   const campaignVenueIds = await resolveOwnerVenueIds(
     ownerId,
     campaign.venue_ids,
-    campaign.venue_id,
   );
   const { courtIds, venueIdsFromCourts } = await resolveCampaignCourtIds(
     campaignVenueIds,
@@ -479,6 +466,13 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
     : campaignVenueIds;
 
   const scope = parseScopeFields(body);
+  // Không cho phép đổi loại voucher (apply_scope) khi chỉnh sửa
+  if (existing) {
+    scope.apply_scope =
+      existing.apply_scope === "drink"
+        ? "court"
+        : existing.apply_scope || "court";
+  }
   let cleanCode;
   if (scope.apply_scope === "account") {
     cleanCode =
@@ -486,7 +480,9 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
         ? String(existing.code).trim().toUpperCase()
         : await generateAccountVoucherCode(ownerId, existing?._id);
   } else {
-    cleanCode = (body.code || (existing ? existing.code : "")).trim().toUpperCase();
+    cleanCode = (body.code || (existing ? existing.code : ""))
+      .trim()
+      .toUpperCase();
     if (!cleanCode) throw badRequest("Vui lòng nhập mã khuyến mãi (Code)");
 
     const codeQuery = { code: cleanCode, owner_id: ownerId, deleted: false };
@@ -518,7 +514,11 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
   if (body.discount_type === "percent" && discountVal > 100) {
     throw badRequest("Tỷ lệ giảm giá theo phần trăm không được vượt quá 100%");
   }
-  if (scope.time_start && scope.time_end && scope.time_end <= scope.time_start) {
+  if (
+    scope.time_start &&
+    scope.time_end &&
+    scope.time_end <= scope.time_start
+  ) {
     throw badRequest(
       "Giờ kết thúc phải sau giờ bắt đầu (lưu ý chuẩn 24h: 12h đêm là 00:00, 1h sáng là 01:00)",
     );
@@ -533,15 +533,10 @@ async function prepareVoucherData(body, campaign, ownerId, existing = null) {
         : ACCOUNT_POOL
       : parseInt(body.quantity, 10) || 0;
 
-  const primaryVenueId = selectedVenueIds.includes(String(campaign.venue_id))
-    ? campaign.venue_id
-    : selectedVenueIds[0];
-
   return {
     code: cleanCode,
     name: cleanName,
     owner_id: ownerId,
-    venue_id: primaryVenueId,
     venue_ids: selectedVenueIds,
     court_ids: courtIds,
     ...scope,
@@ -565,11 +560,14 @@ module.exports.countCampaignByOwnerId = async (ownerId, query = {}) => {
   return Campaign.countDocuments(find);
 };
 
-module.exports.getCampaignsByOwnerId = async (ownerId, pagination, query = {}) => {
+module.exports.getCampaignsByOwnerId = async (
+  ownerId,
+  pagination,
+  query = {},
+) => {
   const { find } = buildCampaignFilter(query);
   find.owner_id = ownerId;
   let q = Campaign.find(find)
-    .populate("venue_id", "name")
     .populate("venue_ids", "name")
     .sort({ createdAt: -1 });
   if (pagination) q = q.skip(pagination.skipPage).limit(pagination.limitPage);
@@ -586,7 +584,9 @@ module.exports.getCampaignsByOwnerId = async (ownerId, pagination, query = {}) =
   const voucherCodesMap = {};
   voucherRows.forEach((row) => {
     const key = String(row.campaign_id);
-    const code = String(row.code || "").trim().toUpperCase();
+    const code = String(row.code || "")
+      .trim()
+      .toUpperCase();
     if (!code) return;
     if (!voucherCodesMap[key]) voucherCodesMap[key] = [];
     voucherCodesMap[key].push(code);
@@ -603,7 +603,6 @@ module.exports.findCampaignById = async (id, ownerId) => {
     owner_id: ownerId,
     deleted: false,
   })
-    .populate("venue_id", "name")
     .populate("venue_ids", "name")
     .lean();
   if (!campaign) return null;
@@ -612,15 +611,11 @@ module.exports.findCampaignById = async (id, ownerId) => {
 
 module.exports.createCampaign = async (body, ownerId) => {
   const cleanName = (body.name || "").trim();
-  const selectedVenueIds = await resolveOwnerVenueIds(
-    ownerId,
-    body.venue_ids || body.venue_id,
-  );
-  await ensureUniqueCampaignName(ownerId, cleanName, selectedVenueIds);
+  const selectedVenueIds = await resolveOwnerVenueIds(ownerId, body.venue_ids); //kt quyền sở hữu
+  await ensureUniqueCampaignName(ownerId, cleanName, selectedVenueIds); //kt trùng tên
 
   const campaign = Campaign.build({
     owner_id: ownerId,
-    venue_id: selectedVenueIds[0],
     venue_ids: selectedVenueIds,
     name: cleanName,
     description: (body.description || "").trim(),
@@ -638,20 +633,13 @@ module.exports.updateCampaign = async (id, ownerId, body) => {
 
   const cleanName = (body.name || "").trim();
   // Cơ sở đã chọn lúc tạo là bất biến — tránh làm lệch sân con của voucher.
-  const lockedVenueIds = await resolveOwnerVenueIds(
-    ownerId,
-    campaign.venue_ids,
-    campaign.venue_id,
-  );
+  const lockedVenueIds = await resolveOwnerVenueIds(ownerId, campaign.venue_ids);
   await ensureUniqueCampaignName(ownerId, cleanName, lockedVenueIds, id);
 
   const start = new Date(body.start_date);
   const end = new Date(body.end_date);
   campaign.name = cleanName;
   campaign.description = (body.description || "").trim();
-  campaign.venue_id = lockedVenueIds.includes(String(campaign.venue_id))
-    ? campaign.venue_id
-    : lockedVenueIds[0];
   campaign.venue_ids = lockedVenueIds;
   campaign.start_date = start;
   campaign.end_date = end;
@@ -692,7 +680,11 @@ module.exports.deleteCampaign = async (id, ownerId) => {
   return true;
 };
 
-module.exports.countVoucherByCampaignId = async (campaignId, ownerId, query = {}) => {
+module.exports.countVoucherByCampaignId = async (
+  campaignId,
+  ownerId,
+  query = {},
+) => {
   await autoSyncExpiredStatus(ownerId);
   const { find } = buildVoucherFilter(query);
   find.campaign_id = campaignId;
@@ -710,7 +702,6 @@ module.exports.getVouchersByCampaignId = async (
   find.campaign_id = campaignId;
   find.owner_id = ownerId;
   let q = Voucher.find(find)
-    .populate("venue_id", "name")
     .populate("venue_ids", "name")
     .populate("court_ids", "name venue_id")
     .sort({ createdAt: -1 });
@@ -720,11 +711,7 @@ module.exports.getVouchersByCampaignId = async (
 };
 
 module.exports.listCourtsForCampaign = async (campaign, ownerId) => {
-  const venueIds = await resolveOwnerVenueIds(
-    ownerId,
-    campaign.venue_ids,
-    campaign.venue_id,
-  );
+  const venueIds = await resolveOwnerVenueIds(ownerId, campaign.venue_ids);
   if (!venueIds.length) return [];
 
   const [venues, courts] = await Promise.all([
@@ -755,7 +742,9 @@ module.exports.listCourtsForCampaign = async (campaign, ownerId) => {
 module.exports.createVoucher = async (body, ownerId) => {
   const campaign = await getOwnedCampaign(body.campaign_id, ownerId);
   if (!campaign) {
-    throw badRequest("Chương trình không tồn tại hoặc không thuộc quyền quản lý");
+    throw badRequest(
+      "Chương trình không tồn tại hoặc không thuộc quyền quản lý",
+    );
   }
 
   const data = await prepareVoucherData(body, campaign, ownerId);
@@ -783,7 +772,6 @@ module.exports.findOneVoucherById = async (id, ownerId) => {
     owner_id: ownerId,
     deleted: false,
   })
-    .populate("venue_id", "name")
     .populate("venue_ids", "name")
     .populate("court_ids", "name venue_id")
     .lean();
@@ -800,7 +788,9 @@ module.exports.updateOneVoucher = async (id, ownerId, body) => {
 
   const campaign = await getOwnedCampaign(voucher.campaign_id, ownerId);
   if (!campaign) {
-    throw badRequest("Chương trình của voucher này không tồn tại hoặc không hợp lệ");
+    throw badRequest(
+      "Chương trình của voucher này không tồn tại hoặc không hợp lệ",
+    );
   }
 
   const data = await prepareVoucherData(body, campaign, ownerId, voucher);

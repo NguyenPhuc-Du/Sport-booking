@@ -83,8 +83,7 @@ block main
       line-height: 1.25;
       flex: 1;
     }
-  - const fallbackVenueId = campaign.venue_id ? String(campaign.venue_id._id || campaign.venue_id) : ""
-  - const selectedVenueIds = Array.isArray(campaign.venue_ids) && campaign.venue_ids.length ? campaign.venue_ids.map(String) : (fallbackVenueId ? [fallbackVenueId] : [])
+  - const selectedVenueIds = Array.isArray(campaign.venue_ids) ? campaign.venue_ids.map(String) : []
   - const venueList = Array.isArray(venues) ? venues : []
   .vc-modal-page
     .vc-modal

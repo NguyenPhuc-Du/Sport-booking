@@ -175,11 +175,17 @@ block main
             label.vc-label(for="applyScope")
               | Loại áp dụng
               span.vc-req *
+            input(type="hidden" name="apply_scope" value=safeScope)
             .vc-select-wrap
-              select#applyScope.vc-input.vc-select(name="apply_scope" required)
+              select#applyScope.vc-input.vc-select(
+                disabled
+                style="background-color:#f1f5f9; cursor:not-allowed"
+              )
                 option(value="court" selected=(safeScope === "court")) Tiền sân
                 option(value="order" selected=(safeScope === "order")) Hoá đơn
                 option(value="account" selected=(safeScope === "account")) 1 lần / tài khoản
+            small.sz-muted(style="display:block; margin-top:6px; font-size:12px")
+              | Loại voucher cố định sau khi tạo, không thể thay đổi.
           .vc-field
             label.vc-label(for="dayType") Ngày áp dụng
             .vc-select-wrap

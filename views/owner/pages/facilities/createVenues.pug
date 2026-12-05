@@ -83,18 +83,24 @@ block main
                         )
         .fv-field-row
           .fv-field
-            label.fv-label(for="openTime") Giờ mở cửa
+            label.fv-label(for="openTime")
+              | Giờ mở cửa
+              span.fv-req *
             input#openTime.fv-input(
               type="time"
               step="60"
               name="open_time"
+              required
             )
           .fv-field
-            label.fv-label(for="closeTime") Giờ đóng cửa
+            label.fv-label(for="closeTime")
+              | Giờ đóng cửa
+              span.fv-req *
             input#closeTime.fv-input(
               type="time"
               step="60"
               name="close_time"
+              required
             )
 
         .fv-field
