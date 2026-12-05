@@ -167,9 +167,6 @@ block script
       status: sale.status || "",
       note: sale.note || "",
       amount: sale.amount || 0,
-      subtotal: sale.subtotal != null ? sale.subtotal : sale.amount || 0,
-      discount: sale.discount || 0,
-      voucherCode: sale.voucherCode || "",
       paidAt: sale.paidAt || sale.createdAt || null,
       items: (sale.items || []).map((line) => ({
         name: line.name || "",
@@ -235,10 +232,7 @@ block script
           meta(root, "Cơ sở", sale.venueName);
           meta(root, "Thanh toán", payLabel[sale.paymentMethod] || sale.paymentMethod);
           meta(root, "Trạng thái", statusLabel(sale.status));
-          meta(root, "Giá trước giảm", money(sale.subtotal != null ? sale.subtotal : sale.amount));
-          if (sale.voucherCode) meta(root, "Voucher áp dụng", sale.voucherCode);
-          if (Number(sale.discount) > 0) meta(root, "Giảm giá", "−" + money(sale.discount));
-          meta(root, "Sau giảm", money(sale.amount));
+          meta(root, "Tổng tiền", money(sale.amount));
           if (sale.note) meta(root, "Ghi chú", sale.note);
           return root;
         }
