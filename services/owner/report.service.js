@@ -214,8 +214,8 @@ async function loadInvoices(venueIds, filter) {
   ];
   const voucherDocs = voucherCodes.length
     ? await Voucher.find({ code: { $in: voucherCodes } })
-        .select("code apply_scope name")
-        .lean()
+      .select("code apply_scope name")
+      .lean()
     : [];
   const voucherMap = new Map(
     voucherDocs.map((v) => [
@@ -980,9 +980,9 @@ async function buildReport(ownerId, query) {
       : { 1: 0, 2: 0, 3: 0, 4: 0, receiptCount: Number(expenseResult?.receiptCount || 0) };
     let rangeExpense = singleYear
       ? (quarterExpense[1] || 0) +
-        (quarterExpense[2] || 0) +
-        (quarterExpense[3] || 0) +
-        (quarterExpense[4] || 0)
+      (quarterExpense[2] || 0) +
+      (quarterExpense[3] || 0) +
+      (quarterExpense[4] || 0)
       : Number(expenseResult?.total ?? expenseResult ?? 0);
     const rangeReceiptCount = Number(
       (singleYear ? quarterExpense.receiptCount : expenseResult?.receiptCount) || 0,
@@ -1011,15 +1011,15 @@ async function buildReport(ownerId, query) {
 
     const productStats = singleYear
       ? (() => {
-          const byQuarter = groupByProduct(invoices, yearNum);
-          return {
-            rows: byQuarter.rows,
-            all: byQuarter.all,
-            totalCount: byQuarter.rows.length,
-            showQuarters: true,
-            year: yearNum,
-          };
-        })()
+        const byQuarter = groupByProduct(invoices, yearNum);
+        return {
+          rows: byQuarter.rows,
+          all: byQuarter.all,
+          totalCount: byQuarter.rows.length,
+          showQuarters: true,
+          year: yearNum,
+        };
+      })()
       : { ...groupProductsPeriod(invoices), showQuarters: false };
 
     return {
