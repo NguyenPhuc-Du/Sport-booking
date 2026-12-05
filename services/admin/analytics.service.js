@@ -196,8 +196,7 @@ function buildUserYearTable(rows, fieldKey, yearCols, userMap) {
         totalText: formatVnd(total),
       };
     })
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 40);
+    .sort((a, b) => b.total - a.total);
   const totalValues = yearCols.map((_, i) =>
     resultRows.reduce((sum, item) => sum + item.values[i], 0),
   );

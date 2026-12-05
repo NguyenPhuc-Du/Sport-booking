@@ -60,7 +60,7 @@ function listByAccountType(accountType) {
     ]);
     let detail = null;
     let detailError = "";
-    let selectedId = String(req.query.selected || req.query.chon || "");
+    let selectedId = String(req.query.selected || req.query.selectedId || req.query.chon || "");
     if (!selectedId && data.users && data.users.length) {
       selectedId = String(data.users[0]._id);
     }
@@ -196,7 +196,7 @@ const admins = asyncHandler(async (req, res) => {
     userService.rolesActorMayAssign(req.user._id),
   ]);
   const users = data.users || [];
-  let selectedId = String(req.query.selected || req.query.chon || "");
+  let selectedId = String(req.query.selected || req.query.selectedId || req.query.chon || "");
   if (!users.some((item) => String(item._id) === selectedId)) {
     selectedId = users.length ? String(users[0]._id) : "";
   }
