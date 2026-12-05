@@ -157,7 +157,7 @@ block main
           tbody
             if campaigns && campaigns.length
               each item, index in campaigns
-                - const voucherCodes = Array.isArray(item.voucher_codes) && item.voucher_codes.length ? item.voucher_codes : (Array.isArray(item.voucher_names) ? item.voucher_names : [])
+                - const voucherCodes = Array.isArray(item.voucher_codes) ? item.voucher_codes : []
                 tr.sl-row.vc-campaign-row(data-campaign-id=String(item._id) tabindex="0")
                   td.vc-name-cell
                     strong #{item.name}
@@ -231,8 +231,7 @@ block script
       status: c.status || "",
       status_label: c.status_label || "",
       voucher_count: c.voucher_count || 0,
-      voucher_codes: c.voucher_codes || c.voucher_names || [],
-      voucher_names: c.voucher_codes || c.voucher_names || [],
+      voucher_codes: c.voucher_codes || [],
       start_date_display: c.start_date_display || "",
       end_date_display: c.end_date_display || "",
       editUrl: `${prefixAdmin}/finance/campaigns/edit/${c._id}`,
@@ -350,9 +349,7 @@ block script
         metaNode(root, "Trạng thái", statusBadge);
 
         const voucherBlock = el("div", "vc-detail-vouchers");
-        const codes = Array.isArray(item.voucher_codes) && item.voucher_codes.length
-          ? item.voucher_codes
-          : (Array.isArray(item.voucher_names) ? item.voucher_names : []);
+        const codes = Array.isArray(item.voucher_codes) ? item.voucher_codes : [];
         const titleNode = el("div", "vc-detail-vouchers-title");
         titleNode.innerHTML = `<i class="bi bi-ticket-perforated"></i> Danh sách mã voucher (${codes.length})`;
         voucherBlock.appendChild(titleNode);
