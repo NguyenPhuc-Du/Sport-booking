@@ -446,7 +446,7 @@ const importExcel = asyncHandler(async (req, res) => {
   if (isPreview) {
     return res.json({
       dong: jobs.map((row) => ({
-        so: row.so,
+        so: row.so || row.rowNumber,
         fullName: row.fullName,
         email: row.email,
         phone: row.phone,
@@ -457,15 +457,16 @@ const importExcel = asyncHandler(async (req, res) => {
   let createdCount = 0;
   const rowErrors = [];
   for (const row of jobs) {
+    const lineNo = row.so || row.rowNumber;
     if (row.password.length < 8) {
-      rowErrors.push(`Dòng ${row.so}: mật khẩu tối thiểu 8 ký tự`);
+      rowErrors.push(`Dòng ${lineNo}: mật khẩu tối thiểu 8 ký tự`);
       continue;
     }
     try {
       await userService.create(req.user._id, { ...row, role: meta.role }, { ip: req.ip });
       createdCount += 1;
     } catch (error) {
-      rowErrors.push(`Dòng ${row.so}: ${error.message || "không lưu được"}`);
+      rowErrors.push(`Dòng ${lineNo}: ${error.message || "không lưu được"}`);
     }
   }
   if (createdCount) req.flash("success", `Đã thêm ${createdCount} tài khoản từ Excel`);

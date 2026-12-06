@@ -138,20 +138,6 @@ function sumPaid(bookings) {
 function sumSales(sales) {
   return (sales || []).reduce((total, sale) => total + Number(sale.amount || 0), 0);
 }
-function changeNote(current, previous, suffix) {
-  if (previous === 0 && current === 0) {
-    return { note: "Chưa có dữ liệu kỳ trước", noteClass: "note-orange" };
-  }
-  if (previous === 0) {
-    return { note: `Kỳ trước chưa có dữ liệu${suffix}`, noteClass: "note-green" };
-  }
-  const percent = ((current - previous) / previous) * 100;
-  const sign = percent >= 0 ? "+" : "";
-  return {
-    note: `${sign}${percent.toFixed(1)}% so với kỳ trước`,
-    noteClass: percent >= 0 ? "note-green" : "note-orange",
-  };
-}
 //--------------------------------
 //box thống kê (day month quarter)
 function resolveRange(rangeKey) {
@@ -203,27 +189,6 @@ function resolveRange(rangeKey) {
     statLabel: "TUẦN",
     chartSub: "Đơn vị: triệu đồng · từng ngày trong 7 ngày qua",
   };
-}
-//bộ lọc theo ngày (ngày quý năm)
-function previousRange(range, from) {
-  //bộ lọc theo tháng (ngày quý năm)
-  if (range === "month") {
-    return { from: addDays(from, -30), to: addDays(from, -1) };
-  }
-  //bộ lọc theo quý (ngày quý năm)
-  if (range === "quarter") {
-    const [year, month] = from.split("-").map(Number);
-    const prevMonth = month - 3;
-    if (prevMonth > 0) {
-      return { from: padDate(year, prevMonth, 1), to: addDays(from, -1) };
-    }
-    return { from: padDate(year - 1, 10, 1), to: padDate(year - 1, 12, 31) };
-  }
-  if (range === "year") {
-    const year = Number(String(from).slice(0, 4)) || new Date().getFullYear();
-    return { from: padDate(year - 1, 1, 1), to: padDate(year - 1, 12, 31) };
-  }
-  return { from: addDays(from, -7), to: addDays(from, -1) };
 }
 //tên cơ sở
 function venueNameOf(venues) {
@@ -285,46 +250,28 @@ async function loadDrinkSales(venueIds, from, to) {
 //từng box trên trang
 function buildStats({
   bookings,
-  previous,
   drinkSales,
-  previousDrinkSales,
-  todayBookings,
   fillPct,
-  goldenPct,
   newCustomers,
-  returnRate,
   statLabel,
 }) {
   const revenue = sumPaid(bookings) + sumSales(drinkSales);
-  const previousRevenue = sumPaid(previous) + sumSales(previousDrinkSales);
-  const revenueNote = changeNote(revenue, previousRevenue, "");
-  const bookingNote = changeNote(bookings.length, previous.length, "");
-  const todayNote =
-    todayBookings > 0 ? `+${todayBookings} đơn mới hôm nay` : "Chưa có đơn mới hôm nay";
   return [
     {
       label: `DOANH THU ${statLabel}`,
       value: formatMoney(revenue),
-      note: revenueNote.note,
-      noteClass: revenueNote.noteClass,
     },
     {
       label: "TỔNG LƯỢT ĐẶT",
       value: `${bookings.length} lượt`,
-      note: todayBookings > 0 ? todayNote : bookingNote.note,
-      noteClass: todayBookings > 0 ? "note-orange" : bookingNote.noteClass,
     },
     {
       label: "TỶ LỆ LẤP ĐẦY SÂN",
       value: `${fillPct}%`,
-      note: `Giờ vàng (17h-22h) đạt ${goldenPct}%`,
-      noteClass: "note-orange",
     },
     {
       label: "KHÁCH HÀNG MỚI",
       value: `${newCustomers} người`,
-      note: `Tỷ lệ quay lại ${returnRate}%`,
-      noteClass: "note-green",
     },
   ];
 }
@@ -530,7 +477,7 @@ async function customerStats(venueIds, bookings, from) {
     ),
   ];
   if (!venueIds.length || !currentIds.length) {
-    return { newCustomers: 0, returnRate: 0 };
+    return { newCustomers: 0 };
   }
   const previousIds = await Booking.distinct("userId", {
     facilityId: facilityMatch(venueIds),
@@ -541,33 +488,22 @@ async function customerStats(venueIds, bookings, from) {
   const returning = currentIds.filter((id) => previousSet.has(id)).length;
   return {
     newCustomers: currentIds.length - returning,
-    returnRate: Math.round((returning / currentIds.length) * 100),
   };
 }
 //tổng quan
 async function computeOverview(ownerId, rangeKey) {
   const { range, from, to, label, statLabel, chartSub } = resolveRange(rangeKey);
-  const prev = previousRange(range, from);
-  const today = nowInVietnam().date;
   const dayCount = eachDate(from, to).length;
   const venues = await facilityService.getAllVenueByOwnerId(ownerId);
   const venueIds = asObjectIds(venues.map((venue) => venue._id));
-  const [courts, bookings, previous, drinkSales, previousDrinkSales] = await Promise.all([
+  const [courts, bookings, drinkSales] = await Promise.all([
     loadCourtsForVenues(venueIds, venues),
     loadBookings(venueIds, from, to),
-    loadBookings(venueIds, prev.from, prev.to),
     loadDrinkSales(venueIds, from, to),
-    loadDrinkSales(venueIds, prev.from, prev.to),
   ]);
   const activeCourts = courts.filter((court) => court.status === "active").length;
   const fillPct = peakFill(bookings, { start: 6, end: 22 }, activeCourts, dayCount);
-  const goldenPct = peakFill(bookings, { start: 17, end: 22 }, activeCourts, dayCount);
-  const { newCustomers, returnRate } = await customerStats(venueIds, bookings, from);
-  const todayBookings = bookings.filter(
-    (booking) =>
-      booking.date === today ||
-      (booking.createdAt && vietnamDateKey(booking.createdAt) === today),
-  ).length;
+  const { newCustomers } = await customerStats(venueIds, bookings, from);
   const topCourts = buildTopCourts(courts, bookings, dayCount);
   return {
     range,
@@ -576,14 +512,9 @@ async function computeOverview(ownerId, rangeKey) {
     venueName: venueNameOf(venues),
     stats: buildStats({
       bookings,
-      previous,
       drinkSales,
-      previousDrinkSales,
-      todayBookings,
       fillPct,
-      goldenPct,
       newCustomers,
-      returnRate,
       statLabel,
     }),
     topCourts,

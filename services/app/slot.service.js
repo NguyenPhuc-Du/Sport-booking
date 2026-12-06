@@ -89,7 +89,7 @@ async function expireStablePending() {
     try {
       if (!paymentService) paymentService = require("./payment.service");
       if (await paymentService.reconcileBeforeExpire(item)) continue;
-    } catch (_) {}
+    } catch (_) { }
     toCancelIds.push(item._id);
   }
 
@@ -194,13 +194,13 @@ async function takenStarts(courtId, date) {
       Array.isArray(booking.items) && booking.items.length
         ? booking.items
         : [
-            {
-              courtId: booking.courtId,
-              date: booking.date,
-              timeStart: booking.timeStart,
-              timeEnd: booking.timeEnd,
-            },
-          ];
+          {
+            courtId: booking.courtId,
+            date: booking.date,
+            timeStart: booking.timeStart,
+            timeEnd: booking.timeEnd,
+          },
+        ];
     for (const line of lines) {
       if (String(line.courtId) !== cid || line.date !== date) continue;
       if (!line.timeStart || !line.timeEnd) continue;
