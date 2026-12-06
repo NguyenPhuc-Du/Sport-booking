@@ -148,10 +148,16 @@ async function downloadExcel(res, fileName, columns = [], rows = [], options = {
     `SPORTZONE — BÁO CÁO DỮ LIỆU (${String(fileName || "baocao").replace(/\.xlsx$/i, "").toUpperCase()})`;
   const exportedAt = formatDateTime(new Date());
 
-  sheet.columns = columns.map((c) => ({
-    key: c.key,
-    width: Math.max(Number(c.width) || 18, 12),
-  }));
+  sheet.columns = columns.map((c) => {
+    const isTextCol = /(phone|sdt|điện thoại|password|mật khẩu)/i.test(
+      `${c.key || ""} ${c.header || ""}`,
+    );
+    return {
+      key: c.key,
+      width: Math.max(Number(c.width) || 18, 12),
+      ...(isTextCol ? { style: { numFmt: "@" } } : {}),
+    };
+  });
 
   const titleRow = sheet.getRow(1);
   titleRow.getCell(1).value = reportTitle;
@@ -226,9 +232,14 @@ async function downloadExcel(res, fileName, columns = [], rows = [], options = {
       const cell = excelRow.getCell(colIdx + 1);
       const rawVal = rowData && rowData[c.key] !== undefined ? rowData[c.key] : "";
       const isMoney = isMoneyColumn(c) && typeof rawVal === "number" && Number.isFinite(rawVal);
+      const isTextCol = /(phone|sdt|điện thoại|password|mật khẩu)/i.test(
+        `${c.key || ""} ${c.header || ""}`,
+      );
 
-      cell.value = rawVal;
-      if (isMoney) {
+      cell.value = isTextCol && rawVal !== "" ? String(rawVal) : rawVal;
+      if (isTextCol) {
+        cell.numFmt = "@";
+      } else if (isMoney) {
         cell.numFmt = '#,##0 "₫"';
         moneySums.set(colIdx, (moneySums.get(colIdx) || 0) + rawVal);
       }
